@@ -1,0 +1,69 @@
+# Triển khai
+
+## Sơ đồ production
+
+| Thành phần | Nơi chạy | Tên miền |
+|---|---|---|
+| Web (SPA tĩnh) | Cloudflare Pages | `app.mestay.io.vn` |
+| API (Docker) | Railway, region Singapore | `api.mestay.io.vn` |
+| PostgreSQL | Railway | nội bộ |
+| DNS, SSL | Cloudflare | `mestay.io.vn` |
+
+Chi phí ước tính lúc chỉ có NM Home: khoảng $5–10/tháng (Railway Hobby), Cloudflare miễn phí.
+
+## Biến môi trường API
+
+Kiểm tra lúc khởi động trong [`apps/api/src/config/env.ts`](../apps/api/src/config/env.ts); sai thì API dừng ngay.
+
+| Biến | Bắt buộc | Mặc định | Ghi chú |
+|---|---|---|---|
+| `DATABASE_URL` | Có | | Railway: `${{Postgres.DATABASE_URL}}` |
+| `JWT_SECRET` | Có | | ≥ 32 ký tự, `openssl rand -hex 32` |
+| `JWT_EXPIRES_IN_HOURS` | | 168 | |
+| `PORT` | | 3000 | Railway tự cấp |
+| `WEB_ORIGIN` | | `http://localhost:5173` | CORS, nhiều giá trị cách nhau dấu phẩy |
+| `PUBLIC_API_URL` | | `http://localhost:3000` | Dùng tạo link iCal xuất |
+| `ICAL_SYNC_ENABLED` | | `false` | Đang nhập tay |
+| `ICAL_SYNC_INTERVAL_MINUTES` | | 5 | |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | | | Cảnh báo trùng phòng |
+| `SEED_*` | Chỉ khi seed | | Không đặt trên production |
+
+## Biến môi trường web (lúc build)
+
+| Biến | Production |
+|---|---|
+| `VITE_API_URL` | `https://api.mestay.io.vn` |
+| `VITE_ENABLE_ICAL_SYNC` | `false` |
+
+## Railway (API)
+
+- Cấu hình trong [`railway.json`](../railway.json): build bằng `apps/api/Dockerfile`, **pre-deploy** chạy `node node_modules/@mestay/db/dist/migrate.js`, health check `/api/health`.
+- Dockerfile: build cả monorepo, rồi `pnpm deploy --legacy --prod` gom API + package nội bộ (kèm thư mục migration) vào image Node 24 Alpine, khoảng 52MB, chạy bằng user `node`.
+- Build thử local: `docker build -f apps/api/Dockerfile -t mestay-api .`
+
+Các bước lần đầu:
+1. Tạo project, thêm PostgreSQL, thêm service từ repo GitHub.
+2. Đặt biến môi trường (bảng trên).
+3. Gắn domain `api.mestay.io.vn`.
+4. Tạo tài khoản đầu tiên: chạy `pnpm db:seed` từ máy local với `DATABASE_URL` trỏ vào Railway và mật khẩu mạnh trong `SEED_*`.
+
+## Cloudflare Pages (web)
+
+- Root directory: `/`
+- Build command: `npx pnpm@11 install --frozen-lockfile && npx pnpm@11 turbo run build --filter=@mestay/web`
+- Output directory: `apps/web/dist`
+- Biến: `VITE_API_URL`, `VITE_ENABLE_ICAL_SYNC`, `NODE_VERSION=24`
+- `apps/web/public/_redirects` chuyển mọi đường dẫn về `index.html` (SPA).
+
+## DNS
+
+Nameserver `mestay.io.vn` trỏ về Cloudflare. `app` gắn vào Pages; `api` là CNAME tới domain Railway cấp, để **DNS only** (Railway tự cấp SSL).
+
+## Sao lưu
+
+Chưa làm. Kế hoạch: job `pg_dump` hằng ngày đẩy lên Cloudflare R2, giữ 30 bản.
+
+## Trạng thái kiểm chứng
+
+- Docker image đã build và chạy thử local (migration + health OK).
+- **Chưa deploy thật** lên Railway và Cloudflare Pages: cú pháp `railway.json` (đặc biệt `preDeployCommand`) và lệnh build trên Pages cần xác nhận ở lần deploy đầu.

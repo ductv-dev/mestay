@@ -1,0 +1,79 @@
+# Phát triển
+
+## Môi trường
+
+- Node 24 (`.nvmrc`), pnpm 11 (`packageManager` trong `package.json`), Docker.
+- Postgres dev chạy bằng `docker-compose.yml` ở **cổng 5433** (5432 thường đã bị chiếm). Đổi bằng biến `POSTGRES_PORT`.
+- pnpm 11 chặn script cài đặt mặc định; danh sách cho phép nằm ở `allowBuilds` trong `pnpm-workspace.yaml` (hiện chỉ `esbuild`).
+
+```bash
+pnpm install
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env
+pnpm db:up && pnpm db:migrate && pnpm db:seed
+pnpm dev
+```
+
+Tài khoản dev lấy từ các biến `SEED_*` trong `apps/api/.env`.
+
+## Kiểm tra trước khi xong việc
+
+```bash
+pnpm typecheck && pnpm test && pnpm build
+```
+
+CI (`.github/workflows/ci.yml`) chạy đúng ba lệnh này. Test hiện có: `packages/shared/src/dates.test.ts`, `apps/api/src/ical/ical.test.ts` (Vitest, không cần DB).
+
+## Quy ước
+
+**Ngôn ngữ**: giao diện, thông báo lỗi, comment: tiếng Việt. Tên biến, hàm, bảng, cột, route: tiếng Anh. Bảng/cột `snake_case`, thuộc tính TypeScript `camelCase` (khai báo tên cột tường minh trong `schema.ts`).
+
+**Định dạng**: 2 dấu cách (`.editorconfig`), dấu nháy đơn, có dấu chấm phẩy. Chưa có ESLint/Prettier.
+
+**API (NestJS)**
+- Mỗi nghiệp vụ một thư mục: `*.module.ts`, `*.controller.ts`, `*.service.ts`. Đăng ký module trong `app.module.ts`.
+- Controller mỏng: nhận `@TenantUserParam()`, validate bằng `new ZodPipe(schema)`, gọi service.
+- Inject DB bằng `@Inject(DB) private readonly db: Database`.
+- Mọi truy vấn: `eq(table.tenantId, user.tenantId)` + `this.access.propertyCondition(column, scope)`.
+- Kiểm tra quyền trên một bản ghi: `access.assertProperty(user, id)` / `access.assertRoom(user, id)` (ném 404).
+- Bọc insert/update có thể vi phạm ràng buộc trong `try { … } catch (e) { rethrowPgError(e, { unique: '…' }) }`.
+- Kiểu response khai báo trong `packages/shared/src/types.ts`, service trả đúng kiểu đó.
+
+**Web (React)**
+- Mỗi màn hình một file trong `pages/`; component dùng lại trong `components/`; component cơ bản trong `components/ui/`.
+- Gọi API qua `api<T>()` trong `lib/api.ts`; query/mutation đặt trong `lib/queries.ts` với query key trong `keys`.
+- Form tự quản lý state bằng `useState` (chưa dùng thư viện form). Lỗi trả về từ API có `issues[].path` để hiện dưới từng ô.
+- Tiền hiển thị bằng `formatVND`, nhập bằng `parseMoney` + `formatNumber`. Ngày hiển thị bằng `formatDate` (`dd/MM/yyyy`).
+- Import theo alias `@/` (trỏ tới `apps/web/src`).
+- Style bằng Tailwind; gộp class bằng `cn()`.
+
+## Cách làm các việc thường gặp
+
+### Thêm một trường vào booking
+1. `packages/db/src/schema.ts`: thêm cột → `pnpm --filter @mestay/db build` → `pnpm db:generate` → `pnpm db:migrate`.
+2. `packages/shared/src/schemas.ts`: thêm vào `bookingFields` (tạo) và `bookingUpdateSchema` (sửa; dùng `clearableText` nếu cho phép xóa).
+3. `packages/shared/src/types.ts`: thêm vào `Booking`. Build lại shared.
+4. `apps/api/src/bookings/bookings.service.ts`: thêm vào `bookingColumns` và tham số của `toBooking`.
+5. `apps/web/src/components/BookingDialog.tsx`: thêm vào `FormState`, `emptyForm`, effect nạp booking, payload, và ô nhập.
+6. `pnpm typecheck`.
+
+### Thêm một endpoint
+1. Schema input (nếu có) trong `shared/src/schemas.ts`, kiểu output trong `shared/src/types.ts`.
+2. Method trong service + route trong controller, gắn `@Roles` nếu cần.
+3. Hook trong `apps/web/src/lib/queries.ts`, dùng trong page.
+4. Cập nhật [api.md](api.md).
+
+### Thêm một trang web
+Tạo file trong `pages/`, thêm `<Route>` trong `main.tsx`, thêm mục menu trong `components/Layout.tsx` (lọc theo vai trò nếu cần).
+
+## Lỗi dễ mắc
+
+- **Quên build lại `shared`/`db`** sau khi sửa → API/web vẫn dùng bản cũ trong `dist/`, typecheck báo thiếu trường.
+- **Import `drizzle-orm` trực tiếp trong API**: API không khai báo package này; dùng re-export từ `@mestay/db`.
+- **SQL thô trong `select()` một bảng**: Drizzle bỏ tiền tố tên bảng của cột, nên `${table.col}` trong subquery có thể trỏ nhầm bảng. Trong subquery hãy viết tên bảng và alias tường minh (xem `admin.controller.ts`).
+- **`and()` của Drizzle không bọc ngoặc từng điều kiện**: điều kiện tự viết có `or` phải tự thêm ngoặc trong `sql\`(... or ...)\``.
+- **`count(*)` trả chuỗi** trong SQL thô: ép `::int`. Hàm `count()` của Drizzle thì đã là `number`.
+- **Trả `Date` ra API**: phải `.toISOString()`; kiểu trong `shared` là `string`.
+- **Dùng `new Date()` để tính ngày lưu trú**: lệch múi giờ. Dùng `addDays`, `diffDays`, `todayIso` trong `shared/src/dates.ts`.
+- **Truyền object mới mỗi lần render vào prop `defaults` của `BookingDialog`**: form bị reset liên tục; giữ nó trong state.
+- **Đổi `ROLES`, `BOOKING_SOURCES`… trong `shared/constants.ts`**: đây cũng là enum Postgres, phải sinh migration.

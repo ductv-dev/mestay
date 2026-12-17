@@ -1,0 +1,23 @@
+{
+  "name": "mestay",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "db:generate": "pnpm --filter @mestay/db generate",
+    "db:migrate": "pnpm --filter @mestay/db migrate",
+    "db:seed": "pnpm --filter @mestay/db seed"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.17",
+    "typescript": "~5.9.3"
+  }
+}

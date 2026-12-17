@@ -1,0 +1,1 @@
+Hướng dẫn của dự án nằm trong `AGENTS.md` ở thư mục gốc, chi tiết trong `docs/`. Tuân theo mục "Quy tắc bắt buộc" của AGENTS.md: lọc mọi truy vấn theo tenantId và phạm vi tòa, ngày lưu trú là chuỗi YYYY-MM-DD, tiền là số nguyên VND, validate bằng zod schema trong @mestay/shared, giao diện tiếng Việt.

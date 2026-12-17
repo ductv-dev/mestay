@@ -1,0 +1,34 @@
+# Quyết định đã chốt
+
+Mỗi mục: quyết định, lý do, khi nào xem lại. Thêm mục mới ở cuối, ghi ngày.
+
+### 2026-12-17: Tự xây thay vì thuê Blujay hay channel manager khác
+Sếp muốn có sản phẩm riêng, quản trị được mọi thứ và sau này bán cho các home khác. Bắt đầu với NM Home.
+
+### 2026-12-17: Multi-tenant chung một database, lọc theo `tenant_id`
+Rẻ và đơn giản khi số khách còn ít. Lọc ở tầng ứng dụng (`AccessService`). **Xem lại** khi có nhiều khách: thêm Postgres Row Level Security làm lớp bảo vệ thứ hai.
+
+### 2026-12-17: Chống trùng lịch bằng ràng buộc EXCLUDE của Postgres
+Kiểm tra ở tầng ứng dụng không chống được hai request đồng thời; ràng buộc database thì chống được.
+
+### 2026-12-17: Hạ tầng Railway (API + Postgres) + Cloudflare Pages (web)
+- Không vận hành server, deploy từ GitHub, đủ rẻ cho 80 phòng (khoảng $5–10/tháng).
+- Không dùng Vercel: gói Hobby cấm dùng thương mại, gói Pro $20/người/tháng; trang quản trị không cần SSR.
+- Gộp API và job đồng bộ vào một service; không dùng Redis (khóa advisory của Postgres là đủ).
+- Code đóng gói bằng Docker để có thể chuyển sang VPS trong nước khi cần (hóa đơn VAT, dữ liệu cá nhân của khách lưu trong nước).
+- **Xem lại** khi bán cho nhiều khách hoặc khi phải lưu dữ liệu CCCD/hộ chiếu của khách.
+
+### 2026-12-17: Tên miền `mestay.io.vn`
+Web `app.mestay.io.vn`, API `api.mestay.io.vn`. Mọi khách dùng chung một địa chỉ; tenant xác định qua tài khoản, không dùng subdomain riêng.
+
+### 2026-12-17: Giữ NestJS 11, TypeScript 5.9, Vite 7
+Bản mới nhất lúc đó là NestJS 12 (chuyển sang ESM), TypeScript 7, Vite 8; chọn bản ổn định đã quen để giảm rủi ro. Nâng cấp là việc riêng, có kiểm thử.
+
+### 2026-12-17: Booking OTA nhập tay, đồng bộ iCal tạm tắt
+- Lễ tân nhập booking từ Airbnb/Booking/Agoda kèm mã đặt phòng; hệ thống chặn trùng lịch và trùng mã.
+- Code iCal giữ nguyên, tắt bằng `ICAL_SYNC_ENABLED` / `VITE_ENABLE_ICAL_SYNC`.
+- Lý do: chưa xác nhận NM Home có đăng mỗi phòng một listing không (Booking.com chỉ hỗ trợ iCal cho dạng này); cách phân loại sự kiện iCal chưa được thử với lịch thật.
+- **Xem lại** khi NM Home muốn tự động đóng ngày trên các kênh.
+
+### 2026-12-17: Lộ trình kết nối OTA: iCal trước, API chính thức sau
+API chính thức (Booking Connectivity Partner, Agoda YCS, Airbnb) cần đăng ký làm đối tác, xét duyệt lâu. iCal làm được ngay nhưng có độ trễ và không có giá/tên khách.

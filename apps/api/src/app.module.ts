@@ -1,0 +1,35 @@
+import { Module } from '@nestjs/common';
+import { AdminModule } from './admin/admin.module';
+import { AuthModule } from './auth/auth.module';
+import { BookingsModule } from './bookings/bookings.module';
+import { CalendarModule } from './calendar/calendar.module';
+import { CommonModule } from './common/common.module';
+import { ConfigModule } from './config/config.module';
+import { DbModule } from './db/db.module';
+import { HealthController } from './health.controller';
+import { IcalModule } from './ical/ical.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { PropertiesModule } from './properties/properties.module';
+import { ReportsModule } from './reports/reports.module';
+import { RoomsModule } from './rooms/rooms.module';
+import { UsersModule } from './users/users.module';
+
+@Module({
+  imports: [
+    ConfigModule,
+    DbModule,
+    CommonModule,
+    NotificationsModule,
+    AuthModule,
+    PropertiesModule,
+    RoomsModule,
+    BookingsModule,
+    CalendarModule,
+    ReportsModule,
+    IcalModule,
+    UsersModule,
+    AdminModule,
+  ],
+  controllers: [HealthController],
+})
+export class AppModule {}

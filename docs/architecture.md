@@ -1,0 +1,77 @@
+# Kiến trúc
+
+## Tổng quan
+
+```
+Trình duyệt (lễ tân, chủ đầu tư)
+   │  HTTPS
+   ▼
+apps/web  ── React SPA, build tĩnh, host trên Cloudflare Pages (app.mestay.io.vn)
+   │  fetch JSON, header Authorization: Bearer <JWT>
+   ▼
+apps/api  ── NestJS, host trên Railway (api.mestay.io.vn), tiền tố /api
+   │  postgres.js (pool 10 kết nối)
+   ▼
+PostgreSQL 17 (Railway)
+
+OTA (Airbnb, Booking, Agoda) ◄──► apps/api/src/ical   (đang tắt, xem decisions.md)
+Telegram Bot API ◄── NotificationService (cảnh báo trùng phòng, tùy chọn)
+```
+
+Chỉ có **một service API** (không tách worker). Job đồng bộ iCal chạy bằng `setInterval` trong chính API, có khóa advisory của Postgres để nhiều instance không chạy chồng.
+
+## Các package và phụ thuộc
+
+```
+@mestay/shared   (không phụ thuộc package nội bộ nào)
+     ▲
+@mestay/db       (dùng enum/hằng số của shared để khai báo pgEnum)
+     ▲
+@mestay/api      (dùng db + shared)
+
+@mestay/web      (chỉ dùng shared: schema zod, kiểu dữ liệu, hàm ngày)
+```
+
+- `shared` và `db` được build bằng **tsup** ra `dist/` dạng CJS + ESM. API (CommonJS) và web (ESM qua Vite) đều đọc từ `dist/`.
+- Turborepo đảm bảo thứ tự build (`dependsOn: ["^build"]`). `pnpm dev` chạy `tsup --watch` cho package và watch cho app.
+- Web **không** phụ thuộc `db`: web không bao giờ biết cấu trúc bảng, chỉ biết kiểu response trong `shared/src/types.ts`.
+
+## Luồng một request API
+
+1. `main.ts`: nạp `.env` (nếu có), tiền tố `/api`, CORS theo `WEB_ORIGIN`, `trust proxy`.
+2. **`JwtAuthGuard`** (toàn cục): bỏ qua nếu route có `@Public()`; ngược lại kiểm tra JWT, **tải lại user từ DB** (user hoặc tenant bị khóa thì bị chặn ngay), gắn `req.user = { id, tenantId, role }`.
+3. **`RolesGuard`** (toàn cục): kiểm tra `@Roles(...)` nếu có.
+4. Controller nhận tham số qua decorator:
+   - `@TenantUserParam()`: user bắt buộc thuộc một tenant (super_admin bị từ chối 403).
+   - `@Body(new ZodPipe(schema))` / `@Query(new ZodPipe(schema))`: validate bằng schema dùng chung.
+5. Service truy vấn qua Drizzle (`@Inject(DB)`), lọc theo `tenantId` và phạm vi tòa từ `AccessService`.
+6. Lỗi ràng buộc Postgres được đổi thành HTTP 409 bằng `rethrowPgError`.
+
+Định dạng lỗi trả về: `{ statusCode, message, issues?: [{ path, message }] }` (kiểu `ApiErrorBody` trong shared).
+
+## Module API
+
+| Module | Thư mục | Việc |
+|---|---|---|
+| Config | `config/` | Đọc và kiểm tra biến môi trường bằng zod (`loadEnv`), inject qua token `ENV` |
+| Db | `db/` | Tạo kết nối, inject `DB` (Drizzle) và `SQL_CLIENT` (postgres.js gốc) |
+| Common | `common/` | `AccessService` (phạm vi dữ liệu), decorator, `ZodPipe`, xử lý lỗi Postgres |
+| Auth | `auth/` | Đăng nhập, `/auth/me`, 2 guard toàn cục |
+| Properties | `properties/` | Tòa, loại phòng |
+| Rooms | `rooms/` | Phòng, link iCal của phòng |
+| Bookings | `bookings/` | CRUD booking; `BookingsService.query` được module khác dùng lại |
+| Calendar | `calendar/` | Dữ liệu cho lịch timeline (phòng × ngày) |
+| Reports | `reports/` | Doanh thu theo đêm, tổng quan hôm nay |
+| Users | `users/` | Nhân viên của tenant (chỉ owner) |
+| Admin | `admin/` | Quản lý tenant (chỉ super_admin) |
+| Ical | `ical/` | Parser/generator iCal, đồng bộ định kỳ, xuất lịch, cảnh báo trùng |
+| Notifications | `notifications/` | Gửi Telegram |
+
+## Web
+
+- **Định tuyến** (`main.tsx`): `/login`; nhóm route tenant (`/`, `/calendar`, `/bookings`, `/properties`, `/properties/:id`, `/rooms/:id`, `/reports`, `/users`); nhóm `/admin/tenants` cho super_admin. `RequireAuth` chuyển hướng theo vai trò.
+- **Gọi API**: `lib/api.ts`. Token lưu `localStorage` (`mestay.token`); gặp 401 thì xóa token và phát sự kiện `mestay:unauthorized` để `AuthProvider` đăng xuất.
+- **Dữ liệu**: mọi query/mutation nằm trong `lib/queries.ts` (TanStack Query). Sau khi sửa booking phải invalidate `bookings`, `calendar`, `reports`, `sync-conflicts`.
+- **Dev**: Vite proxy `/api` sang `http://localhost:3000`, nên `VITE_API_URL` để trống. Production đặt `VITE_API_URL=https://api.mestay.io.vn`.
+- **Feature flag**: `lib/features.ts` (`VITE_ENABLE_ICAL_SYNC`).
+- **UI kit** tự viết trong `components/ui/` (Button, Input, Select, Field, Card, Badge, Dialog dùng `<dialog>` gốc). Màu thương hiệu `brand-*` khai báo trong `index.css` (`@theme`).

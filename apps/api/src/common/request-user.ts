@@ -1,0 +1,20 @@
+import { ForbiddenException } from '@nestjs/common';
+import type { Role } from '@mestay/shared';
+
+export interface RequestUser {
+  id: string;
+  tenantId: string | null;
+  role: Role;
+}
+
+/** Người dùng thuộc một khách hàng (tenant). super_admin không thuộc tenant nào. */
+export interface TenantUser extends RequestUser {
+  tenantId: string;
+}
+
+export function asTenantUser(user: RequestUser): TenantUser {
+  if (!user.tenantId) {
+    throw new ForbiddenException('Tài khoản quản trị hệ thống không thuộc khách hàng nào');
+  }
+  return user as TenantUser;
+}
