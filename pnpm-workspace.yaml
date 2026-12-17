@@ -4,6 +4,8 @@ packages:
 
 allowBuilds:
   esbuild: true
+  # sharp chỉ dùng để tối ưu ảnh của Astro; landing không dùng nên không cần build native.
+  sharp: false
 
 minimumReleaseAgeExclude:
   - '@turbo/darwin-64@2.11.17'

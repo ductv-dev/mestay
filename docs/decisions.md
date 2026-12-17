@@ -32,3 +32,8 @@ Bản mới nhất lúc đó là NestJS 12 (chuyển sang ESM), TypeScript 7, Vi
 
 ### 2026-12-17: Lộ trình kết nối OTA: iCal trước, API chính thức sau
 API chính thức (Booking Connectivity Partner, Agoda YCS, Airbnb) cần đăng ký làm đối tác, xét duyệt lâu. iCal làm được ngay nhưng có độ trễ và không có giá/tên khách.
+
+### 2026-12-17: Landing page riêng ở `mestay.io.vn`, viết bằng Astro
+- Trang giới thiệu tách khỏi app: app là SPA cần đăng nhập, không hợp SEO; Astro xuất HTML tĩnh, tải nhanh, không JS phía client.
+- Deploy độc lập trên Cloudflare Pages nên có thể mở trước khi app sẵn sàng. Nút "Đăng nhập" chỉ hiện khi đặt `PUBLIC_APP_URL`.
+- Dùng Astro 5 (không phải 7, bản mới nhất lúc đó), cùng lý do giữ phiên bản ổn định như các app khác.

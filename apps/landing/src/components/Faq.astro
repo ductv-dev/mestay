@@ -1,0 +1,46 @@
+---
+const faqs = [
+  {
+    q: 'MeStay có cần cài đặt gì không?',
+    a: 'Không. MeStay chạy trên trình duyệt, dùng được trên máy tính, máy tính bảng và điện thoại.',
+  },
+  {
+    q: 'MeStay có tự đồng bộ với Airbnb, Booking.com, Agoda không?',
+    a: 'Hiện tại lễ tân nhập booking từ các kênh vào MeStay kèm mã đặt phòng; hệ thống chặn trùng phòng và chặn nhập trùng mã. Tính năng tự đồng bộ lịch với các kênh đang được hoàn thiện.',
+  },
+  {
+    q: 'Tôi có nhiều tòa, nhiều phòng. Có dùng được không?',
+    a: 'Được. MeStay được thiết kế cho chủ đầu tư nhiều tòa: mỗi tòa nhiều loại phòng và phòng, lịch và báo cáo xem chung hoặc lọc theo từng tòa.',
+  },
+  {
+    q: 'Nhân viên có xem được dữ liệu của tòa khác không?',
+    a: 'Không. Quản lý và lễ tân chỉ thấy những tòa được giao. Chỉ chủ đầu tư thấy toàn bộ.',
+  },
+  {
+    q: 'Dữ liệu của tôi có được tách biệt không?',
+    a: 'Có. Mỗi chủ đầu tư có một không gian dữ liệu riêng, truy cập qua kết nối mã hóa (HTTPS) và phân quyền theo vai trò.',
+  },
+  {
+    q: 'Chi phí sử dụng thế nào?',
+    a: 'Chi phí phụ thuộc quy mô số tòa và số phòng. Liên hệ để được demo và báo giá phù hợp.',
+  },
+];
+---
+
+<section id="hoi-dap" class="py-24">
+  <div class="mx-auto max-w-3xl px-4 sm:px-6">
+    <p class="text-sm font-semibold text-brand-700">Hỏi đáp</p>
+    <h2 class="mt-2 text-3xl font-bold tracking-tight">Câu hỏi thường gặp</h2>
+    <div class="mt-10 divide-y divide-slate-200 border-y border-slate-200">
+      {faqs.map((f) => (
+        <details class="group py-5">
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-medium [&::-webkit-details-marker]:hidden">
+            {f.q}
+            <span class="text-xl leading-none text-slate-400 transition-transform group-open:rotate-45" aria-hidden="true">+</span>
+          </summary>
+          <p class="mt-3 text-sm leading-relaxed text-slate-600">{f.a}</p>
+        </details>
+      ))}
+    </div>
+  </div>
+</section>

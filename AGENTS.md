@@ -9,7 +9,7 @@ File này là **điểm vào chung** cho mọi công cụ AI (Claude Code, Curso
 - Khách hàng đầu tiên: **NM Home**, 10 tòa, khoảng 80 phòng, bán trên Airbnb, Booking.com, Agoda.
 - Mục tiêu: gom mọi booking về một lịch, **chống overbooking**, thống kê doanh thu.
 - Kiến trúc **multi-tenant** để sau này bán cho chủ đầu tư khác.
-- Tên miền: `mestay.io.vn` (web: `app.mestay.io.vn`, API: `api.mestay.io.vn`).
+- Tên miền: `mestay.io.vn` (landing page: `mestay.io.vn`, app: `app.mestay.io.vn`, API: `api.mestay.io.vn`).
 - **Hiện tại booking từ OTA được lễ tân nhập tay.** Đồng bộ iCal đã viết sẵn nhưng đang tắt ([quyết định](docs/decisions.md)).
 
 ## Công nghệ
@@ -21,6 +21,7 @@ File này là **điểm vào chung** cho mọi công cụ AI (Claude Code, Curso
 | Database (`packages/db`) | PostgreSQL 17, Drizzle ORM 0.45 + drizzle-kit, driver `postgres` (postgres.js) |
 | Dùng chung (`packages/shared`) | zod 4 schema, hằng số, kiểu dữ liệu API, hàm xử lý ngày |
 | Web (`apps/web`) | React 19, Vite 7, React Router 7, TanStack Query 5, Tailwind CSS 4, lucide-react |
+| Landing (`apps/landing`) | Astro 5 (HTML tĩnh, không JS phía client), Tailwind CSS 4 |
 | Test | Vitest 3 |
 | Hạ tầng | API + Postgres trên Railway (Singapore), web trên Cloudflare Pages, DNS Cloudflare |
 
@@ -33,6 +34,7 @@ apps/api/src/        Module NestJS theo nghiệp vụ: auth, properties, rooms, 
                      calendar, reports, users, admin, ical, notifications; common/ (guard, pipe, phân quyền)
 apps/web/src/        pages/ (mỗi màn hình một file), components/ (ui/ là bộ component cơ bản),
                      lib/ (api client, auth, query hooks, format, feature flag)
+apps/landing/src/    Trang giới thiệu mestay.io.vn: pages/, components/ (mỗi section một file), config.ts (liên hệ, link app)
 packages/shared/src/ constants.ts, schemas.ts (zod), types.ts (kiểu response), dates.ts
 packages/db/src/     schema.ts (Drizzle), client.ts, migrate.ts, seed.ts
 packages/db/drizzle/ Migration SQL (sinh tự động + viết tay)
@@ -44,7 +46,7 @@ docs/                Tài liệu chi tiết
 ```bash
 pnpm install
 pnpm db:up && pnpm db:migrate && pnpm db:seed   # Postgres local ở cổng 5433
-pnpm dev                                         # API :3000/api, web :5173
+pnpm dev                                         # API :3000/api, web :5173, landing :4321
 pnpm typecheck && pnpm test && pnpm build        # chạy trước khi báo xong việc
 pnpm db:generate                                 # sau khi sửa packages/db/src/schema.ts
 ```

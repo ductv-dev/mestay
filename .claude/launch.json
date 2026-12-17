@@ -4,14 +4,32 @@
     {
       "name": "api",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@mestay/api", "dev"],
+      "runtimeArgs": [
+        "--filter",
+        "@mestay/api",
+        "dev"
+      ],
       "port": 3000
     },
     {
       "name": "web",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@mestay/web", "dev"],
+      "runtimeArgs": [
+        "--filter",
+        "@mestay/web",
+        "dev"
+      ],
       "port": 5173
+    },
+    {
+      "name": "landing",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@mestay/landing",
+        "dev"
+      ],
+      "port": 4321
     }
   ]
 }

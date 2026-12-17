@@ -1,0 +1,61 @@
+---
+/**
+ * Minh họa màn hình "Lịch phòng" của app bằng HTML/CSS (không phải ảnh chụp),
+ * để khách hình dung sản phẩm mà không cần tải ảnh nặng.
+ */
+const days = ['T2 22', 'T3 23', 'T4 24', 'T5 25', 'T6 26', 'T7 27', 'CN 28'];
+type Bar = { start: number; span: number; label: string; tone: string };
+const rooms: { name: string; bars: Bar[] }[] = [
+  { name: '101', bars: [{ start: 0, span: 3, label: 'Airbnb · Anna', tone: 'bg-rose-500' }, { start: 4, span: 2, label: 'Trực tiếp', tone: 'bg-emerald-500' }] },
+  { name: '102', bars: [{ start: 1, span: 4, label: 'Booking.com · Minh', tone: 'bg-sky-600' }] },
+  { name: '103', bars: [{ start: 0, span: 2, label: 'Agoda', tone: 'bg-violet-500' }, { start: 3, span: 3, label: 'Airbnb · Kim', tone: 'bg-rose-500' }] },
+  { name: '201', bars: [{ start: 2, span: 3, label: 'Trực tiếp · Lan', tone: 'bg-emerald-500' }] },
+  { name: '202', bars: [{ start: 0, span: 5, label: 'Booking.com · David', tone: 'bg-sky-600' }] },
+];
+const cols = days.length;
+---
+
+<div class="relative">
+  <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/10" aria-hidden="true">
+    <div class="flex items-center gap-1.5 border-b border-slate-100 bg-slate-50 px-4 py-2.5">
+      <span class="size-2.5 rounded-full bg-slate-300"></span>
+      <span class="size-2.5 rounded-full bg-slate-300"></span>
+      <span class="size-2.5 rounded-full bg-slate-300"></span>
+      <span class="ml-3 text-xs font-medium text-slate-500">Lịch phòng · Tòa An Thượng</span>
+    </div>
+    <div class="grid text-[11px]" style={`grid-template-columns: 3.25rem repeat(${cols}, minmax(0, 1fr));`}>
+      <div class="border-b border-slate-100"></div>
+      {days.map((d, i) => (
+        <div class={`border-b border-l border-slate-100 py-2 text-center text-slate-500 ${i === 2 ? 'bg-brand-50 font-semibold text-brand-800' : ''}`}>{d}</div>
+      ))}
+      {rooms.map((room) => (
+        <>
+          <div class="flex h-10 items-center border-b border-slate-100 pl-3 font-medium text-slate-700">{room.name}</div>
+          <div class="relative h-10 border-b border-slate-100" style={`grid-column: span ${cols} / span ${cols};`}>
+            <div class="absolute inset-0 grid" style={`grid-template-columns: repeat(${cols}, minmax(0, 1fr));`}>
+              {days.map((_, i) => <div class={`border-l border-slate-100 ${i === 2 ? 'bg-brand-50/50' : ''}`}></div>)}
+            </div>
+            {room.bars.map((b) => (
+              <div
+                class={`absolute top-1.5 bottom-1.5 truncate rounded-md px-2 leading-7 font-medium text-white shadow-sm ${b.tone}`}
+                style={`left: calc(${((b.start + 0.5) / cols) * 100}% + 1px); width: calc(${(b.span / cols) * 100}% - 2px);`}
+              >
+                {b.label}
+              </div>
+            ))}
+          </div>
+        </>
+      ))}
+    </div>
+  </div>
+
+  <div class="absolute -bottom-8 left-3 max-w-64 rounded-lg border border-red-200 bg-white p-3 shadow-xl shadow-slate-900/10 sm:-left-8" aria-hidden="true">
+    <div class="flex items-start gap-2.5">
+      <span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-red-100 text-xs font-bold text-red-600">!</span>
+      <div class="text-xs">
+        <div class="font-semibold text-slate-900">Đã chặn booking trùng</div>
+        <div class="mt-0.5 text-slate-600">Phòng 102 đã có khách từ 23 đến 27/12.</div>
+      </div>
+    </div>
+  </div>
+</div>

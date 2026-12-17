@@ -1,0 +1,41 @@
+---
+import { site } from '../config';
+
+const { email, phone, zalo } = site.contact;
+const subject = encodeURIComponent('Đăng ký demo MeStay');
+---
+
+<section id="lien-he" class="px-4 pb-24 sm:px-6">
+  <div class="mx-auto max-w-6xl overflow-hidden rounded-2xl bg-brand-700 px-6 py-14 text-center text-white sm:px-12">
+    <h2 class="text-3xl font-bold tracking-tight text-balance">Xem MeStay chạy với dữ liệu tòa của bạn</h2>
+    <p class="mx-auto mt-4 max-w-xl text-brand-100">
+      Liên hệ để được demo trực tiếp và tư vấn cách chuyển từ Excel, Zalo sang một lịch chung cho cả đội.
+    </p>
+    <div class="mt-8 flex flex-wrap justify-center gap-3">
+      {
+        zalo && (
+          <a href={`https://zalo.me/${zalo}`} target="_blank" rel="noopener" class="inline-flex items-center rounded-md bg-white px-5 py-3 text-sm font-semibold text-brand-800 shadow-sm hover:bg-brand-50">
+            Nhắn Zalo
+          </a>
+        )
+      }
+      {
+        phone && (
+          <a href={`tel:${phone.replace(/\s+/g, '')}`} class="inline-flex items-center rounded-md bg-white px-5 py-3 text-sm font-semibold text-brand-800 shadow-sm hover:bg-brand-50">
+            Gọi {phone}
+          </a>
+        )
+      }
+      {
+        email && (
+          <a
+            href={`mailto:${email}?subject=${subject}`}
+            class={`inline-flex items-center rounded-md px-5 py-3 text-sm font-semibold shadow-sm ${zalo || phone ? 'border border-white/40 text-white hover:bg-white/10' : 'bg-white text-brand-800 hover:bg-brand-50'}`}
+          >
+            Gửi email: {email}
+          </a>
+        )
+      }
+    </div>
+  </div>
+</section>

@@ -4,6 +4,7 @@
 
 | Thành phần | Nơi chạy | Tên miền |
 |---|---|---|
+| Landing page (HTML tĩnh) | Cloudflare Pages (project riêng) | `mestay.io.vn`, `www` chuyển về đây |
 | Web (SPA tĩnh) | Cloudflare Pages | `app.mestay.io.vn` |
 | API (Docker) | Railway, region Singapore | `api.mestay.io.vn` |
 | PostgreSQL | Railway | nội bộ |
@@ -55,9 +56,20 @@ Các bước lần đầu:
 - Biến: `VITE_API_URL`, `VITE_ENABLE_ICAL_SYNC`, `NODE_VERSION=24`
 - `apps/web/public/_redirects` chuyển mọi đường dẫn về `index.html` (SPA).
 
+## Cloudflare Pages (landing)
+
+Project Pages thứ hai, độc lập với app; deploy được ngay cả khi app chưa có.
+
+- Root directory: `/`
+- Build command: `npx pnpm@11 install --frozen-lockfile && npx pnpm@11 turbo run build --filter=@mestay/landing`
+- Output directory: `apps/landing/dist`
+- Biến: `NODE_VERSION=24`, `PUBLIC_APP_URL` (để trống khi app chưa mở; khi có thì đặt `https://app.mestay.io.vn` để hiện nút "Đăng nhập")
+- Custom domain: `mestay.io.vn` và `www.mestay.io.vn` (thêm Redirect Rule `www` → apex).
+- Thông tin liên hệ (email, số điện thoại, Zalo) sửa trong [`apps/landing/src/config.ts`](../apps/landing/src/config.ts). Số điện thoại và Zalo để trống thì nút tương ứng bị ẩn.
+
 ## DNS
 
-Nameserver `mestay.io.vn` trỏ về Cloudflare. `app` gắn vào Pages; `api` là CNAME tới domain Railway cấp, để **DNS only** (Railway tự cấp SSL).
+Nameserver `mestay.io.vn` trỏ về Cloudflare. Apex và `www` gắn vào project Pages landing, `app` gắn vào project Pages web; `api` là CNAME tới domain Railway cấp, để **DNS only** (Railway tự cấp SSL).
 
 ## Sao lưu
 
@@ -66,4 +78,5 @@ Chưa làm. Kế hoạch: job `pg_dump` hằng ngày đẩy lên Cloudflare R2, 
 ## Trạng thái kiểm chứng
 
 - Docker image đã build và chạy thử local (migration + health OK).
+- Landing page đã build và xem thử local (desktop + mobile); chưa tạo project Pages thật.
 - **Chưa deploy thật** lên Railway và Cloudflare Pages: cú pháp `railway.json` (đặc biệt `preDeployCommand`) và lệnh build trên Pages cần xác nhận ở lần deploy đầu.

@@ -1,0 +1,11 @@
+---
+interface Props {
+  class?: string;
+}
+const { class: className = '' } = Astro.props;
+---
+
+<a href="/" class={`flex items-center gap-2 ${className}`} aria-label="MeStay - trang chủ">
+  <img src="/favicon.svg" alt="" width="32" height="32" class="size-8" />
+  <span class="text-lg font-semibold tracking-tight">MeStay</span>
+</a>

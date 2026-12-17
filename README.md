@@ -12,6 +12,7 @@ Khách hàng đầu tiên: **NM Home** (Đà Nẵng). Kiến trúc multi-tenant 
 apps/
   api/        NestJS: REST API, đồng bộ iCal định kỳ, xuất iCal cho OTA
   web/        React + Vite + Tailwind: trang quản trị
+  landing/    Astro + Tailwind: trang giới thiệu mestay.io.vn
 packages/
   shared/     Hằng số, zod schema, kiểu dữ liệu, hàm xử lý ngày (dùng chung FE/BE)
   db/         Drizzle ORM: schema, migration, seed

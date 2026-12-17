@@ -3,6 +3,9 @@
 ## Tổng quan
 
 ```
+Khách tiềm năng ──► apps/landing  ── Astro, HTML tĩnh, Cloudflare Pages (mestay.io.vn)
+                        │  nút "Đăng nhập" (khi đặt PUBLIC_APP_URL)
+                        ▼
 Trình duyệt (lễ tân, chủ đầu tư)
    │  HTTPS
    ▼
