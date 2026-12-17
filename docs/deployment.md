@@ -53,7 +53,7 @@ Các bước lần đầu:
 - Root directory: `/`
 - Build command: `npx pnpm@11 install --frozen-lockfile && npx pnpm@11 turbo run build --filter=@mestay/web`
 - Output directory: `apps/web/dist`
-- Biến: `VITE_API_URL`, `VITE_ENABLE_ICAL_SYNC`, `NODE_VERSION=24`
+- Biến: `VITE_API_URL`, `VITE_ENABLE_ICAL_SYNC`, `NODE_VERSION=24`, `SKIP_DEPENDENCY_INSTALL=true` (lệnh build đã tự cài bằng pnpm 11)
 - `apps/web/public/_redirects` chuyển mọi đường dẫn về `index.html` (SPA).
 
 ## Cloudflare Pages (landing)
@@ -61,9 +61,10 @@ Các bước lần đầu:
 Project Pages thứ hai, độc lập với app; deploy được ngay cả khi app chưa có.
 
 - Root directory: `/`
-- Build command: `npx pnpm@11 install --frozen-lockfile && npx pnpm@11 turbo run build --filter=@mestay/landing`
+- Project name: `mestay-landing`
+- Build command: `npx pnpm@11 install --frozen-lockfile && npx pnpm@11 --filter @mestay/landing build`
 - Output directory: `apps/landing/dist`
-- Biến: `NODE_VERSION=24`, `PUBLIC_APP_URL` (để trống khi app chưa mở; khi có thì đặt `https://app.mestay.io.vn` để hiện nút "Đăng nhập")
+- Biến: `NODE_VERSION=24`, `SKIP_DEPENDENCY_INSTALL=true`, `PUBLIC_APP_URL` (để trống khi app chưa mở; khi có thì đặt `https://app.mestay.io.vn` để hiện nút "Đăng nhập")
 - Custom domain: `mestay.io.vn` và `www.mestay.io.vn` (thêm Redirect Rule `www` → apex).
 - Thông tin liên hệ (email, số điện thoại, Zalo) sửa trong [`apps/landing/src/config.ts`](../apps/landing/src/config.ts). Số điện thoại và Zalo để trống thì nút tương ứng bị ẩn.
 
@@ -78,5 +79,5 @@ Chưa làm. Kế hoạch: job `pg_dump` hằng ngày đẩy lên Cloudflare R2, 
 ## Trạng thái kiểm chứng
 
 - Docker image đã build và chạy thử local (migration + health OK).
-- Landing page đã build và xem thử local (desktop + mobile); chưa tạo project Pages thật.
+- Landing page đã deploy lên Cloudflare Pages (project `mestay-landing`, `mestay-landing.pages.dev`), build thành công với cấu hình ở trên.
 - **Chưa deploy thật** lên Railway và Cloudflare Pages: cú pháp `railway.json` (đặc biệt `preDeployCommand`) và lệnh build trên Pages cần xác nhận ở lần deploy đầu.
