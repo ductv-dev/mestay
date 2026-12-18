@@ -56,7 +56,7 @@ Các bước lần đầu:
 - Biến: `VITE_API_URL`, `VITE_ENABLE_ICAL_SYNC`, `NODE_VERSION=24`, `SKIP_DEPENDENCY_INSTALL=true` (lệnh build đã tự cài bằng pnpm 11)
 - Khi dùng Wrangler, [wrangler.jsonc](../apps/web/wrangler.jsonc) phục vụ `apps/web/dist` với chế độ `single-page-application`. Giữ `/version.json`, `/sw.js`, `/manifest.webmanifest` và các biểu tượng PNG ở gốc tên miền. Các URL này phải trả về đúng tệp tĩnh.
 
-Triển khai API với migration `0003_booking_request_id` trước khi phát hành web có tính năng tra cứu lần lưu. Đảm bảo `/version.json` và trang HTML cùng bản build, tránh đặt quy tắc cache dài hạn cho hai tệp này.
+Triển khai API với migration `0003_booking_request_id` trước khi phát hành web có tính năng tra cứu lần lưu. Bản web dùng cache danh sách phòng cần API có `GET /api/calendar/rooms` trước khi phát hành. Đảm bảo `/version.json` và trang HTML cùng bản build, tránh đặt quy tắc cache dài hạn cho hai tệp này.
 
 ### Cài MeStay trên điện thoại
 

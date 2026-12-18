@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, u
 import { ConnectionDialog } from '@/components/common/connection-dialog';
 import { toast } from 'sonner';
 import { api, tokenStore } from './api';
-import { SYNC_INTERVAL } from './sync';
+import { resumeSync, SESSION_INTERVAL } from './sync';
 
 const sessionKey = ['session'] as const;
 
@@ -31,7 +31,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryFn: () => api<AuthUser>('/auth/me'),
     enabled: signedIn,
     retry: false,
-    refetchInterval: SYNC_INTERVAL,
+    ...resumeSync,
+    staleTime: SESSION_INTERVAL,
+    refetchInterval: SESSION_INTERVAL,
   });
   const loading = signedIn && !user;
 

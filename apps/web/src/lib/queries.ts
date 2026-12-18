@@ -5,6 +5,7 @@ import type {
   BookingInput,
   BookingReceipt,
   BookingUpdate,
+  CalendarProperty,
   CalendarResponse,
   DeletedBooking,
   PropertyDetail,
@@ -15,22 +16,31 @@ import type {
   TenantChannel,
   TodaySummary,
 } from '@mestay/shared';
-import { todayIso } from '@mestay/shared';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect } from 'react';
 import { api } from './api';
-import { SYNC_INTERVAL } from './sync';
+import { BOOKING_INTERVAL, resumeSync } from './sync';
 import { useActionMutation } from './use-action-mutation';
+
+const catalogTime = 5 * 60_000;
+const bookingSync = { ...resumeSync, refetchInterval: BOOKING_INTERVAL };
 
 export const keys = {
   properties: ['properties'] as const,
   property: (id: string) => ['properties', id] as const,
+  rooms: ['rooms'] as const,
   room: (id: string) => ['rooms', id] as const,
+  roomListings: (id: string) => ['rooms', id, 'listings'] as const,
   bookings: ['bookings'] as const,
+  bookingLists: ['bookings', 'list'] as const,
+  booking: (id: string | null) => ['bookings', 'detail', id] as const,
+  history: (id: string | null) => ['bookings', 'history', id] as const,
+  deleted: ['bookings', 'deleted'] as const,
+  today: ['reports', 'today'] as const,
   receipt: (id: string | null) => ['booking-receipt', id] as const,
   calendar: ['calendar'] as const,
   reports: ['reports'] as const,
   conflicts: ['sync-conflicts'] as const,
-  roomListings: (id: string) => ['rooms', id, 'listings'] as const,
   roomOptions: ['room-options'] as const,
   channels: ['channels'] as const,
   users: ['users'] as const,
@@ -39,40 +49,48 @@ export const keys = {
 };
 
 export const useProperties = () =>
-  useQuery({ queryKey: keys.properties, queryFn: () => api<PropertySummary[]>('/properties') });
+  useQuery({ staleTime: catalogTime, queryKey: keys.properties, queryFn: () => api<PropertySummary[]>('/properties') });
 
 export const useProperty = (id: string) =>
-  useQuery({ queryKey: keys.property(id), queryFn: () => api<PropertyDetail>(`/properties/${id}`) });
+  useQuery({ staleTime: catalogTime, queryKey: keys.property(id), queryFn: () => api<PropertyDetail>(`/properties/${id}`) });
 
 export const useRoom = (id: string) =>
-  useQuery({ queryKey: keys.room(id), queryFn: () => api<RoomDetail>(`/rooms/${id}`) });
+  useQuery({ staleTime: catalogTime, queryKey: keys.room(id), queryFn: () => api<RoomDetail>(`/rooms/${id}`) });
 
 /** Mọi kênh đang hoạt động, kèm cờ enabled của khách hàng. */
 export const useChannels = () =>
   useQuery({
     queryKey: keys.channels,
     queryFn: () => api<TenantChannel[]>('/channels'),
-    staleTime: 5 * 60_000,
+    staleTime: 30 * 60_000,
+    gcTime: 30 * 60_000,
   });
 
-export const useCalendar = (from: string, to: string, propertyId?: string) =>
-  useQuery({
-    refetchInterval: SYNC_INTERVAL,
+export function useCalendar(from: string, to: string, propertyId?: string) {
+  const client = useQueryClient();
+  const calendar = useQuery({
+    ...bookingSync,
+    staleTime: 20_000,
     queryKey: [...keys.calendar, from, to, propertyId ?? ''],
-    queryFn: () => api<CalendarResponse>('/calendar', { query: { from, to, propertyId } }),
+    queryFn: ({ signal }) => api<CalendarResponse>('/calendar', { query: { from, to, propertyId }, signal }),
   });
+  const { data, dataUpdatedAt, isSuccess } = calendar;
+  useEffect(() => {
+    // Lịch lọc một tòa không đại diện cho tất cả phòng được phép đặt.
+    if (propertyId || !isSuccess || !data || calendar.isStale) return;
+    const cached = client.getQueryState(keys.roomOptions);
+    if (!cached || cached.dataUpdatedAt < dataUpdatedAt) {
+      client.setQueryData(keys.roomOptions, data.properties, { updatedAt: dataUpdatedAt });
+    }
+  }, [client, propertyId, data, dataUpdatedAt, isSuccess, calendar.isStale]);
+  return calendar;
+}
 
-/** Danh sách tòa + phòng đang hoạt động, dùng cho ô chọn phòng. */
 export const useRoomOptions = () =>
   useQuery({
     queryKey: keys.roomOptions,
-    queryFn: async () => {
-      const today = todayIso();
-      const res = await api<CalendarResponse>('/calendar', { query: { from: today, to: today } });
-      return res.properties;
-    },
-    refetchOnMount: 'always',
-    refetchInterval: SYNC_INTERVAL,
+    staleTime: catalogTime,
+    queryFn: () => api<CalendarProperty[]>('/calendar/rooms'),
   });
 
 export const useBookings = (query: {
@@ -81,26 +99,29 @@ export const useBookings = (query: {
   propertyId?: string;
   channelId?: string;
   q?: string;
-}) =>
+}, enabled = true) =>
   useQuery({
-    refetchInterval: SYNC_INTERVAL,
-    queryKey: [...keys.bookings, query],
-    queryFn: () => api<Booking[]>('/bookings', { query }),
+    ...bookingSync,
+    enabled,
+    staleTime: BOOKING_INTERVAL,
+    queryKey: [...keys.bookingLists, query],
+    queryFn: ({ signal }) => api<Booking[]>('/bookings', { query, signal }),
   });
 
 export const useBooking = (id: string | null) =>
   useQuery({
-    queryKey: [...keys.bookings, 'detail', id],
-    queryFn: () => api<BookingDetail>(`/bookings/${id}`),
+    queryKey: keys.booking(id),
+    queryFn: ({ signal }) => api<BookingDetail>(`/bookings/${id}`, { signal }),
     enabled: !!id,
-    gcTime: 0,
-    refetchInterval: SYNC_INTERVAL,
-    refetchOnMount: 'always',
+    staleTime: 15_000,
+    gcTime: 15_000,
+    ...bookingSync,
   });
 
 export function useBookingReceipt(requestId: string | null) {
   return useQuery({
     queryKey: keys.receipt(requestId),
+    ...resumeSync,
     enabled: !!requestId,
     queryFn: async () => {
       const result = await api<BookingReceipt>(`/bookings/requests/${requestId}`);
@@ -115,48 +136,81 @@ export function useBookingReceipt(requestId: string | null) {
 
 export const useBookingHistory = (id: string | null, enabled = true) =>
   useQuery({
-    queryKey: [...keys.bookings, 'history', id],
+    queryKey: keys.history(id),
     queryFn: () => api<AuditLogEntry[]>(`/bookings/${id}/history`),
     enabled: !!id && enabled,
   });
 
 export const useDeletedBookings = () =>
   useQuery({
-    queryKey: [...keys.bookings, 'deleted'],
+    queryKey: keys.deleted,
     queryFn: () => api<DeletedBooking[]>('/bookings/deleted', { query: { limit: 200 } }),
   });
 
 export const useRevenue = (from: string, to: string, propertyId?: string) =>
   useQuery({
+    staleTime: 2 * 60_000,
     queryKey: [...keys.reports, 'revenue', from, to, propertyId ?? ''],
     queryFn: () => api<RevenueReport>('/reports/revenue', { query: { from, to, propertyId } }),
   });
 
 export function useToday(today: string) {
   return useQuery({
-    queryKey: [...keys.reports, 'today', today],
+    queryKey: [...keys.today, today],
     queryFn: () => api<TodaySummary>('/reports/today'),
-    refetchInterval: SYNC_INTERVAL,
+    ...bookingSync,
+    staleTime: BOOKING_INTERVAL,
   });
 }
 
-export const useConflicts = () =>
+export const useConflicts = (enabled: boolean) =>
   useQuery({
+    enabled,
     queryKey: keys.conflicts,
     queryFn: () => api<SyncConflict[]>('/sync-conflicts'),
     refetchInterval: 60_000,
   });
 
-/** Sau khi booking thay đổi thì làm mới mọi màn hình liên quan. */
+type BookingChange =
+  | { kind: 'save' | 'restore' | 'closure'; booking: BookingDetail }
+  | { kind: 'delete' | 'receipt'; id: string };
+
+/** Chỉ cập nhật chi tiết đang có trong phiên và các màn hình bị ảnh hưởng. */
+export async function refreshBookingViews(client: QueryClient, change: BookingChange) {
+  const id = 'booking' in change ? change.booking.id : change.id;
+  const detail = { queryKey: keys.booking(id), exact: true };
+  if ('booking' in change) {
+    // Hủy lần đọc đang chạy để nó không ghi đè phản hồi mới hơn của thao tác lưu.
+    await client.cancelQueries(detail);
+    client.setQueriesData<BookingDetail>(detail, (current) =>
+      current && current.version <= change.booking.version ? change.booking : current,
+    );
+  } else {
+    // Đã xóa hoặc chỉ có biên nhận nên không dùng lại chi tiết cũ khi mở lại.
+    client.removeQueries(detail);
+  }
+
+  const refresh = [
+    client.invalidateQueries({ queryKey: keys.calendar }),
+    client.invalidateQueries({ queryKey: keys.history(id) }),
+  ];
+  if (change.kind === 'closure') {
+    refresh.push(client.invalidateQueries({ queryKey: keys.today }));
+  } else {
+    refresh.push(
+      client.invalidateQueries({ queryKey: keys.bookingLists }),
+      client.invalidateQueries({ queryKey: keys.reports }),
+    );
+    if (change.kind === 'delete' || change.kind === 'restore') {
+      refresh.push(client.invalidateQueries({ queryKey: keys.deleted }));
+    }
+  }
+  await Promise.all(refresh);
+}
+
 export function useInvalidateBookingViews() {
-  const qc = useQueryClient();
-  return () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: keys.bookings }),
-      qc.invalidateQueries({ queryKey: keys.calendar }),
-      qc.invalidateQueries({ queryKey: keys.reports }),
-      qc.invalidateQueries({ queryKey: keys.conflicts }),
-    ]);
+  const client = useQueryClient();
+  return useCallback((change: BookingChange) => refreshBookingViews(client, change), [client]);
 }
 
 export function useSaveBooking() {
@@ -166,7 +220,7 @@ export function useSaveBooking() {
       args.id
         ? api<BookingDetail>(`/bookings/${args.id}`, { method: 'PATCH', body: args.data })
         : api<BookingDetail>('/bookings', { method: 'POST', body: args.data }),
-    onSuccess: () => { void invalidate(); },
+    onSuccess: (booking) => { void invalidate({ kind: 'save', booking }); },
   });
 }
 
@@ -175,7 +229,7 @@ export function useDeleteBooking() {
   return useActionMutation({
     mutationFn: (args: { id: string; reason?: string }) =>
       api<void>(`/bookings/${args.id}`, { method: 'DELETE', body: { reason: args.reason } }),
-    onSuccess: invalidate,
+    onSuccess: (_, { id }) => invalidate({ kind: 'delete', id }),
   });
 }
 
@@ -183,7 +237,7 @@ export function useRestoreBooking() {
   const invalidate = useInvalidateBookingViews();
   return useActionMutation({
     mutationFn: (id: string) => api<BookingDetail>(`/bookings/${id}/restore`, { method: 'POST' }),
-    onSuccess: invalidate,
+    onSuccess: (booking) => invalidate({ kind: 'restore', booking }),
   });
 }
 
@@ -195,14 +249,18 @@ export function useSetClosure() {
         method: 'PUT',
         body: { closed: args.closed },
       }),
-    onSuccess: invalidate,
+    onSuccess: (booking) => invalidate({ kind: 'closure', booking }),
   });
 }
 
 export function useResolveConflict() {
-  const invalidate = useInvalidateBookingViews();
+  const client = useQueryClient();
   return useActionMutation({
     mutationFn: (id: string) => api<void>(`/sync-conflicts/${id}/resolve`, { method: 'POST' }),
-    onSuccess: invalidate,
+    onSuccess: () => Promise.all([
+      client.invalidateQueries({ queryKey: keys.conflicts }),
+      client.invalidateQueries({ queryKey: keys.calendar }),
+      client.invalidateQueries({ queryKey: keys.today }),
+    ]),
   });
 }

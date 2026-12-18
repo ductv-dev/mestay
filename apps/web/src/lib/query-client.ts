@@ -7,8 +7,8 @@ export function createQueryClient() {
     defaultOptions: {
       queries: {
         retry: (attempt, error) => attempt < 1 && !(error instanceof ApiError && error.status >= 400 && error.status < 500),
-        refetchOnWindowFocus: 'always',
-        refetchOnReconnect: 'always',
+        refetchOnWindowFocus: true,
+        refetchOnReconnect: true,
         staleTime: 15_000,
       },
       // Gọi api() ngay để từ chối khi mất mạng, tránh xếp hàng ghi rồi tự gửi lại.

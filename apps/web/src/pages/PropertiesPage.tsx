@@ -77,7 +77,7 @@ function CreatePropertyDialog({ open, onClose }: { open: boolean; onClose: () =>
   const create = useActionMutation({
     mutationFn: (body: PropertyInput) => api('/properties', { method: 'POST', body }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: keys.properties });
+      await qc.invalidateQueries({ queryKey: keys.properties, exact: true });
       await qc.invalidateQueries({ queryKey: keys.roomOptions });
       setForm({ name: '', address: '', city: 'Đà Nẵng' });
       onClose();

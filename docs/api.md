@@ -34,6 +34,7 @@
 | DELETE | `/bookings/:id` | Tenant (edit) | Xóa mềm (cũng là hủy booking); body `bookingReasonSchema` (`reason?`) không bắt buộc; 204 |
 | POST | `/bookings/:id/restore` | owner | Khôi phục booking đã xóa; 409 nếu phòng đã có booking khác |
 | PUT | `/bookings/:id/closures/:channelId` | Tenant (edit) | `bookingClosureSchema` (`closed`): đánh dấu đã khóa lịch trên kênh đó |
+| GET | `/calendar/rooms` | Tenant | `CalendarProperty[]` gồm các tòa và phòng đang hoạt động trong phạm vi được phân, kèm `readOnly` trên từng tòa. Không tải booking. |
 | GET | `/calendar` | Tenant | Query `dateRangeQuerySchema` → `CalendarResponse` (tòa → phòng đang hoạt động, booking còn chiếm phòng, số kênh chưa khóa) |
 | GET | `/reports/revenue` | Tenant | Query `dateRangeQuerySchema` → `RevenueReport` (`byChannel`, `byProperty`) |
 | GET | `/reports/today` | Tenant | Query `propertyId?` → `TodaySummary` |

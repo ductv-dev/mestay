@@ -25,7 +25,7 @@ type Query = Record<string, string | number | undefined | null>;
 
 export async function api<T>(
   path: string,
-  options: { method?: string; body?: unknown; query?: Query } = {},
+  options: { method?: string; body?: unknown; query?: Query; signal?: AbortSignal } = {},
 ): Promise<T> {
   if (!navigator.onLine || !onlineManager.isOnline()) {
     throw new ApiError(0, 'Mất kết nối. Hãy thử lại khi có mạng.');
@@ -36,6 +36,9 @@ export async function api<T>(
   }
   const token = tokenStore.get();
   const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (options.signal?.aborted) cancel();
+  else options.signal?.addEventListener('abort', cancel, { once: true });
   const timer = setTimeout(() => controller.abort(), 15_000);
   const writing = (options.method ?? 'GET') !== 'GET';
   try {
@@ -80,6 +83,7 @@ export async function api<T>(
     throw new ApiError(0, message, [], writing);
   } finally {
     clearTimeout(timer);
+    options.signal?.removeEventListener('abort', cancel);
   }
 }
 

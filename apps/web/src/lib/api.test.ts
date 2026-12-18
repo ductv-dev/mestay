@@ -91,3 +91,14 @@ it('phản hồi 401 của phiên cũ không xóa token mới', async () => {
   expect(localStorage.removeItem).not.toHaveBeenCalled();
   expect(window.dispatchEvent).not.toHaveBeenCalled();
 });
+
+it('hủy yêu cầu đọc cũ khi người dùng thay bộ lọc', async () => {
+  const fetch = mockOnline().mockImplementation((_url, { signal }) =>
+    new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
+  );
+  const controller = new AbortController();
+  const request = api('/bookings', { signal: controller.signal });
+  controller.abort();
+  await expect(request).rejects.toMatchObject({ outcomeUnknown: false });
+  expect(fetch.mock.calls[0]![1].signal.aborted).toBe(true);
+});

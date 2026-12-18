@@ -20,6 +20,8 @@ export function AppUpdate() {
       return typeof version.entry === 'string' ? version.entry as string : '';
     },
     retry: false,
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
     refetchInterval: 5 * 60_000,
   });
   if (!data || data === entry || data === dismissed) return null;

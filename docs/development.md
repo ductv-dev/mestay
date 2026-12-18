@@ -31,11 +31,12 @@ Service worker chỉ đăng ký trong bản build. Chạy `pnpm turbo run build 
 1. Trong DevTools → Application, kiểm tra manifest, các biểu tượng và `/sw.js` đã hoạt động.
 2. Khi đang nhập booking, bật Offline. Màn hình mất kết nối phải che cả biểu mẫu. Bật mạng lại và kiểm tra dữ liệu được tải lại, không có yêu cầu ghi tự gửi đi.
 3. Tải lại `/calendar` khi đang offline. Sau khi có mạng, app phải tự tải lại trang. Kiểm tra Cache Storage không chứa dữ liệu nghiệp vụ.
-4. Đổi tòa khi mạng chậm. Các ô của tòa cũ phải biến mất. Kiểm tra đồng bộ mỗi 20 giây, nút **Làm mới**, kéo xuống từ đầu trang và mặc định ngày đến sau nửa đêm theo giờ Việt Nam.
+4. Đổi tòa khi mạng chậm. Các ô của tòa cũ phải biến mất. Kiểm tra lịch mỗi 30 giây, quyền mỗi 20 giây, nút **Làm mới**, kéo xuống từ đầu trang và mặc định ngày đến sau nửa đêm theo giờ Việt Nam.
 5. Mở cùng booking ở hai máy. Sửa tên ở máy thứ nhất, lưu giá mới ở máy thứ hai. Khi quay về máy thứ nhất, bản nháp phải còn, nút lưu bị khóa và việc nạp bản mới cần xác nhận. Thu hồi quyền tòa và kiểm tra chi tiết cũ biến mất.
 6. Trên dữ liệu thử, ngắt phản hồi sau khi API ghi xong. Kiểm tra chỉ có một yêu cầu ghi và một lần đối chiếu qua `GET /bookings/requests/:requestId`. Nếu API trả HTML 502, thông báo tiếng Việt phải hiện trên nút lưu.
 7. Giả lập tệp JavaScript chính trả 503 và kiểm tra nút **Thử lại**. Đổi tên tệp trong `/version.json` của bản thử để kiểm tra thông báo cập nhật khi đang nhập liệu, trang phải giữ nguyên đến khi người dùng đồng ý tải lại.
-8. Khi sửa booking, tòa, phòng và nhân viên, kiểm tra nút **Lưu** bị khóa lúc mới mở và sau khi hoàn tác. Giả lập mạng chậm rồi bấm lưu liên tiếp, kiểm tra chỉ có một yêu cầu ghi, nút hiện vòng xoay và biểu mẫu giữ nguyên nội dung nếu API báo lỗi.
+8. Trong Network, mở lịch tất cả tòa và sửa booking. Mở lại cùng booking ngay sau khi đóng phải dùng cache. Kiểm tra lịch đã lọc một tòa không làm mất các tòa khác trong ô chọn phòng. Gõ liên tục vào ô tìm kiếm và kiểm tra chỉ gửi một yêu cầu sau khi ngừng gõ 400 ms.
+9. Khi sửa booking, tòa, phòng và nhân viên, kiểm tra nút **Lưu** bị khóa lúc mới mở và sau khi hoàn tác. Giả lập mạng chậm rồi bấm lưu liên tiếp, kiểm tra chỉ có một yêu cầu ghi, nút hiện vòng xoay và biểu mẫu giữ nguyên nội dung nếu API báo lỗi.
 
 ## Quy ước
 

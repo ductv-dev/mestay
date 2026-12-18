@@ -1,6 +1,6 @@
 import { endOfMonth, startOfMonth } from '@mestay/shared';
 import { Plus, Search } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BookingDialog } from '@/components/BookingDialog';
 import { BookingList } from '@/components/BookingList';
 import { ChannelIcon } from '@/components/common/channel-icon';
@@ -21,11 +21,22 @@ export function BookingsPage() {
   const [propertyId, setPropertyId] = useState('');
   const [channelId, setChannelId] = useState('');
   const [q, setQ] = useState('');
+  const [search, setSearch] = useState('');
+  const term = q.trim();
+  const searching = term !== search;
+  useEffect(() => {
+    if (!term) {
+      setSearch('');
+      return;
+    }
+    const timer = window.setTimeout(() => setSearch(term), 400);
+    return () => window.clearTimeout(timer);
+  }, [term]);
   const [dialog, setDialog] = useState<{ bookingId: string | null } | null>(null);
 
   const from = startOfMonth(`${month}-01`);
   const to = endOfMonth(from);
-  const sync = useBookings({ from, to, propertyId, channelId, q: q.trim() || undefined });
+  const sync = useBookings({ from, to, propertyId, channelId, q: search || undefined }, !searching);
   const { data = [], isLoading, error } = sync;
   const { data: properties = [] } = useProperties();
   const { data: channels = [] } = useChannels();
@@ -89,8 +100,10 @@ export function BookingsPage() {
         </div>
       </div>
 
-      <SyncStatus query={sync} />
-      {error ? (
+      {!searching && <SyncStatus query={sync} />}
+      {searching ? (
+        <LoadingBlock />
+      ) : error ? (
         <ErrorBlock error={error} />
       ) : isLoading ? (
         <LoadingBlock />

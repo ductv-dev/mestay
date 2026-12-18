@@ -19,8 +19,8 @@ export function DashboardPage() {
   const today = useTodayIso();
   const sync = useToday(today);
   const { data, isLoading, error } = sync;
-  const conflictQuery = useConflicts();
-  const conflicts = conflictQuery.data ?? [];
+  const conflictQuery = useConflicts(!!data?.openConflicts);
+  const conflicts = data?.openConflicts ? conflictQuery.data ?? [] : [];
   const { data: month } = useRevenue(startOfMonth(today), endOfMonth(today));
   const resolve = useResolveConflict();
   const [openId, setOpenId] = useState<string | null>(null);

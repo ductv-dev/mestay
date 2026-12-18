@@ -188,13 +188,13 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
   const submitting = useRef(false);
   const [uncertain, setUncertain] = useState<string | null>(null);
   const receipt = useBookingReceipt(uncertain);
-  const verified = !!receipt.data?.bookingId;
+  const verifiedId = receipt.data?.bookingId;
   useEffect(() => {
-    if (!verified) return;
+    if (!verifiedId) return;
     toast.success('Máy chủ đã xác nhận lưu booking.');
-    void invalidate();
+    void invalidate({ kind: 'receipt', id: verifiedId });
     onClose();
-  }, [verified, invalidate, onClose]);
+  }, [verifiedId, invalidate, onClose]);
 
   // Giữ cả giá trị lẫn phiên bản gốc khi có bản nháp. Không ghép bản nháp với version mới.
   const original = useMemo(() => base && bookingSnapshot(formFromBooking(base), base.version), [base]);
@@ -203,7 +203,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
   const denied = detail.error instanceof ApiError && [403, 404].includes(detail.error.status);
   const unavailable = denied || (isEdit && !base && !!detail.error);
   const busy = save.isPending || remove.isPending || restore.isPending || setClosure.isPending || reloading;
-  const checking = !!uncertain && (!receipt.isSuccess || receipt.isFetching || verified);
+  const checking = !!uncertain && (!receipt.isSuccess || receipt.isFetching || !!verifiedId);
 
   function loadBooking(next: BookingDetail) {
     setBase(next);

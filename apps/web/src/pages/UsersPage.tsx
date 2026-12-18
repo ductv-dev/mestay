@@ -23,7 +23,7 @@ import { useActionMutation } from '@/lib/use-action-mutation';
 export function UsersPage() {
   const me = useUser();
   const qc = useQueryClient();
-  const { data = [], isLoading, error } = useQuery({ queryKey: keys.users, queryFn: () => api<UserSummary[]>('/users') });
+  const { data = [], isLoading, error } = useQuery({ queryKey: keys.users, staleTime: 5 * 60_000, queryFn: () => api<UserSummary[]>('/users') });
   const properties = useProperties();
   const [dialog, setDialog] = useState<UserSummary | 'create' | null>(null);
   const setActive = useActionMutation({

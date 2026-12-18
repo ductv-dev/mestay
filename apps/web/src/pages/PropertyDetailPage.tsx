@@ -29,7 +29,8 @@ export function PropertyDetailPage() {
   const refresh = () =>
     Promise.all([
       qc.invalidateQueries({ queryKey: keys.property(id) }),
-      qc.invalidateQueries({ queryKey: keys.properties }),
+      qc.invalidateQueries({ queryKey: keys.properties, exact: true }),
+      qc.invalidateQueries({ queryKey: keys.rooms }),
       qc.invalidateQueries({ queryKey: keys.roomOptions }),
       qc.invalidateQueries({ queryKey: keys.calendar }),
     ]);
