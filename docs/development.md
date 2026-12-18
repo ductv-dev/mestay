@@ -35,6 +35,7 @@ Service worker chỉ đăng ký trong bản build. Chạy `pnpm turbo run build 
 5. Mở cùng booking ở hai máy. Sửa tên ở máy thứ nhất, lưu giá mới ở máy thứ hai. Khi quay về máy thứ nhất, bản nháp phải còn, nút lưu bị khóa và việc nạp bản mới cần xác nhận. Thu hồi quyền tòa và kiểm tra chi tiết cũ biến mất.
 6. Trên dữ liệu thử, ngắt phản hồi sau khi API ghi xong. Kiểm tra chỉ có một yêu cầu ghi và một lần đối chiếu qua `GET /bookings/requests/:requestId`. Nếu API trả HTML 502, thông báo tiếng Việt phải hiện trên nút lưu.
 7. Giả lập tệp JavaScript chính trả 503 và kiểm tra nút **Thử lại**. Đổi tên tệp trong `/version.json` của bản thử để kiểm tra thông báo cập nhật khi đang nhập liệu, trang phải giữ nguyên đến khi người dùng đồng ý tải lại.
+8. Khi sửa booking, tòa, phòng và nhân viên, kiểm tra nút **Lưu** bị khóa lúc mới mở và sau khi hoàn tác. Giả lập mạng chậm rồi bấm lưu liên tiếp, kiểm tra chỉ có một yêu cầu ghi, nút hiện vòng xoay và biểu mẫu giữ nguyên nội dung nếu API báo lỗi.
 
 ## Quy ước
 
@@ -55,6 +56,7 @@ Service worker chỉ đăng ký trong bản build. Chạy `pnpm turbo run build 
 - Mỗi màn hình một file trong `pages/`; component dùng lại trong `components/`; component shadcn trong `components/ui/` (thêm bằng `pnpm dlx shadcn@latest add <tên>` trong `apps/web`); component dùng chung của MeStay trong `components/common/`.
 - Gọi API qua `api<T>()` trong `lib/api.ts`; query/mutation đặt trong `lib/queries.ts` với query key trong `keys`.
 - Form tự quản lý state bằng `useState` (chưa dùng thư viện form). Lỗi trả về từ API có `issues[].path` để hiện dưới từng ô.
+- Với thao tác ghi, `useActionMutation` chặn bấm lặp trong cùng một thao tác. Truyền `isPending` vào `ActionButton.loading` và `AppDialog.busy` để khóa nút và biểu mẫu khi gửi. Biểu mẫu sửa dùng `useFormChanged` hoặc so sánh `formSnapshot` với phiên bản gốc khi có đồng bộ nền.
 - Tiền hiển thị bằng `formatVND`, nhập bằng `MoneyInput` (`moneyValue`/`moneyText` để đổi qua lại số). Ngày hiển thị bằng `formatDate` (`dd/MM/yyyy`).
 - Chọn từ danh sách dùng `NativeSelect` (menu chọn gốc của điện thoại dễ bấm hơn). Hỏi xác nhận dùng `useConfirm`, không dùng `window.confirm/prompt`.
 - Mọi màn hình phải dùng được trên điện thoại (khoảng 375px): kiểm tra bằng chế độ mobile của trình duyệt trước khi báo xong.

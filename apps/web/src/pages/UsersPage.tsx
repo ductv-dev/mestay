@@ -2,20 +2,23 @@ import {
   ROLE_LABELS, TENANT_ROLES, userInputSchema, userUpdateSchema,
   type PropertyAccess, type TenantRole, type UserInput, type UserSummary, type UserUpdate,
 } from '@mestay/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { AppDialog } from '@/components/common/app-dialog';
 import { FormError, FormField } from '@/components/common/form';
 import { ErrorBlock, LoadingBlock, PageHeader, Panel, Pill } from '@/components/common/page';
+import { ActionButton } from '@/components/common/action-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
+import { useFormChanged } from '@/lib/form-changes';
 import { formatDateTime } from '@/lib/format';
 import { keys, useProperties } from '@/lib/queries';
+import { useActionMutation } from '@/lib/use-action-mutation';
 
 export function UsersPage() {
   const me = useUser();
@@ -23,7 +26,7 @@ export function UsersPage() {
   const { data = [], isLoading, error } = useQuery({ queryKey: keys.users, queryFn: () => api<UserSummary[]>('/users') });
   const properties = useProperties();
   const [dialog, setDialog] = useState<UserSummary | 'create' | null>(null);
-  const setActive = useMutation({
+  const setActive = useActionMutation({
     mutationFn: (args: { id: string; isActive: boolean }) =>
       api(`/users/${args.id}/active`, { method: 'PATCH', body: { isActive: args.isActive } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.users }),
@@ -38,7 +41,7 @@ export function UsersPage() {
         title="Nhân viên"
         description="Quản lý tòa và lễ tân chỉ thấy các tòa được gán."
         actions={
-          <Button className="max-md:min-h-11" onClick={() => setDialog('create')}>
+          <Button className="max-md:min-h-11" disabled={isLoading || properties.isLoading || setActive.isPending} onClick={() => setDialog('create')}>
             <Plus /> Thêm nhân viên
           </Button>
         }
@@ -75,18 +78,19 @@ export function UsersPage() {
                 {u.id !== me.id && (
                   <div className="flex gap-2 lg:justify-end">
                     {(u.role === 'manager' || u.role === 'staff') && (
-                      <Button variant="outline" className="max-md:min-h-11 max-md:flex-1" onClick={() => setDialog(u)}>
+                      <Button variant="outline" className="max-md:min-h-11 max-md:flex-1" disabled={setActive.isPending} onClick={() => setDialog(u)}>
                         <Pencil /> Sửa và phân tòa
                       </Button>
                     )}
-                    <Button
+                    <ActionButton
+                      loading={setActive.isPending && setActive.variables.id === u.id}
                       variant="ghost"
                       className="max-md:min-h-11"
                       disabled={setActive.isPending}
                       onClick={() => setActive.mutate({ id: u.id, isActive: !u.isActive })}
                     >
                       {u.isActive ? 'Khóa' : 'Mở khóa'}
-                    </Button>
+                    </ActionButton>
                   </div>
                 )}
               </li>
@@ -111,7 +115,7 @@ function UserDialog({ employee, onClose }: { employee?: UserSummary; onClose: ()
   }));
   const [password, setPassword] = useState('');
   const [validationError, setValidationError] = useState<string>();
-  const save = useMutation({
+  const save = useActionMutation({
     mutationFn: (body: UserInput | UserUpdate) => employee
       ? api(`/users/${employee.id}`, { method: 'PATCH', body })
       : api('/users', { method: 'POST', body }),
@@ -122,9 +126,13 @@ function UserDialog({ employee, onClose }: { employee?: UserSummary; onClose: ()
     },
   });
 
+  const changed = useFormChanged(userUpdateSchema, form);
+  const missingProperty = form.role !== 'owner' && !form.propertyIds.length && !form.viewPropertyIds.length;
+  const canSubmit = !missingProperty && (!employee || changed);
+
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (save.isPending) return;
+    if (save.isPending || !canSubmit) return;
     const result = employee
       ? userUpdateSchema.safeParse(form)
       : userInputSchema.safeParse({ ...form, password });
@@ -146,19 +154,19 @@ function UserDialog({ employee, onClose }: { employee?: UserSummary; onClose: ()
     });
   }
 
-  const missingProperty = form.role !== 'owner' && !form.propertyIds.length && !form.viewPropertyIds.length;
   return (
     <AppDialog
       open
-      onClose={() => !save.isPending && onClose()}
+      busy={save.isPending}
+      onClose={onClose}
       title={employee ? 'Sửa nhân viên' : 'Thêm nhân viên'}
       footer={
         <>
           <FormError message={validationError ?? (save.error ? errorMessage(save.error) : null)} />
           <Button variant="outline" onClick={onClose} disabled={save.isPending}>Đóng</Button>
-          <Button type="submit" form="user-form" disabled={save.isPending || missingProperty}>
+          <ActionButton loading={save.isPending} type="submit" form="user-form" disabled={!canSubmit}>
             {save.isPending ? 'Đang lưu…' : employee ? 'Lưu thay đổi' : 'Tạo tài khoản'}
-          </Button>
+          </ActionButton>
         </>
       }
     >

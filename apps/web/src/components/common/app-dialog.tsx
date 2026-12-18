@@ -18,6 +18,7 @@ export function AppDialog({
   description,
   children,
   footer,
+  busy = false,
   size = 'md',
 }: {
   open: boolean;
@@ -26,6 +27,7 @@ export function AppDialog({
   description?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  busy?: boolean;
   size?: keyof typeof SIZES;
 }) {
   const mobile = useIsMobile();
@@ -65,13 +67,17 @@ export function AppDialog({
         }
       }}
     >
-      {children}
+      <fieldset disabled={busy} className="min-w-0">
+        {children}
+      </fieldset>
     </div>
   );
   if (mobile) {
     return (
-      <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
+      <Sheet open={open} onOpenChange={(next) => !next && !busy && onClose()}>
         <SheetContent
+          aria-busy={busy}
+          showCloseButton={!busy}
           ref={sheet}
           side="bottom"
           className="max-h-[93dvh] gap-0 rounded-t-3xl [&>button]:size-11"
@@ -95,8 +101,10 @@ export function AppDialog({
     );
   }
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent
+        aria-busy={busy}
+        showCloseButton={!busy}
         className={cn('flex max-h-[90dvh] flex-col gap-0 p-0', SIZES[size])}
         onOpenAutoFocus={(e) => e.preventDefault()}
       >

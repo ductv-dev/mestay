@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { BookingDialog } from '@/components/BookingDialog';
 import { BookingList } from '@/components/BookingList';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader } from '@/components/common/page';
-import { Button } from '@/components/ui/button';
+import { ActionButton } from '@/components/common/action-button';
 import { Card } from '@/components/ui/card';
 import { errorMessage } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
@@ -39,6 +39,7 @@ export function DeletedBookingsPage() {
             <EmptyState title="Chưa có booking nào bị xóa" />
           ) : (
             <BookingList
+              disabled={restore.isPending}
               bookings={data}
               onOpen={setOpenId}
               extra={{
@@ -52,7 +53,8 @@ export function DeletedBookingsPage() {
                         {d.deletedByName ? ` bởi ${d.deletedByName}` : ''}
                         {d.deleteReason ? ` · ${d.deleteReason}` : ''}
                       </span>
-                      <Button
+                      <ActionButton
+                        loading={restore.isPending && restore.variables === d.id}
                         size="sm"
                         variant="outline"
                         disabled={restore.isPending}
@@ -62,7 +64,7 @@ export function DeletedBookingsPage() {
                         }}
                       >
                         <RotateCcw /> Khôi phục
-                      </Button>
+                      </ActionButton>
                     </div>
                   );
                 },

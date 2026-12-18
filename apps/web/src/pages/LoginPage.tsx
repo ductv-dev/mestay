@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router';
-import { Button } from '@/components/ui/button';
+import { ActionButton } from '@/components/common/action-button';
 import { FormError, FormField } from '@/components/common/form';
 import { InstallAppButton } from '@/components/common/install-app';
 import { LoadingBlock } from '@/components/common/page';
@@ -15,6 +15,7 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const submitting = useRef(false);
   const [pending, setPending] = useState(false);
 
   if (loading) return <LoadingBlock />;
@@ -22,6 +23,8 @@ export function LoginPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (submitting.current) return;
+    submitting.current = true;
     setPending(true);
     setError(null);
     try {
@@ -30,6 +33,7 @@ export function LoginPage() {
     } catch (err) {
       setError(errorMessage(err));
     } finally {
+      submitting.current = false;
       setPending(false);
     }
   }
@@ -47,14 +51,14 @@ export function LoginPage() {
         <form onSubmit={onSubmit} className="space-y-4">
           <FormError message={error} />
           <FormField label="Email" htmlFor="email">
-            <Input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+            <Input disabled={pending} id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
           </FormField>
           <FormField label="Mật khẩu" htmlFor="password">
-            <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <Input disabled={pending} id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
           </FormField>
-          <Button type="submit" size="lg" className="w-full" disabled={pending}>
+          <ActionButton loading={pending} type="submit" size="lg" className="w-full">
             {pending ? 'Đang đăng nhập…' : 'Đăng nhập'}
-          </Button>
+          </ActionButton>
         </form>
           </CardContent>
         </Card>

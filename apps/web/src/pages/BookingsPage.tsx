@@ -40,7 +40,7 @@ export function BookingsPage() {
         title="Booking"
         description="Booking có ngày lưu trú nằm trong tháng đã chọn."
         actions={
-          <Button size="lg" className="w-full sm:w-auto" onClick={() => setDialog({ bookingId: null })}>
+          <Button size="lg" className="w-full sm:w-auto" disabled={isLoading} onClick={() => setDialog({ bookingId: null })}>
             <Plus /> Tạo booking
           </Button>
         }

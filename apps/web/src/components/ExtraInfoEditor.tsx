@@ -14,12 +14,12 @@ export function ExtraInfoEditor({ value, onChange }: { value: ExtraInfoItem[]; o
         <div key={i} className="flex gap-2">
           <Input className="w-28 sm:w-40" placeholder="Tên (vd: Bếp)" value={item.label} onChange={(e) => update(i, { label: e.target.value })} />
           <Input className="min-w-0 flex-1" placeholder="Giá trị" value={item.value} onChange={(e) => update(i, { value: e.target.value })} />
-          <Button size="icon" variant="ghost" onClick={() => onChange(value.filter((_, idx) => idx !== i))} aria-label="Xóa dòng">
+          <Button type="button" size="icon" variant="ghost" onClick={() => onChange(value.filter((_, idx) => idx !== i))} aria-label="Xóa dòng">
             <X className="size-4" />
           </Button>
         </div>
       ))}
-      <Button size="sm" variant="outline" onClick={() => onChange([...value, { label: '', value: '' }])}>
+      <Button type="button" size="sm" variant="outline" onClick={() => onChange([...value, { label: '', value: '' }])}>
         <Plus className="size-3.5" /> Thêm dòng
       </Button>
     </div>

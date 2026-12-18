@@ -5,18 +5,19 @@ import {
   type SalesChannelInput,
   type TenantChannel,
 } from '@mestay/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { ChannelIcon } from '@/components/common/channel-icon';
 import { useState, type FormEvent } from 'react';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { DataTable, ErrorBlock, LoadingBlock, PageHeader, Panel, PanelHeader, Pill } from '@/components/common/page';
+import { DataTable, ErrorBlock, LoadingBlock, PageHeader, Panel, PanelHeader, Pill, Spinner } from '@/components/common/page';
 import { FormError, FormField } from '@/components/common/form';
-import { Button } from '@/components/ui/button';
+import { ActionButton } from '@/components/common/action-button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { api, errorMessage } from '@/lib/api';
 import { keys, useChannels } from '@/lib/queries';
+import { useActionMutation } from '@/lib/use-action-mutation';
 
 /** Chủ đầu tư chọn kênh bán đang dùng (hiện trong ô chọn kênh khi tạo booking). */
 export function ChannelsPage() {
@@ -24,7 +25,7 @@ export function ChannelsPage() {
   const { data = [], isLoading, error } = useChannels();
   const [draft, setDraft] = useState<Set<string> | null>(null);
   const enabled = draft ?? new Set(data.filter((c) => c.enabled).map((c) => c.id));
-  const save = useMutation({
+  const save = useActionMutation({
     mutationFn: (ids: string[]) =>
       api<TenantChannel[]>('/channels/enabled', { method: 'PUT', body: { enabledChannelIds: ids } }),
     onSuccess: (rows) => {
@@ -66,9 +67,9 @@ export function ChannelsPage() {
             ))}
           </div>
           <div className="flex justify-end border-t border-border px-4 py-3">
-            <Button data-unsaved={dirty} disabled={!dirty || save.isPending} onClick={() => save.mutate([...enabled])}>
+            <ActionButton loading={save.isPending} data-unsaved={dirty} disabled={!dirty} onClick={() => save.mutate([...enabled])}>
               Lưu
-            </Button>
+            </ActionButton>
           </div>
         </Panel>
       )}
@@ -105,22 +106,24 @@ export function AdminChannelsPage() {
   const [form, setForm] = useState<SalesChannelInput>(empty);
   const refresh = () =>
     Promise.all([qc.invalidateQueries({ queryKey: keys.adminChannels }), qc.invalidateQueries({ queryKey: keys.channels })]);
-  const create = useMutation({
+  const create = useActionMutation({
     mutationFn: (body: SalesChannelInput) => api('/admin/channels', { method: 'POST', body }),
     onSuccess: async () => {
       setForm(empty);
       await refresh();
     },
   });
-  const update = useMutation({
+  const update = useActionMutation({
     mutationFn: (args: { id: string; body: Partial<SalesChannel> }) =>
       api(`/admin/channels/${args.id}`, { method: 'PATCH', body: args.body }),
     onSuccess: refresh,
   });
 
+  const busy = update.isPending || create.isPending;
+
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    create.mutate(form);
+    if (!busy) create.mutate(form);
   }
 
   return (
@@ -133,6 +136,7 @@ export function AdminChannelsPage() {
       ) : (
         <div className="space-y-6">
           <Panel>
+            {update.error && <ErrorBlock error={update.error} />}
             <DataTable>
               <thead>
                 <tr>
@@ -155,19 +159,24 @@ export function AdminChannelsPage() {
                     <td className="max-sm:hidden">{ICON_LABELS[c.iconKey] ?? c.iconKey}</td>
                     <td>
                       <input
+                        disabled={busy}
                         type="color"
                         value={c.color}
-                        onChange={(e) => update.mutate({ id: c.id, body: { color: e.target.value.toUpperCase() } })}
+                        onChange={(e) => {
+                          const color = e.target.value.toUpperCase();
+                          if (!busy && color !== c.color.toUpperCase()) update.mutate({ id: c.id, body: { color } });
+                        }}
                         className="h-6 w-10 cursor-pointer"
                         aria-label={`Màu ${c.name}`}
                       />
+                      {update.isPending && update.variables.id === c.id && update.variables.body.color && <Spinner className="ml-1 inline" />}
                     </td>
                     <td>{c.isOta ? 'Có' : '—'}</td>
                     <td className="max-sm:hidden">{c.sortOrder}</td>
                     <td className="text-right">
-                      <Button size="sm" variant="ghost" onClick={() => update.mutate({ id: c.id, body: { isActive: !c.isActive } })}>
+                      <ActionButton loading={update.isPending && update.variables.id === c.id && update.variables.body.isActive !== undefined} size="sm" disabled={busy} variant="ghost" onClick={() => update.mutate({ id: c.id, body: { isActive: !c.isActive } })}>
                         {c.isActive ? 'Ẩn' : 'Hiện'}
-                      </Button>
+                      </ActionButton>
                     </td>
                   </tr>
                 ))}
@@ -177,43 +186,45 @@ export function AdminChannelsPage() {
 
           <Panel>
             <PanelHeader title="Thêm kênh" />
-            <form onSubmit={onSubmit} className="grid gap-3 p-4 sm:grid-cols-3">
-              <div className="sm:col-span-3">
-                <FormError message={create.error ? errorMessage(create.error) : null} />
-              </div>
-              <FormField label="Tên kênh">
-                <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-              </FormField>
-              <FormField label="Mã (a-z, 0-9)">
-                <Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toLowerCase() })} required />
-              </FormField>
-              <FormField label="Biểu tượng" htmlFor="channel-icon">
-                <div className="flex min-w-0 items-center gap-2">
-                  <ChannelIcon channel={form} size={22} />
-                  <NativeSelect id="channel-icon" className="min-w-0 flex-1" value={form.iconKey} onChange={(e) => setForm({ ...form, iconKey: e.target.value as ChannelIconKey })}>
-                    {CHANNEL_ICON_KEYS.map((k) => (
-                      <NativeSelectOption key={k} value={k}>
-                        {ICON_LABELS[k]}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
+            <form onSubmit={onSubmit}>
+              <fieldset disabled={busy} className="grid gap-3 p-4 sm:grid-cols-3">
+                <div className="sm:col-span-3">
+                  <FormError message={create.error ? errorMessage(create.error) : null} />
                 </div>
-              </FormField>
-              <FormField label="Màu">
-                <Input type="color" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value.toUpperCase() })} />
-              </FormField>
-              <FormField label="Thứ tự">
-                <Input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) })} />
-              </FormField>
-              <label className="flex items-center gap-2 self-end pb-2 text-sm">
-                <Checkbox checked={form.isOta} onCheckedChange={(v) => setForm({ ...form, isOta: v === true })} />
-                Kênh OTA (có mã đặt phòng)
-              </label>
-              <div className="sm:col-span-3">
-                <Button type="submit" disabled={create.isPending}>
-                  <Plus className="size-4" /> Thêm kênh
-                </Button>
-              </div>
+                <FormField label="Tên kênh">
+                  <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+                </FormField>
+                <FormField label="Mã (a-z, 0-9)">
+                  <Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toLowerCase() })} required />
+                </FormField>
+                <FormField label="Biểu tượng" htmlFor="channel-icon">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <ChannelIcon channel={form} size={22} />
+                    <NativeSelect id="channel-icon" className="min-w-0 flex-1" value={form.iconKey} onChange={(e) => setForm({ ...form, iconKey: e.target.value as ChannelIconKey })}>
+                      {CHANNEL_ICON_KEYS.map((k) => (
+                        <NativeSelectOption key={k} value={k}>
+                          {ICON_LABELS[k]}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                </FormField>
+                <FormField label="Màu">
+                  <Input type="color" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value.toUpperCase() })} />
+                </FormField>
+                <FormField label="Thứ tự">
+                  <Input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) })} />
+                </FormField>
+                <label className="flex items-center gap-2 self-end pb-2 text-sm">
+                  <Checkbox checked={form.isOta} onCheckedChange={(v) => setForm({ ...form, isOta: v === true })} />
+                  Kênh OTA (có mã đặt phòng)
+                </label>
+                <div className="sm:col-span-3">
+                  <ActionButton loading={create.isPending} type="submit" disabled={busy}>
+                    <Plus className="size-4" /> Thêm kênh
+                  </ActionButton>
+                </div>
+              </fieldset>
             </form>
           </Panel>
         </div>

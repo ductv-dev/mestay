@@ -1,5 +1,5 @@
 import type { PropertyInput } from '@mestay/shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Building2, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
@@ -7,10 +7,12 @@ import { Input } from '@/components/ui/input';
 import { AppDialog } from '@/components/common/app-dialog';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Panel, Pill } from '@/components/common/page';
 import { FormError, FormField } from '@/components/common/form';
+import { ActionButton } from '@/components/common/action-button';
 import { Button } from '@/components/ui/button';
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
 import { keys, useProperties } from '@/lib/queries';
+import { useActionMutation } from '@/lib/use-action-mutation';
 
 export function PropertiesPage() {
   const user = useUser();
@@ -25,7 +27,7 @@ export function PropertiesPage() {
         description={`${data.length} tòa · ${totalRooms} phòng đang hoạt động`}
         actions={
           user.role === 'owner' && (
-            <Button onClick={() => setOpen(true)}>
+            <Button disabled={isLoading} onClick={() => setOpen(true)}>
               <Plus className="size-4" /> Thêm tòa
             </Button>
           )
@@ -72,7 +74,7 @@ export function PropertiesPage() {
 function CreatePropertyDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const qc = useQueryClient();
   const [form, setForm] = useState<PropertyInput>({ name: '', address: '', city: 'Đà Nẵng' });
-  const create = useMutation({
+  const create = useActionMutation({
     mutationFn: (body: PropertyInput) => api('/properties', { method: 'POST', body }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: keys.properties });
@@ -84,22 +86,23 @@ function CreatePropertyDialog({ open, onClose }: { open: boolean; onClose: () =>
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    create.mutate(form);
+    if (!create.isPending) create.mutate(form);
   }
 
   return (
     <AppDialog
       open={open}
+      busy={create.isPending}
       onClose={onClose}
       title="Thêm tòa"
       footer={
         <>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" disabled={create.isPending} onClick={onClose}>
             Đóng
           </Button>
-          <Button type="submit" form="property-form" disabled={create.isPending}>
+          <ActionButton loading={create.isPending} type="submit" form="property-form">
             Lưu
-          </Button>
+          </ActionButton>
         </>
       }
     >

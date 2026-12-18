@@ -1,5 +1,6 @@
+import { roomUpdateSchema } from '@mestay/shared';
 import type { ExtraInfoItem, IcalFeedInput, RoomDetail, RoomListingsInput, RoomUpdate } from '@mestay/shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft, Copy, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
@@ -12,13 +13,16 @@ import { ChannelIcon } from '@/components/common/channel-icon';
 import { AppDialog } from '@/components/common/app-dialog';
 import { DataTable, EmptyState, ErrorBlock, InfoList, LoadingBlock, PageHeader, Panel, PanelHeader, Pill } from '@/components/common/page';
 import { FormError, FormField, MoneyInput, moneyText, moneyValue } from '@/components/common/form';
+import { ActionButton } from '@/components/common/action-button';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
 import { ICAL_SYNC_ENABLED } from '@/lib/features';
+import { useFormChanged } from '@/lib/form-changes';
 import { formatDateTime, formatVND } from '@/lib/format';
 import { keys, useChannels, useRoom } from '@/lib/queries';
+import { useActionMutation } from '@/lib/use-action-mutation';
 
 interface SyncResult {
   feedId: string;
@@ -45,6 +49,7 @@ export function RoomDetailPage() {
   const { data: channels = [] } = useChannels();
   const canEdit = (user.role === 'owner' || user.role === 'manager') && !data?.readOnly;
   const qc = useQueryClient();
+  const savingListings = useIsMutating({ mutationKey: keys.roomListings(id) }) > 0;
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<IcalFeedInput>({ channelId: '', url: '' });
   const [results, setResults] = useState<SyncResult[] | null>(null);
@@ -56,18 +61,18 @@ export function RoomDetailPage() {
       qc.invalidateQueries({ queryKey: keys.roomOptions }),
       qc.invalidateQueries({ queryKey: keys.calendar }),
     ]);
-  const addFeed = useMutation({
+  const addFeed = useActionMutation({
     mutationFn: (body: IcalFeedInput) => api(`/rooms/${id}/ical-feeds`, { method: 'POST', body }),
     onSuccess: async () => {
       setForm((f) => ({ ...f, url: '' }));
       await refresh();
     },
   });
-  const removeFeed = useMutation({
+  const removeFeed = useActionMutation({
     mutationFn: (feedId: string) => api(`/ical-feeds/${feedId}`, { method: 'DELETE' }),
     onSuccess: refresh,
   });
-  const sync = useMutation({
+  const sync = useActionMutation({
     mutationFn: () => api<SyncResult[]>(`/rooms/${id}/sync`, { method: 'POST' }),
     onSuccess: async (r) => {
       setResults(r);
@@ -82,11 +87,13 @@ export function RoomDetailPage() {
   if (error) return <ErrorBlock error={error} />;
   if (isLoading || !data) return <LoadingBlock />;
 
+  const roomBusy = savingListings || sync.isPending || addFeed.isPending || removeFeed.isPending;
   const otaChannels = channels.filter((c) => c.enabled && c.isOta);
   const feedChannelId = form.channelId || otaChannels[0]?.id || '';
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (roomBusy || !feedChannelId) return;
     addFeed.mutate({ ...form, channelId: feedChannelId });
   }
 
@@ -101,12 +108,12 @@ export function RoomDetailPage() {
         actions={
           <>
             {canEdit && (
-              <Button variant="outline" onClick={() => setEditing(true)}>
+              <Button variant="outline" disabled={roomBusy} onClick={() => setEditing(true)}>
                 <Pencil className="size-4" /> Sửa thông tin phòng
               </Button>
             )}
             {ICAL_SYNC_ENABLED && (
-              <Button variant="outline" onClick={() => sync.mutate()} disabled={sync.isPending || data.feeds.length === 0}>
+              <Button variant="outline" onClick={() => sync.mutate()} aria-busy={sync.isPending} disabled={roomBusy || data.feeds.length === 0}>
                 <RefreshCw className={`size-4 ${sync.isPending ? 'animate-spin' : ''}`} /> Đồng bộ ngay
               </Button>
             )}
@@ -114,6 +121,7 @@ export function RoomDetailPage() {
         }
       />
 
+      {(sync.error || removeFeed.error) && <ErrorBlock error={sync.error ?? removeFeed.error} />}
       {results && (
         <div className="mb-4 rounded-md border border-border bg-white px-4 py-3 text-sm">
           {results.map((r) => {
@@ -149,7 +157,7 @@ export function RoomDetailPage() {
           />
         </Panel>
 
-        <ListingsCard room={data} canEdit={canEdit} onSaved={refresh} />
+        <ListingsCard key={data.id} busy={roomBusy} room={data} canEdit={canEdit} onSaved={refresh} />
 
         {ICAL_SYNC_ENABLED && (
           <>
@@ -178,7 +186,7 @@ export function RoomDetailPage() {
               {canEdit && (
                 <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-2 border-b border-border px-4 py-3">
                   <FormField label="Kênh" className="w-40">
-                    <NativeSelect value={feedChannelId} onChange={(e) => setForm({ ...form, channelId: e.target.value })}>
+                    <NativeSelect disabled={roomBusy} value={feedChannelId} onChange={(e) => setForm({ ...form, channelId: e.target.value })}>
                       {otaChannels.map((c) => (
                         <NativeSelectOption key={c.id} value={c.id}>
                           {c.name}
@@ -187,11 +195,11 @@ export function RoomDetailPage() {
                     </NativeSelect>
                   </FormField>
                   <FormField label="Link iCal (.ics)" className="min-w-64 flex-1">
-                    <Input type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://…" required />
+                    <Input disabled={roomBusy} type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://…" required />
                   </FormField>
-                  <Button type="submit" disabled={addFeed.isPending}>
+                  <ActionButton loading={addFeed.isPending} type="submit" disabled={roomBusy || !feedChannelId}>
                     Thêm
-                  </Button>
+                  </ActionButton>
                   <div className="w-full">
                     <FormError message={addFeed.error ? errorMessage(addFeed.error) : null} />
                   </div>
@@ -232,14 +240,16 @@ export function RoomDetailPage() {
                         </td>
                         <td className="text-right">
                           {canEdit && (
-                            <Button
+                            <ActionButton
+                              loading={removeFeed.isPending && removeFeed.variables === f.id}
+                              disabled={roomBusy}
                               size="sm"
                               variant="ghost"
                               onClick={() => window.confirm('Gỡ kết nối kênh này? Booking đã kéo về vẫn được giữ.') && removeFeed.mutate(f.id)}
                               aria-label="Gỡ kết nối"
                             >
                               <Trash2 className="size-4" />
-                            </Button>
+                            </ActionButton>
                           )}
                         </td>
                       </tr>
@@ -257,11 +267,13 @@ export function RoomDetailPage() {
 }
 
 /** Kênh phòng đang đăng bán: khi có booking, hệ thống nhắc khóa lịch trên các kênh còn lại. */
-function ListingsCard({ room, canEdit, onSaved }: { room: RoomDetail; canEdit: boolean; onSaved: () => Promise<unknown> }) {
-  const { data: channels = [] } = useChannels();
+function ListingsCard({ room, canEdit, onSaved, busy }: { busy: boolean; room: RoomDetail; canEdit: boolean; onSaved: () => Promise<unknown> }) {
+  const { data: channels = [], isLoading, error } = useChannels();
   const [editing, setEditing] = useState(false);
+  const [initial, setInitial] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<Record<string, string>>({});
-  const save = useMutation({
+  const save = useActionMutation({
+    mutationKey: keys.roomListings(room.id),
     mutationFn: (body: RoomListingsInput) => api(`/rooms/${room.id}/listings`, { method: 'PUT', body }),
     onSuccess: async () => {
       await onSaved();
@@ -269,8 +281,13 @@ function ListingsCard({ room, canEdit, onSaved }: { room: RoomDetail; canEdit: b
     },
   });
 
+  const changed = Object.keys(initial).length !== Object.keys(selected).length ||
+    Object.entries(selected).some(([id, ref]) => initial[id]?.trim() !== ref.trim());
+
   function startEdit() {
-    setSelected(Object.fromEntries(room.listings.map((l) => [l.channel.id, l.listingRef ?? ''])));
+    const listings = Object.fromEntries(room.listings.map((l) => [l.channel.id, l.listingRef ?? '']));
+    setInitial(listings);
+    setSelected(listings);
     setEditing(true);
   }
 
@@ -282,12 +299,14 @@ function ListingsCard({ room, canEdit, onSaved }: { room: RoomDetail; canEdit: b
         actions={
           canEdit &&
           !editing && (
-            <Button size="sm" variant="outline" onClick={startEdit}>
+            <Button size="sm" variant="outline" disabled={busy || isLoading || !!error} onClick={startEdit}>
               <Pencil className="size-3.5" /> Sửa
             </Button>
           )
         }
       />
+      {isLoading && <LoadingBlock />}
+      {error && <ErrorBlock error={error} />}
       {!editing ? (
         room.listings.length === 0 ? (
           <EmptyState title="Chưa chọn kênh nào" />
@@ -315,6 +334,7 @@ function ListingsCard({ room, canEdit, onSaved }: { room: RoomDetail; canEdit: b
                 <div key={c.id} className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
                   <label className="flex min-h-9 items-center gap-2 text-sm sm:w-44">
                     <Checkbox
+                      disabled={save.isPending}
                       checked={checked}
                       onCheckedChange={() =>
                         setSelected((s) => {
@@ -333,6 +353,7 @@ function ListingsCard({ room, canEdit, onSaved }: { room: RoomDetail; canEdit: b
                       className="sm:flex-1"
                       aria-label={`Link hoặc mã listing ${c.name}`}
                       placeholder="Link hoặc mã listing (không bắt buộc)"
+                      disabled={save.isPending}
                       value={selected[c.id]}
                       onChange={(e) => setSelected((s) => ({ ...s, [c.id]: e.target.value }))}
                     />
@@ -341,9 +362,10 @@ function ListingsCard({ room, canEdit, onSaved }: { room: RoomDetail; canEdit: b
               );
             })}
           <div className="flex gap-2 pt-2">
-            <Button
+            <ActionButton
+              loading={save.isPending}
               size="sm"
-              disabled={save.isPending}
+              disabled={!changed || busy}
               onClick={() =>
                 save.mutate({
                   listings: Object.entries(selected).map(([channelId, listingRef]) => ({ channelId, listingRef })),
@@ -351,8 +373,8 @@ function ListingsCard({ room, canEdit, onSaved }: { room: RoomDetail; canEdit: b
               }
             >
               Lưu
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setEditing(false)}>
+            </ActionButton>
+            <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => setEditing(false)}>
               Hủy
             </Button>
           </div>
@@ -378,7 +400,7 @@ function RoomEditDialog({ room, onClose, onSaved }: { room: RoomDetail; onClose:
     notes: room.notes ?? '',
   });
   const [extraInfo, setExtraInfo] = useState<ExtraInfoItem[]>(room.extraInfo);
-  const save = useMutation({
+  const save = useActionMutation({
     mutationFn: (body: RoomUpdate) => api(`/rooms/${room.id}`, { method: 'PATCH', body }),
     onSuccess: async () => {
       await onSaved();
@@ -390,37 +412,41 @@ function RoomEditDialog({ room, onClose, onSaved }: { room: RoomDetail; onClose:
     onChange: (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value })),
   });
 
+  const payload = {
+    name: form.name,
+    floor: numOrNull(form.floor),
+    capacity: numOrNull(form.capacity),
+    basePrice: moneyValue(form.basePrice),
+    wifiName: form.wifiName,
+    wifiPassword: form.wifiPassword,
+    doorCode: form.doorCode,
+    washerFloor: numOrNull(form.washerFloor),
+    dryerFloor: numOrNull(form.dryerFloor),
+    notes: form.notes,
+    extraInfo: cleanExtraInfo(extraInfo),
+  };
+  const changed = useFormChanged(roomUpdateSchema, payload);
+
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    save.mutate({
-      name: form.name,
-      floor: numOrNull(form.floor),
-      capacity: numOrNull(form.capacity),
-      basePrice: moneyValue(form.basePrice),
-      wifiName: form.wifiName,
-      wifiPassword: form.wifiPassword,
-      doorCode: form.doorCode,
-      washerFloor: numOrNull(form.washerFloor),
-      dryerFloor: numOrNull(form.dryerFloor),
-      notes: form.notes,
-      extraInfo: cleanExtraInfo(extraInfo),
-    });
+    if (changed && !save.isPending) save.mutate(payload);
   }
 
   return (
     <AppDialog
       open
+      busy={save.isPending}
       onClose={onClose}
       title={`Sửa phòng ${room.name}`}
       size="lg"
       footer={
         <>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" disabled={save.isPending} onClick={onClose}>
             Đóng
           </Button>
-          <Button type="submit" form="room-form" disabled={save.isPending}>
+          <ActionButton loading={save.isPending} type="submit" form="room-form" disabled={!changed}>
             Lưu
-          </Button>
+          </ActionButton>
         </>
       }
     >

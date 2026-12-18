@@ -1,15 +1,17 @@
 import type { TenantInput, TenantSummary } from '@mestay/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Input } from '@/components/ui/input';
 import { AppDialog } from '@/components/common/app-dialog';
 import { DataTable, ErrorBlock, LoadingBlock, PageHeader, Panel, Pill } from '@/components/common/page';
 import { FormError, FormField } from '@/components/common/form';
+import { ActionButton } from '@/components/common/action-button';
 import { Button } from '@/components/ui/button';
 import { api, errorMessage } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { keys } from '@/lib/queries';
+import { useActionMutation } from '@/lib/use-action-mutation';
 
 /** Quản trị hệ thống: các khách hàng (chủ đầu tư) đang dùng MeStay. */
 export function AdminTenantsPage() {
@@ -22,7 +24,7 @@ export function AdminTenantsPage() {
         title="Khách hàng"
         description="Mỗi khách hàng là một chủ đầu tư, có các tòa và phòng riêng."
         actions={
-          <Button onClick={() => setOpen(true)}>
+          <Button disabled={isLoading} onClick={() => setOpen(true)}>
             <Plus className="size-4" /> Thêm khách hàng
           </Button>
         }
@@ -68,7 +70,7 @@ function CreateTenantDialog({ open, onClose }: { open: boolean; onClose: () => v
   const qc = useQueryClient();
   const empty: TenantInput = { name: '', slug: '', owner: { email: '', fullName: '', password: '' } };
   const [form, setForm] = useState<TenantInput>(empty);
-  const create = useMutation({
+  const create = useActionMutation({
     mutationFn: (body: TenantInput) => api('/admin/tenants', { method: 'POST', body }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: keys.tenants });
@@ -79,7 +81,7 @@ function CreateTenantDialog({ open, onClose }: { open: boolean; onClose: () => v
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    create.mutate(form);
+    if (!create.isPending) create.mutate(form);
   }
 
   const setOwner = (patch: Partial<TenantInput['owner']>) => setForm((f) => ({ ...f, owner: { ...f.owner, ...patch } }));
@@ -87,16 +89,17 @@ function CreateTenantDialog({ open, onClose }: { open: boolean; onClose: () => v
   return (
     <AppDialog
       open={open}
+      busy={create.isPending}
       onClose={onClose}
       title="Thêm khách hàng"
       footer={
         <>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" disabled={create.isPending} onClick={onClose}>
             Đóng
           </Button>
-          <Button type="submit" form="tenant-form" disabled={create.isPending}>
+          <ActionButton loading={create.isPending} type="submit" form="tenant-form">
             Tạo
-          </Button>
+          </ActionButton>
         </>
       }
     >

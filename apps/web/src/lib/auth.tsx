@@ -83,7 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider value={value}>
       {children}
       {(!online || (loading && session.isError)) && (
-        <ConnectionDialog online={online} retry={() => void session.refetch()} />
+        <ConnectionDialog online={online} retrying={session.isFetching} retry={() => void session.refetch()} />
       )}
     </AuthContext.Provider>
   );

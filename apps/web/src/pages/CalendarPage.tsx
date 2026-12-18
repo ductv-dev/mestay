@@ -73,6 +73,7 @@ export function CalendarPage() {
           size={isMobile ? 'icon-lg' : 'lg'}
           className="max-md:size-11"
           onClick={() => setDialog({ defaults: { checkIn: from } })}
+          disabled={isLoading}
           aria-label="Tạo booking"
         >
           <Plus className="max-md:size-5" /> {!isMobile && 'Tạo booking'}
@@ -82,7 +83,7 @@ export function CalendarPage() {
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <div className="flex w-full items-center gap-2 min-[560px]:w-auto">
           <ButtonGroup className="min-w-0 flex-1 [&>button]:max-md:size-11">
-            <Button variant="outline" size="icon-lg" onClick={() => changeStart(addDays(from, -step))} aria-label="Lùi">
+            <Button variant="outline" size="icon-lg" disabled={isLoading} onClick={() => changeStart(addDays(from, -step))} aria-label="Lùi">
               <ChevronLeft />
             </Button>
             <label className="relative flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 border bg-card text-sm font-medium focus-within:ring-2 focus-within:ring-ring md:h-9 min-[560px]:min-w-32 md:min-w-36">
@@ -96,11 +97,11 @@ export function CalendarPage() {
                 onChange={(e) => changeStart(e.target.value)}
               />
             </label>
-            <Button variant="outline" size="icon-lg" onClick={() => changeStart(addDays(from, step))} aria-label="Tới">
+            <Button variant="outline" size="icon-lg" disabled={isLoading} onClick={() => changeStart(addDays(from, step))} aria-label="Tới">
               <ChevronRight />
             </Button>
           </ButtonGroup>
-          <Button variant="outline" size="lg" className="max-md:h-11" onClick={() => changeStart('')}>
+          <Button variant="outline" size="lg" className="max-md:h-11" disabled={isLoading} onClick={() => changeStart('')}>
             Hôm nay
           </Button>
         </div>

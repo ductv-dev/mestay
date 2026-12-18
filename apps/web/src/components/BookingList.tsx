@@ -23,9 +23,11 @@ export function BookingList({
   bookings,
   onOpen,
   extra,
+  disabled = false,
 }: {
   bookings: Booking[];
   onOpen: (id: string) => void;
+  disabled?: boolean;
   extra?: { header: string; render: (b: Booking) => ReactNode };
 }) {
   return (
@@ -34,7 +36,7 @@ export function BookingList({
       <ul className="divide-y md:hidden">
         {bookings.map((b) => (
           <li key={b.id}>
-            <button type="button" className="w-full px-4 py-3 text-left active:bg-muted" onClick={() => onOpen(b.id)}>
+            <button disabled={disabled} type="button" className="w-full px-4 py-3 text-left active:bg-muted" onClick={() => onOpen(b.id)}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="truncate font-medium">{guest(b)}</div>
@@ -51,8 +53,8 @@ export function BookingList({
                 <span className="text-muted-foreground">({b.nights} đêm)</span>
                 {b.channel && <ChannelBadge channel={b.channel} />}
               </div>
-              {extra && <div className="mt-1 text-xs text-muted-foreground">{extra.render(b)}</div>}
             </button>
+            {extra && <div className="px-4 pb-3 text-xs text-muted-foreground">{extra.render(b)}</div>}
           </li>
         ))}
       </ul>
@@ -71,7 +73,7 @@ export function BookingList({
         </TableHeader>
         <TableBody>
           {bookings.map((b) => (
-            <TableRow key={b.id} className="cursor-pointer" onClick={() => onOpen(b.id)}>
+            <TableRow key={b.id} className={disabled ? undefined : 'cursor-pointer'} onClick={() => !disabled && onOpen(b.id)}>
               <TableCell className="pl-4">
                 {formatDate(b.checkIn)} → {formatDate(b.checkOut)}
                 <div className="text-xs text-muted-foreground">{b.nights} đêm</div>

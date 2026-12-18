@@ -16,6 +16,7 @@ import {
 import { useState } from 'react';
 import { NavLink, Outlet, useMatch } from 'react-router';
 import { AppUpdate } from '@/components/common/app-update';
+import { Spinner } from '@/components/common/page';
 import { usePullToRefresh } from '@/components/common/sync-status';
 import { InstallAppButton } from '@/components/common/install-app';
 import { Button } from '@/components/ui/button';
@@ -139,6 +140,11 @@ export function Layout() {
           {brand}
         </header>
         <AppUpdate />
+        {refresh.refreshing && (
+          <div role="status" className="flex shrink-0 items-center justify-center gap-2 py-1 text-sm text-primary">
+            <Spinner className="text-primary" /> Đang làm mới…
+          </div>
+        )}
         <main {...refresh.handlers} className="min-w-0 flex-1 overflow-y-auto overscroll-y-contain">
           {refresh.ready && <div className="py-2 text-center text-sm text-primary">Thả để làm mới</div>}
           <div className={cn(

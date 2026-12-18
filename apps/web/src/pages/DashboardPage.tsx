@@ -6,6 +6,7 @@ import { BookingList } from '@/components/BookingList';
 import { ChannelBadge } from '@/components/common/channel-badge';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, StatCard } from '@/components/common/page';
 import { SyncStatus } from '@/components/common/sync-status';
+import { ActionButton } from '@/components/common/action-button';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useUser } from '@/lib/auth';
@@ -18,7 +19,8 @@ export function DashboardPage() {
   const today = useTodayIso();
   const sync = useToday(today);
   const { data, isLoading, error } = sync;
-  const { data: conflicts = [] } = useConflicts();
+  const conflictQuery = useConflicts();
+  const conflicts = conflictQuery.data ?? [];
   const { data: month } = useRevenue(startOfMonth(today), endOfMonth(today));
   const resolve = useResolveConflict();
   const [openId, setOpenId] = useState<string | null>(null);
@@ -62,6 +64,8 @@ export function DashboardPage() {
             </Card>
           )}
 
+          {resolve.error && <ErrorBlock error={resolve.error} />}
+          {conflictQuery.isLoading && <LoadingBlock />}
           {conflicts.length > 0 && (
             <Card className="gap-0 py-0 ring-destructive/40">
               <CardHeader className="border-b py-3">
@@ -90,13 +94,13 @@ export function DashboardPage() {
                     </div>
                     <div className="flex shrink-0 gap-2">
                       {c.conflictingBookingId && (
-                        <Button variant="ghost" onClick={() => setOpenId(c.conflictingBookingId)}>
+                        <Button variant="ghost" disabled={resolve.isPending} onClick={() => setOpenId(c.conflictingBookingId)}>
                           Xem booking trùng
                         </Button>
                       )}
-                      <Button variant="outline" onClick={() => resolve.mutate(c.id)} disabled={resolve.isPending}>
+                      <ActionButton loading={resolve.isPending && resolve.variables === c.id} variant="outline" onClick={() => resolve.mutate(c.id)} disabled={resolve.isPending}>
                         <Check /> Đã xử lý
-                      </Button>
+                      </ActionButton>
                     </div>
                   </li>
                 ))}

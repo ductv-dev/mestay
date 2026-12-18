@@ -22,7 +22,7 @@ export function SyncStatus({ query, compact = false }: {
           </>
         ) : isFetching && 'Đang đồng bộ…'}
       </span>
-      <Button variant="ghost" className="min-h-11 min-w-11 text-primary" disabled={isFetching} onClick={() => void query.refetch()}>
+      <Button variant="ghost" className="min-h-11 min-w-11 text-primary" aria-busy={isFetching} disabled={isFetching} onClick={() => void query.refetch({ cancelRefetch: false })}>
         <RefreshCw className={cn(isFetching && 'animate-spin')} />
         <span className={compact ? 'max-md:sr-only' : undefined}>Làm mới</span>
       </Button>
@@ -35,6 +35,7 @@ export function usePullToRefresh() {
   const client = useQueryClient();
   const start = useRef<Pick<Touch, 'clientX' | 'clientY'> | null>(null);
   const [ready, setReady] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   function cancel() {
     start.current = null;
@@ -43,7 +44,7 @@ export function usePullToRefresh() {
 
   function onTouchStart(e: TouchEvent<HTMLElement>) {
     cancel();
-    if (e.touches.length !== 1 || !(e.target instanceof HTMLElement)) return;
+    if (refreshing || e.touches.length !== 1 || !(e.target instanceof HTMLElement)) return;
     if (e.target.closest('input,textarea,select,[role=dialog],[data-no-pull]')) return;
     for (let node: HTMLElement | null = e.target; node; node = node.parentElement) {
       if (node.scrollTop > 0) return;
@@ -64,9 +65,12 @@ export function usePullToRefresh() {
   }
 
   function onTouchEnd() {
-    if (ready && start.current) void client.refetchQueries({ type: 'active' }, { cancelRefetch: false });
+    if (ready && start.current && !refreshing) {
+      setRefreshing(true);
+      void client.refetchQueries({ type: 'active' }, { cancelRefetch: false }).finally(() => setRefreshing(false));
+    }
     cancel();
   }
 
-  return { ready, handlers: { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel: cancel } };
+  return { ready, refreshing, handlers: { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel: cancel } };
 }

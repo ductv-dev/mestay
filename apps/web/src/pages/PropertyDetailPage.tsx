@@ -1,5 +1,6 @@
+import { propertyUpdateSchema } from '@mestay/shared';
 import type { ExtraInfoItem, PropertyDetail, PropertyUpdate, RoomInput } from '@mestay/shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Pencil, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
@@ -9,11 +10,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { AppDialog } from '@/components/common/app-dialog';
 import { DataTable, EmptyState, ErrorBlock, InfoList, LoadingBlock, PageHeader, Panel, PanelHeader, Pill } from '@/components/common/page';
 import { FormError, FormField } from '@/components/common/form';
+import { ActionButton } from '@/components/common/action-button';
 import { Button } from '@/components/ui/button';
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
+import { useFormChanged } from '@/lib/form-changes';
 import { formatVND } from '@/lib/format';
 import { keys, useProperty } from '@/lib/queries';
+import { useActionMutation } from '@/lib/use-action-mutation';
 
 export function PropertyDetailPage() {
   const { id = '' } = useParams();
@@ -31,7 +35,7 @@ export function PropertyDetailPage() {
     ]);
 
   const [roomForm, setRoomForm] = useState({ name: '', floor: '' });
-  const addRoom = useMutation({
+  const addRoom = useActionMutation({
     mutationFn: (body: RoomInput) => api('/rooms', { method: 'POST', body }),
     onSuccess: async () => {
       setRoomForm((f) => ({ ...f, name: '' }));
@@ -39,7 +43,7 @@ export function PropertyDetailPage() {
     },
   });
 
-  const toggleRoom = useMutation({
+  const toggleRoom = useActionMutation({
     mutationFn: (args: { id: string; isActive: boolean }) => api(`/rooms/${args.id}`, { method: 'PATCH', body: { isActive: args.isActive } }),
     onSuccess: refresh,
   });
@@ -47,8 +51,11 @@ export function PropertyDetailPage() {
   if (error) return <ErrorBlock error={error} />;
   if (isLoading || !data) return <LoadingBlock />;
 
+  const roomBusy = addRoom.isPending || toggleRoom.isPending;
+
   function submitRoom(e: FormEvent) {
     e.preventDefault();
+    if (roomBusy) return;
     const maxSort = Math.max(0, ...data!.rooms.map((r) => r.sortOrder));
     const floor = roomForm.floor.trim() ? Number(roomForm.floor) : null;
     addRoom.mutate({ propertyId: id, name: roomForm.name, floor, sortOrder: maxSort + 1 });
@@ -64,7 +71,7 @@ export function PropertyDetailPage() {
         description={[data.address, data.city].filter(Boolean).join(', ')}
         actions={
           user.role === 'owner' && (
-            <Button variant="outline" onClick={() => setEditing(true)}>
+            <Button variant="outline" disabled={roomBusy} onClick={() => setEditing(true)}>
               <Pencil className="size-4" /> Sửa thông tin tòa
             </Button>
           )
@@ -95,17 +102,18 @@ export function PropertyDetailPage() {
           {canEditRooms && (
             <form onSubmit={submitRoom} className="flex flex-wrap items-end gap-2 border-b border-border px-4 py-3">
               <FormField label="Số phòng" className="w-32">
-                <Input value={roomForm.name} onChange={(e) => setRoomForm({ ...roomForm, name: e.target.value })} placeholder="101" required />
+                <Input disabled={roomBusy} value={roomForm.name} onChange={(e) => setRoomForm({ ...roomForm, name: e.target.value })} placeholder="101" required />
               </FormField>
               <FormField label="Tầng" className="w-24">
-                <Input type="number" value={roomForm.floor} onChange={(e) => setRoomForm({ ...roomForm, floor: e.target.value })} />
+                <Input disabled={roomBusy} type="number" value={roomForm.floor} onChange={(e) => setRoomForm({ ...roomForm, floor: e.target.value })} />
               </FormField>
-              <Button type="submit" disabled={addRoom.isPending}>
+              <ActionButton loading={addRoom.isPending} type="submit" disabled={roomBusy}>
                 <Plus className="size-4" /> Thêm phòng
-              </Button>
+              </ActionButton>
               {addRoom.error && <FormError message={errorMessage(addRoom.error)} />}
             </form>
           )}
+          {toggleRoom.error && <ErrorBlock error={toggleRoom.error} />}
           {data.rooms.length === 0 ? (
             <EmptyState title="Chưa có phòng" />
           ) : (
@@ -136,9 +144,9 @@ export function PropertyDetailPage() {
                     <td>{r.isActive ? <Pill tone="green">Hoạt động</Pill> : <Pill tone="gray">Ngừng</Pill>}</td>
                     <td className="text-right">
                       {canEditRooms && (
-                        <Button size="sm" variant="ghost" onClick={() => toggleRoom.mutate({ id: r.id, isActive: !r.isActive })}>
+                        <ActionButton loading={toggleRoom.isPending && toggleRoom.variables.id === r.id} size="sm" disabled={roomBusy} variant="ghost" onClick={() => toggleRoom.mutate({ id: r.id, isActive: !r.isActive })}>
                           {r.isActive ? 'Ngừng' : 'Mở lại'}
-                        </Button>
+                        </ActionButton>
                       )}
                     </td>
                   </tr>
@@ -178,7 +186,9 @@ function PropertyEditDialog({
     notes: property.notes ?? '',
   });
   const [extraInfo, setExtraInfo] = useState<ExtraInfoItem[]>(property.extraInfo);
-  const save = useMutation({
+  const payload = { ...form, extraInfo: cleanExtraInfo(extraInfo) };
+  const changed = useFormChanged(propertyUpdateSchema, payload);
+  const save = useActionMutation({
     mutationFn: (body: PropertyUpdate) => api(`/properties/${property.id}`, { method: 'PATCH', body }),
     onSuccess: async () => {
       await onSaved();
@@ -193,17 +203,18 @@ function PropertyEditDialog({
   return (
     <AppDialog
       open
+      busy={save.isPending}
       onClose={onClose}
       title="Sửa thông tin tòa"
       size="lg"
       footer={
         <>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" disabled={save.isPending} onClick={onClose}>
             Đóng
           </Button>
-          <Button type="submit" form="property-form" disabled={save.isPending}>
+          <ActionButton loading={save.isPending} type="submit" form="property-form" disabled={!changed}>
             Lưu
-          </Button>
+          </ActionButton>
         </>
       }
     >
@@ -212,7 +223,7 @@ function PropertyEditDialog({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          save.mutate({ ...form, extraInfo: cleanExtraInfo(extraInfo) });
+          if (changed && !save.isPending) save.mutate(payload);
         }}
       >
         <FormError message={save.error ? errorMessage(save.error) : null} />

@@ -1,6 +1,7 @@
 import {
   addDays,
   AUDIT_ACTION_LABELS,
+  bookingUpdateSchema,
   diffDays,
   KIND_LABELS,
   todayIso,
@@ -12,10 +13,11 @@ import {
   type RateMode,
 } from '@mestay/shared';
 import { Check, History, RotateCcw, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { ChannelIcon } from '@/components/common/channel-icon';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { ActionButton } from '@/components/common/action-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@/components/ui/native-select';
@@ -36,6 +38,7 @@ import {
   useSaveBooking,
   useSetClosure,
 } from '@/lib/queries';
+import { formSnapshot } from '@/lib/form-changes';
 import { cn } from '@/lib/utils';
 import { AppDialog } from './common/app-dialog';
 import { useConfirm } from './common/confirm';
@@ -111,6 +114,44 @@ function formFromBooking(b: BookingDetail): FormState {
 
 const toInt = (s: string, fallback: number) => (s.trim() === '' ? fallback : Math.max(0, Math.trunc(Number(s)) || 0));
 
+function bookingRates(form: FormState) {
+  const nights = form.checkIn && form.checkOut && form.checkOut > form.checkIn ? diffDays(form.checkIn, form.checkOut) : 0;
+  const nightly = moneyValue(form.nightlyRate);
+  const totalInput = moneyValue(form.totalAmount);
+  const total = form.rateMode === 'per_night' ? (nightly ?? 0) * nights : (totalInput ?? 0);
+  return { nights, nightly, totalInput, total };
+}
+
+function bookingValues(form: FormState) {
+  const isBlock = form.kind === 'block';
+  const { nightly, total } = bookingRates(form);
+  return {
+    channelId: isBlock ? null : form.channelId || null,
+    externalRef: isBlock ? null : form.externalRef,
+    guestName: form.guestName,
+    guestPhone: form.guestPhone,
+    guestEmail: form.guestEmail,
+    arrivalTime: form.arrivalTime || null,
+    adults: toInt(form.adults, 1),
+    children: toInt(form.children, 0),
+    rateMode: isBlock ? ('total' as const) : form.rateMode,
+    nightlyRate: !isBlock && form.rateMode === 'per_night' ? nightly : null,
+    totalAmount: isBlock ? 0 : total,
+    notes: form.notes,
+  };
+}
+
+// So sánh đúng dữ liệu gửi đi, bỏ qua ô giá đang ẩn và mã của từng lần lưu.
+function bookingSnapshot(form: FormState, version: number) {
+  return formSnapshot(bookingUpdateSchema, {
+    ...bookingValues(form),
+    version,
+    roomId: form.roomId,
+    checkIn: form.checkIn,
+    checkOut: form.checkOut,
+  });
+}
+
 interface BookingDialogProps {
   open: boolean;
   onClose: () => void;
@@ -134,11 +175,14 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
   const save = useSaveBooking();
   const remove = useDeleteBooking();
   const restore = useRestoreBooking();
+  const setClosure = useSetClosure();
+  const [reloading, setReloading] = useState(false);
   const { confirm, element: confirmElement } = useConfirm();
   const [form, setForm] = useState<FormState>(() => emptyForm(defaults));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const history = useBookingHistory(bookingId ?? null, showHistory);
 
   const [base, setBase] = useState<BookingDetail>();
   const submitting = useRef(false);
@@ -153,11 +197,12 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
   }, [verified, invalidate, onClose]);
 
   // Giữ cả giá trị lẫn phiên bản gốc khi có bản nháp. Không ghép bản nháp với version mới.
-  const dirty = !!base && JSON.stringify(form) !== JSON.stringify(formFromBooking(base));
+  const original = useMemo(() => base && bookingSnapshot(formFromBooking(base), base.version), [base]);
+  const dirty = !!base && bookingSnapshot(form, base.version) !== original;
   const conflict = !!base && !!booking && base.version !== booking.version;
   const denied = detail.error instanceof ApiError && [403, 404].includes(detail.error.status);
   const unavailable = denied || (isEdit && !base && !!detail.error);
-  const busy = save.isPending || remove.isPending || restore.isPending;
+  const busy = save.isPending || remove.isPending || restore.isPending || setClosure.isPending || reloading;
   const checking = !!uncertain && (!receipt.isSuccess || receipt.isFetching || verified);
 
   function loadBooking(next: BookingDetail) {
@@ -186,9 +231,14 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
       destructive: true,
     });
     if (result === null) return;
-    const latest = await detail.refetch();
-    if (latest.isSuccess) loadBooking(latest.data);
-    else setFormError(errorMessage(latest.error));
+    setReloading(true);
+    try {
+      const latest = await detail.refetch();
+      if (latest.isSuccess) loadBooking(latest.data);
+      else setFormError(errorMessage(latest.error));
+    } finally {
+      setReloading(false);
+    }
   }
 
   // Kênh mặc định cho booking mới: kênh đầu tiên được bật.
@@ -213,16 +263,13 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
   const missingRoom = !!form.roomId && !!rooms.data && !roomProperty;
   const blocked = busy || checking || conflict || unavailable || missingRoom ||
     !!rooms.error || !rooms.data || (isEdit && (!base || !!detail.error));
-  const nights = form.checkIn && form.checkOut && form.checkOut > form.checkIn ? diffDays(form.checkIn, form.checkOut) : 0;
+  const { nights, nightly, totalInput, total } = bookingRates(form);
   const channel = channels.find((c) => c.id === form.channelId);
-
-  const nightly = moneyValue(form.nightlyRate);
-  const totalInput = moneyValue(form.totalAmount);
-  const total = form.rateMode === 'per_night' ? (nightly ?? 0) * nights : (totalInput ?? 0);
+  const cannotSave = readOnly || blocked || (isEdit && !dirty) || (!isBlock && (loadingChannels || !sources.length));
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (submitting.current || readOnly || blocked) return;
+    if (submitting.current || cannotSave) return;
     setErrors({});
     setFormError(null);
     if (!isBlock && !sources.some((c) => c.id === form.channelId)) {
@@ -235,21 +282,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
       return;
     }
     const requestId = uncertain ?? crypto.randomUUID();
-    const common = {
-      requestId,
-      channelId: isBlock ? null : form.channelId || null,
-      externalRef: isBlock ? null : form.externalRef,
-      guestName: form.guestName,
-      guestPhone: form.guestPhone,
-      guestEmail: form.guestEmail,
-      arrivalTime: form.arrivalTime || null,
-      adults: toInt(form.adults, 1),
-      children: toInt(form.children, 0),
-      rateMode: isBlock ? ('total' as const) : form.rateMode,
-      nightlyRate: !isBlock && form.rateMode === 'per_night' ? nightly : null,
-      totalAmount: isBlock ? 0 : total,
-      notes: form.notes,
-    };
+    const common = { ...bookingValues(form), requestId };
     submitting.current = true;
     try {
       if (isEdit) {
@@ -299,7 +332,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
   }
 
   async function onDelete() {
-    if (!bookingId) return;
+    if (!bookingId || busy) return;
     const reason = await confirm({
       title: isBlock ? 'Mở khóa phòng?' : 'Xóa booking này?',
       description: 'Phòng sẽ được mở lại. Booking ẩn khỏi lịch và báo cáo; chủ đầu tư vẫn xem lại và khôi phục được.',
@@ -318,7 +351,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
   }
 
   async function onRestore() {
-    if (!bookingId) return;
+    if (!bookingId || busy) return;
     try {
       await restore.mutateAsync(bookingId);
       toast.success('Đã khôi phục booking');
@@ -358,6 +391,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
   return (
     <AppDialog
       open
+      busy={busy}
       onClose={close}
       title={title}
       size="xl"
@@ -368,33 +402,33 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
               <FormError message={warning} />
               {uncertain ? (
                 <>
-                  <Button variant="link" disabled={busy || receipt.isFetching} onClick={() => void receipt.refetch()}>Kiểm tra lại</Button>
+                  <ActionButton loading={receipt.isFetching} variant="link" disabled={busy} onClick={() => void receipt.refetch()}>Kiểm tra lại</ActionButton>
                   {!checking && <Button variant="link" disabled={busy} onClick={editAfterCheck}>Sửa bản nháp</Button>}
                 </>
               ) : conflict ? (
-                <Button variant="link" onClick={reloadBooking}>Nạp bản mới</Button>
+                <ActionButton loading={reloading} disabled={busy} variant="link" onClick={reloadBooking}>Nạp bản mới</ActionButton>
               ) : (rooms.error || detail.error) && (
-                <Button variant="link" onClick={() => { void rooms.refetch(); if (isEdit) void detail.refetch(); }}>Thử lại</Button>
+                <ActionButton loading={rooms.isFetching || detail.isFetching} disabled={busy} variant="link" onClick={() => { void rooms.refetch(); if (isEdit) void detail.refetch(); }}>Thử lại</ActionButton>
               )}
             </div>
           )}
           {canAct && (
-            <Button variant="destructive" size="lg" onClick={onDelete} disabled={blocked || !!uncertain} className="mr-auto">
+            <ActionButton loading={remove.isPending} variant="destructive" size="lg" onClick={onDelete} disabled={blocked || !!uncertain} className="mr-auto">
               <Trash2 /> Xóa
-            </Button>
+            </ActionButton>
           )}
           {deleted && !unavailable && user.role === 'owner' && (
-            <Button variant="outline" size="lg" onClick={onRestore} disabled={busy || conflict || !!detail.error} className="mr-auto">
+            <ActionButton loading={restore.isPending} variant="outline" size="lg" onClick={onRestore} disabled={busy || conflict || !!detail.error} className="mr-auto">
               <RotateCcw /> Khôi phục
-            </Button>
+            </ActionButton>
           )}
           <Button variant="outline" size="lg" onClick={close} disabled={busy}>
             Đóng
           </Button>
           {!readOnly && !unavailable && (
-            <Button type="submit" size="lg" form="booking-form" disabled={blocked || (!isBlock && !sources.length)}>
-              {save.isPending ? 'Đang lưu…' : 'Lưu'}
-            </Button>
+            <ActionButton loading={save.isPending} type="submit" size="lg" form="booking-form" disabled={cannotSave}>
+              Lưu
+            </ActionButton>
           )}
         </>
       }
@@ -403,9 +437,9 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
       {unavailable ? (
         <div className="space-y-3">
           <FormError message={denied ? 'Booking không còn tồn tại hoặc bạn không có quyền xem.' : errorMessage(detail.error)} />
-          <Button variant="outline" onClick={() => void detail.refetch()}>Thử lại</Button>
+          <ActionButton loading={detail.isFetching} variant="outline" onClick={() => void detail.refetch()}>Thử lại</ActionButton>
         </div>
-      ) : isEdit && !base ? (
+      ) : (isEdit && !base) || rooms.isLoading ? (
         <LoadingBlock />
       ) : (
         <form id="booking-form" onSubmit={onSubmit} className="min-w-0 space-y-5">
@@ -652,7 +686,9 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
             </FormField>
           </fieldset>
 
-          {booking && booking.closures.length > 0 && !deleted && <ClosureChecklist booking={booking} disabled={readOnly || blocked || !!uncertain} />}
+          {booking && booking.closures.length > 0 && !deleted && (
+            <ClosureChecklist setClosure={setClosure} booking={booking} disabled={readOnly || blocked || !!uncertain} />
+          )}
 
           {booking && (
             <div className="border-t pt-3 text-xs text-muted-foreground">
@@ -660,7 +696,8 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
               {booking.updatedByName && booking.updatedAt !== booking.createdAt
                 ? ` · Sửa gần nhất: ${booking.updatedByName} lúc ${formatDateTime(booking.updatedAt)}`
                 : ''}
-              <Button
+              <ActionButton
+                loading={showHistory && history.isLoading}
                 type="button"
                 variant="link"
                 size="xs"
@@ -668,8 +705,8 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
                 onClick={() => setShowHistory((v) => !v)}
               >
                 <History /> {showHistory ? 'Ẩn lịch sử' : 'Xem lịch sử thay đổi'}
-              </Button>
-              {showHistory && <BookingHistory bookingId={booking.id} />}
+              </ActionButton>
+              {showHistory && <BookingHistory history={history} />}
             </div>
           )}
         </form>
@@ -679,8 +716,11 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
 }
 
 /** Nhắc khóa lịch trên các kênh khác mà phòng đang đăng bán. */
-function ClosureChecklist({ booking, disabled }: { booking: BookingDetail; disabled: boolean }) {
-  const setClosure = useSetClosure();
+function ClosureChecklist({ booking, disabled, setClosure }: {
+  booking: BookingDetail;
+  disabled: boolean;
+  setClosure: ReturnType<typeof useSetClosure>;
+}) {
   const pending = booking.closures.filter((c) => !c.closedAt).length;
   return (
     <div
@@ -693,8 +733,10 @@ function ClosureChecklist({ booking, disabled }: { booking: BookingDetail; disab
         {pending ? `Cần khóa lịch trên ${pending} kênh khác` : 'Đã khóa lịch trên mọi kênh khác'}
       </div>
       <div className="flex flex-wrap gap-2">
+        {setClosure.error && <FormError message={errorMessage(setClosure.error)} />}
         {booking.closures.map((c) => (
-          <Button
+          <ActionButton
+            loading={setClosure.isPending && setClosure.variables.channelId === c.channel.id}
             key={c.channel.id}
             type="button"
             variant="outline"
@@ -713,7 +755,7 @@ function ClosureChecklist({ booking, disabled }: { booking: BookingDetail; disab
             <ChannelIcon channel={c.channel} />
             <span className="truncate">{c.channel.name}</span>
             {c.closedAt && <Check />}
-          </Button>
+          </ActionButton>
         ))}
       </div>
     </div>
@@ -750,10 +792,11 @@ function formatValue(field: string, v: unknown): string {
   return String(v);
 }
 
-function BookingHistory({ bookingId }: { bookingId: string }) {
-  const { data = [], isLoading } = useBookingHistory(bookingId);
+function BookingHistory({ history }: { history: ReturnType<typeof useBookingHistory> }) {
+  const { data = [], isLoading, error } = history;
   const { data: channels = [] } = useChannels();
   const channelName = (id: unknown) => channels.find((c) => c.id === id)?.name ?? String(id ?? '—');
+  if (error) return <FormError message={errorMessage(error)} />;
   if (isLoading) return <div className="mt-2">Đang tải…</div>;
   return (
     <ol className="mt-2 space-y-1.5">

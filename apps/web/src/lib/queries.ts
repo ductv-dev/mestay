@@ -16,9 +16,10 @@ import type {
   TodaySummary,
 } from '@mestay/shared';
 import { todayIso } from '@mestay/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import { SYNC_INTERVAL } from './sync';
+import { useActionMutation } from './use-action-mutation';
 
 export const keys = {
   properties: ['properties'] as const,
@@ -29,6 +30,7 @@ export const keys = {
   calendar: ['calendar'] as const,
   reports: ['reports'] as const,
   conflicts: ['sync-conflicts'] as const,
+  roomListings: (id: string) => ['rooms', id, 'listings'] as const,
   roomOptions: ['room-options'] as const,
   channels: ['channels'] as const,
   users: ['users'] as const,
@@ -159,7 +161,7 @@ export function useInvalidateBookingViews() {
 
 export function useSaveBooking() {
   const invalidate = useInvalidateBookingViews();
-  return useMutation({
+  return useActionMutation({
     mutationFn: (args: { id?: string; data: BookingInput | BookingUpdate }) =>
       args.id
         ? api<BookingDetail>(`/bookings/${args.id}`, { method: 'PATCH', body: args.data })
@@ -170,7 +172,7 @@ export function useSaveBooking() {
 
 export function useDeleteBooking() {
   const invalidate = useInvalidateBookingViews();
-  return useMutation({
+  return useActionMutation({
     mutationFn: (args: { id: string; reason?: string }) =>
       api<void>(`/bookings/${args.id}`, { method: 'DELETE', body: { reason: args.reason } }),
     onSuccess: invalidate,
@@ -179,7 +181,7 @@ export function useDeleteBooking() {
 
 export function useRestoreBooking() {
   const invalidate = useInvalidateBookingViews();
-  return useMutation({
+  return useActionMutation({
     mutationFn: (id: string) => api<BookingDetail>(`/bookings/${id}/restore`, { method: 'POST' }),
     onSuccess: invalidate,
   });
@@ -187,7 +189,7 @@ export function useRestoreBooking() {
 
 export function useSetClosure() {
   const invalidate = useInvalidateBookingViews();
-  return useMutation({
+  return useActionMutation({
     mutationFn: (args: { id: string; channelId: string; closed: boolean }) =>
       api<BookingDetail>(`/bookings/${args.id}/closures/${args.channelId}`, {
         method: 'PUT',
@@ -199,7 +201,7 @@ export function useSetClosure() {
 
 export function useResolveConflict() {
   const invalidate = useInvalidateBookingViews();
-  return useMutation({
+  return useActionMutation({
     mutationFn: (id: string) => api<void>(`/sync-conflicts/${id}/resolve`, { method: 'POST' }),
     onSuccess: invalidate,
   });
