@@ -1,8 +1,6 @@
 import {
-  BOOKING_SOURCES,
   BOOKING_STATUSES,
   endOfMonth,
-  SOURCE_LABELS,
   startOfMonth,
   STATUS_LABELS,
   todayIso,
@@ -10,29 +8,30 @@ import {
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { BookingDialog } from '@/components/BookingDialog';
-import { Badge, SourceBadge, StatusBadge } from '@/components/ui/badge';
+import { Badge, ChannelBadge, StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Select } from '@/components/ui/form';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Table } from '@/components/ui/misc';
 import { formatDate, formatVND } from '@/lib/format';
-import { useBookings, useProperties } from '@/lib/queries';
+import { useBookings, useChannels, useProperties } from '@/lib/queries';
 
 export function BookingsPage() {
   const today = todayIso();
   const [month, setMonth] = useState(today.slice(0, 7));
   const [propertyId, setPropertyId] = useState('');
   const [status, setStatus] = useState('');
-  const [source, setSource] = useState('');
+  const [channelId, setChannelId] = useState('');
   const [q, setQ] = useState('');
   const [dialog, setDialog] = useState<{ bookingId: string | null } | null>(null);
 
   const from = startOfMonth(`${month}-01`);
   const to = endOfMonth(from);
-  const { data = [], isLoading, error } = useBookings({ from, to, propertyId, status, source, q: q.trim() || undefined });
+  const { data = [], isLoading, error } = useBookings({ from, to, propertyId, status, channelId, q: q.trim() || undefined });
   const { data: properties = [] } = useProperties();
+  const { data: channels = [] } = useChannels();
 
-  const active = data.filter((b) => b.status !== 'cancelled' && b.kind === 'reservation');
+  const active = data.filter((b) => b.status !== 'cancelled' && b.status !== 'no_show' && b.kind === 'reservation');
   const total = active.reduce((s, b) => s + b.totalAmount, 0);
   const unpaid = active.reduce((s, b) => s + Math.max(b.totalAmount - b.paidAmount, 0), 0);
 
@@ -57,13 +56,15 @@ export function BookingsPage() {
             </option>
           ))}
         </Select>
-        <Select className="w-auto" value={source} onChange={(e) => setSource(e.target.value)}>
+        <Select className="w-auto" value={channelId} onChange={(e) => setChannelId(e.target.value)}>
           <option value="">Mọi kênh</option>
-          {BOOKING_SOURCES.map((s) => (
-            <option key={s} value={s}>
-              {SOURCE_LABELS[s]}
-            </option>
-          ))}
+          {channels
+            .filter((c) => c.enabled)
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
         </Select>
         <Select className="w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">Mọi trạng thái</option>
@@ -99,7 +100,7 @@ export function BookingsPage() {
             <Table>
               <thead>
                 <tr>
-                  <th>Nhận → Trả</th>
+                  <th>Đến → Đi</th>
                   <th>Phòng</th>
                   <th>Khách</th>
                   <th>Kênh</th>
@@ -130,7 +131,7 @@ export function BookingsPage() {
                       )}
                     </td>
                     <td>
-                      <SourceBadge source={b.source} />
+                      {b.channel ? <ChannelBadge channel={b.channel} /> : '—'}
                       {b.externalRef && <div className="mt-0.5 font-mono text-xs text-slate-500">{b.externalRef}</div>}
                     </td>
                     <td>

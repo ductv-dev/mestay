@@ -35,8 +35,15 @@ export function formatDateTime(value: string | null): string {
   }).format(new Date(value));
 }
 
-/** Chuỗi nhập tiền "1.500.000" → 1500000 */
+/** Chuỗi nhập tiền "1.500.000" → 1500000 (chỉ lấy chữ số). Ô tiền có viết tắt dùng MoneyInput. */
 export function parseMoney(input: string): number {
   const digits = input.replace(/[^\d]/g, '');
   return digits ? Number(digits) : 0;
+}
+
+/** Số tiền gọn: 2.500.000 → "2,5tr", 850.000 → "850k". */
+export function formatMoneyShort(value: number): string {
+  if (value >= 1_000_000) return `${String(Math.round(value / 100_000) / 10).replace('.', ',')}tr`;
+  if (value >= 1_000) return `${Math.round(value / 1_000)}k`;
+  return String(value);
 }

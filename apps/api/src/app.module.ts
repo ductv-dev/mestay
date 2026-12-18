@@ -3,6 +3,7 @@ import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { CalendarModule } from './calendar/calendar.module';
+import { ChannelsModule } from './channels/channels.module';
 import { CommonModule } from './common/common.module';
 import { ConfigModule } from './config/config.module';
 import { DbModule } from './db/db.module';
@@ -20,6 +21,7 @@ import { UsersModule } from './users/users.module';
     DbModule,
     CommonModule,
     NotificationsModule,
+    ChannelsModule,
     AuthModule,
     PropertiesModule,
     RoomsModule,

@@ -1,4 +1,9 @@
-import { icalFeedInputSchema, roomInputSchema, roomUpdateSchema } from '@mestay/shared';
+import {
+  icalFeedInputSchema,
+  roomInputSchema,
+  roomListingsInputSchema,
+  roomUpdateSchema,
+} from '@mestay/shared';
 import {
   Body,
   Controller,
@@ -9,6 +14,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
 } from '@nestjs/common';
 import type { z } from 'zod';
 import { Roles, TenantUserParam } from '../common/decorators';
@@ -42,6 +48,16 @@ export class RoomsController {
     @Body(new ZodPipe(roomUpdateSchema)) body: z.output<typeof roomUpdateSchema>,
   ) {
     return this.service.update(user, id, body);
+  }
+
+  @Put('rooms/:id/listings')
+  @Roles('owner', 'manager')
+  setListings(
+    @TenantUserParam() user: TenantUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(roomListingsInputSchema)) body: z.output<typeof roomListingsInputSchema>,
+  ) {
+    return this.service.setListings(user, id, body);
   }
 
   @Post('rooms/:id/ical-feeds')

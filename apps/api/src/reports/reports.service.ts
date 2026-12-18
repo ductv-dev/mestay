@@ -5,18 +5,16 @@ import {
   eq,
   inArray,
   isNull,
-  ne,
   properties,
   rooms,
+  salesChannels,
   sql,
   syncConflicts,
   type Database,
 } from '@mestay/db';
 import {
   diffDays,
-  SOURCE_LABELS,
   todayIso,
-  type BookingSource,
   type DateRangeQuery,
   type RevenueReport,
   type TodaySummary,
@@ -24,7 +22,7 @@ import {
 import { Inject, Injectable } from '@nestjs/common';
 import { AccessService } from '../common/access.service';
 import type { TenantUser } from '../common/request-user';
-import { BookingsService, toBooking } from '../bookings/bookings.service';
+import { BookingsService, occupying, toBooking } from '../bookings/bookings.service';
 import { DB } from '../db/db.module';
 
 @Injectable()
@@ -51,7 +49,7 @@ export class ReportsService {
     const nights = sql`
       with n as (
         select ${bookings.propertyId} as property_id,
-               ${bookings.source} as source,
+               ${bookings.channelId} as channel_id,
                gs::date as night,
                ${bookings.totalAmount}::numeric / (${bookings.checkOut} - ${bookings.checkIn}) as nightly
         from ${bookings}
@@ -62,14 +60,15 @@ export class ReportsService {
         ) as gs
         where ${bookings.tenantId} = ${user.tenantId}
           and ${bookings.kind} = 'reservation'
-          and ${bookings.status} <> 'cancelled'
+          and ${bookings.status} not in ('cancelled', 'no_show')
+          and ${bookings.deletedAt} is null
           and ${bookings.checkIn} <= ${q.to}::date
           and ${bookings.checkOut} > ${q.from}::date
           ${propertyCond}
       )`;
     const inRange = sql`where night between ${q.from}::date and ${q.to}::date`;
 
-    const [days, bySource, byProperty] = await Promise.all([
+    const [days, byChannel, byProperty] = await Promise.all([
       this.db.execute<{ date: string; revenue: number; room_nights: number }>(sql`
         ${nights}
         select to_char(night, 'YYYY-MM-DD') as date,
@@ -77,11 +76,12 @@ export class ReportsService {
                count(*)::int as room_nights
         from n ${inRange}
         group by night order by night`),
-      this.db.execute<{ key: BookingSource; revenue: number; room_nights: number }>(sql`
+      this.db.execute<{ key: string; label: string; color: string; revenue: number; room_nights: number }>(sql`
         ${nights}
-        select source::text as key, round(sum(nightly))::float8 as revenue, count(*)::int as room_nights
-        from n ${inRange}
-        group by source order by revenue desc`),
+        select c.id::text as key, c.name as label, c.color as color,
+               round(sum(nightly))::float8 as revenue, count(*)::int as room_nights
+        from n join ${salesChannels} c on c.id = n.channel_id ${inRange}
+        group by c.id, c.name, c.color order by revenue desc`),
       this.db.execute<{ key: string; label: string; revenue: number; room_nights: number }>(sql`
         ${nights}
         select p.id::text as key, p.name as label,
@@ -114,9 +114,10 @@ export class ReportsService {
       occupancy: roomNightsAvailable ? roomNightsSold / roomNightsAvailable : 0,
       adr: roomNightsSold ? Math.round(totalRevenue / roomNightsSold) : 0,
       days: days.map((d) => ({ date: d.date, revenue: Number(d.revenue), roomNights: Number(d.room_nights) })),
-      bySource: bySource.map((r) => ({
+      byChannel: byChannel.map((r) => ({
         key: r.key,
-        label: SOURCE_LABELS[r.key] ?? r.key,
+        label: r.label,
+        color: r.color,
         revenue: Number(r.revenue),
         roomNights: Number(r.room_nights),
       })),
@@ -129,12 +130,19 @@ export class ReportsService {
     };
   }
 
-  /** Tổng quan hôm nay cho trang chủ: khách đến, khách đi, đang ở, cảnh báo trùng. */
+  /**
+   * Tổng quan hôm nay cho trang chủ: khách đến, khách đi, đang ở, cảnh báo trùng,
+   * booking còn kênh chưa khóa lịch, tiền còn phải thu.
+   */
   async today(user: TenantUser, propertyId?: string): Promise<TodaySummary> {
     const date = todayIso();
-    const active = ne(bookings.status, 'cancelled');
+    const active = occupying();
     const reservation = eq(bookings.kind, 'reservation');
-    const [arrivals, departures, inHouse] = await Promise.all([
+    const pendingClosure = sql`exists (
+      select 1 from "booking_channel_closures" c
+      where c."booking_id" = ${bookings.id} and c."closed_at" is null
+    )`;
+    const [arrivals, departures, inHouse, pendingClosures] = await Promise.all([
       this.bookingsService.query(user, [active, reservation, eq(bookings.checkIn, date)], propertyId),
       this.bookingsService.query(user, [active, reservation, eq(bookings.checkOut, date)], propertyId),
       this.bookingsService.query(
@@ -142,6 +150,7 @@ export class ReportsService {
         [active, reservation, sql`${bookings.checkIn} <= ${date}`, sql`${bookings.checkOut} > ${date}`],
         propertyId,
       ),
+      this.bookingsService.query(user, [active, sql`${bookings.checkOut} > ${date}`, pendingClosure], propertyId),
     ]);
 
     const filter = await this.access.resolvePropertyFilter(user, propertyId);
@@ -172,6 +181,9 @@ export class ReportsService {
       arrivals: arrivals.map(toBooking),
       departures: departures.map(toBooking),
       inHouseCount: inHouse.length,
+      pendingClosures: pendingClosures.map(toBooking),
+      // Khách đang ở (đã gồm khách đến hôm nay) còn nợ bao nhiêu.
+      outstandingAmount: inHouse.reduce((s, b) => s + Math.max(0, b.totalAmount - b.paidAmount), 0),
       activeRoomCount: roomCount?.value ?? 0,
       openConflicts: conflicts?.value ?? 0,
     };

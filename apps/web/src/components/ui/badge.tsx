@@ -1,5 +1,5 @@
-import type { BookingSource, BookingStatus } from '@mestay/shared';
-import { SOURCE_LABELS, STATUS_LABELS } from '@mestay/shared';
+import type { BookingStatus, ChannelRef } from '@mestay/shared';
+import { STATUS_LABELS } from '@mestay/shared';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
@@ -23,24 +23,26 @@ export function Badge({ tone = 'gray', children, className }: { tone?: Tone; chi
   );
 }
 
-/** Màu của từng kênh, dùng chung cho badge và thanh booking trên lịch. */
-export const SOURCE_STYLES: Record<BookingSource, { tone: Tone; bar: string }> = {
-  direct: { tone: 'green', bar: 'bg-emerald-500 border-emerald-600 text-white' },
-  airbnb: { tone: 'rose', bar: 'bg-rose-500 border-rose-600 text-white' },
-  booking: { tone: 'blue', bar: 'bg-sky-600 border-sky-700 text-white' },
-  agoda: { tone: 'violet', bar: 'bg-violet-500 border-violet-600 text-white' },
-  other: { tone: 'gray', bar: 'bg-slate-500 border-slate-600 text-white' },
-};
-
-export function SourceBadge({ source }: { source: BookingSource }) {
-  return <Badge tone={SOURCE_STYLES[source].tone}>{SOURCE_LABELS[source]}</Badge>;
+/** Kênh bán: chấm màu theo cấu hình kênh + tên kênh. */
+export function ChannelBadge({ channel, className }: { channel: ChannelRef | null; className?: string }) {
+  if (!channel) return <Badge className={className}>Khóa phòng</Badge>;
+  return (
+    <span
+      className={cn('inline-flex items-center gap-1.5 rounded-full bg-white px-2 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200 ring-inset', className)}
+    >
+      <span className="size-2 rounded-full" style={{ backgroundColor: channel.color }} />
+      {channel.name}
+    </span>
+  );
 }
 
 const STATUS_TONES: Record<BookingStatus, Tone> = {
+  tentative: 'amber',
   confirmed: 'blue',
   checked_in: 'green',
   checked_out: 'gray',
   cancelled: 'red',
+  no_show: 'rose',
 };
 
 export function StatusBadge({ status }: { status: BookingStatus }) {

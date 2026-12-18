@@ -52,7 +52,7 @@ export function ReportsPage() {
           </Card>
 
           <div className="grid gap-6 xl:grid-cols-2">
-            <Breakdown title="Theo kênh" rows={data.bySource} total={data.totalRevenue} />
+            <Breakdown title="Theo kênh" rows={data.byChannel} total={data.totalRevenue} />
             <Breakdown title="Theo tòa" rows={data.byProperty} total={data.totalRevenue} />
           </div>
         </div>
@@ -116,13 +116,19 @@ function Breakdown({ title, rows, total }: { title: string; rows: RevenueBreakdo
           <tbody>
             {rows.map((r) => (
               <tr key={r.key}>
-                <td className="font-medium">{r.label}</td>
+                <td className="font-medium">
+                  {r.color && <span className="mr-2 inline-block size-2 rounded-full" style={{ backgroundColor: r.color }} />}
+                  {r.label}
+                </td>
                 <td className="text-right tabular-nums">{formatNumber(r.roomNights)}</td>
                 <td className="text-right tabular-nums">{formatVND(r.revenue)}</td>
                 <td>
                   <div className="flex items-center gap-2">
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
-                      <div className="h-full rounded-full bg-brand-600" style={{ width: `${total ? (r.revenue / total) * 100 : 0}%` }} />
+                      <div
+                        className="h-full rounded-full bg-brand-600"
+                        style={{ width: `${total ? (r.revenue / total) * 100 : 0}%`, ...(r.color ? { backgroundColor: r.color } : {}) }}
+                      />
                     </div>
                     <span className="w-12 text-right text-xs text-slate-500 tabular-nums">{formatPercent(total ? r.revenue / total : 0)}</span>
                   </div>

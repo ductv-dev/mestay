@@ -1,9 +1,11 @@
 import type {
+  AuditAction,
   BookingKind,
-  BookingSource,
   BookingStatus,
-  Channel,
+  ChannelIconKey,
   IcalFeedStatus,
+  PropertyAccess,
+  RateMode,
   Role,
 } from './constants';
 
@@ -23,42 +25,89 @@ export interface LoginResponse {
   user: AuthUser;
 }
 
+export interface ExtraInfoItem {
+  label: string;
+  value: string;
+}
+
+// ---------- Kênh bán ----------
+
+export interface SalesChannel {
+  id: string;
+  code: string;
+  name: string;
+  iconKey: ChannelIconKey;
+  color: string;
+  isOta: boolean;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+/** Kênh kèm trạng thái bật/tắt của khách hàng đang đăng nhập. */
+export interface TenantChannel extends SalesChannel {
+  enabled: boolean;
+}
+
+/** Thông tin kênh rút gọn gắn kèm booking. */
+export interface ChannelRef {
+  id: string;
+  code: string;
+  name: string;
+  iconKey: ChannelIconKey;
+  color: string;
+}
+
+// ---------- Tòa và phòng ----------
+
 export interface PropertySummary {
   id: string;
   name: string;
+  signName: string | null;
   address: string | null;
   city: string;
   isActive: boolean;
   roomCount: number;
-}
-
-export interface RoomType {
-  id: string;
-  propertyId: string;
-  name: string;
-  capacity: number;
-  baseRate: number;
+  /** Người dùng hiện tại chỉ được xem (không sửa) tòa này. */
+  readOnly: boolean;
 }
 
 export interface Room {
   id: string;
   propertyId: string;
-  roomTypeId: string | null;
-  roomTypeName: string | null;
   name: string;
+  floor: number | null;
+  capacity: number | null;
+  basePrice: number | null;
+  wifiName: string | null;
+  wifiPassword: string | null;
+  doorCode: string | null;
+  washerFloor: number | null;
+  dryerFloor: number | null;
+  notes: string | null;
+  extraInfo: ExtraInfoItem[];
   isActive: boolean;
   sortOrder: number;
 }
 
 export interface PropertyDetail extends PropertySummary {
-  roomTypes: RoomType[];
+  mapUrl: string | null;
+  phone: string | null;
+  checkInTime: string;
+  checkOutTime: string;
+  gateCode: string | null;
+  lobbyWifiName: string | null;
+  lobbyWifiPassword: string | null;
+  parkingNote: string | null;
+  notes: string | null;
+  extraInfo: ExtraInfoItem[];
+  sortOrder: number;
   rooms: Room[];
 }
 
 export interface IcalFeed {
   id: string;
   roomId: string;
-  channel: Channel;
+  channel: ChannelRef;
   url: string;
   isActive: boolean;
   lastSyncedAt: string | null;
@@ -66,11 +115,29 @@ export interface IcalFeed {
   lastError: string | null;
 }
 
+export interface RoomListing {
+  channel: ChannelRef;
+  listingRef: string | null;
+}
+
 export interface RoomDetail extends Room {
   propertyName: string;
   /** Link iCal để dán vào Airbnb/Booking/Agoda (kênh đó sẽ kéo lịch của phòng này). */
   exportUrl: string;
   feeds: IcalFeed[];
+  /** Kênh phòng đang bán, dùng để nhắc khóa lịch. */
+  listings: RoomListing[];
+  readOnly: boolean;
+}
+
+// ---------- Booking ----------
+
+/** Việc khóa lịch trên một kênh khác cho một booking. */
+export interface BookingClosure {
+  channel: ChannelRef;
+  closedAt: string | null;
+  closedByName: string | null;
+  reopenedAt: string | null;
 }
 
 export interface Booking {
@@ -80,34 +147,69 @@ export interface Booking {
   roomId: string;
   roomName: string;
   kind: BookingKind;
-  source: BookingSource;
   status: BookingStatus;
+  channel: ChannelRef | null;
+  externalRef: string | null;
   checkIn: string;
   checkOut: string;
   nights: number;
+  arrivalTime: string | null;
+  departureTime: string | null;
+  holdUntil: string | null;
   guestName: string | null;
   guestPhone: string | null;
   guestEmail: string | null;
-  guestsCount: number | null;
+  adults: number;
+  children: number;
+  rateMode: RateMode;
+  nightlyRate: number | null;
   totalAmount: number;
   paidAmount: number;
   notes: string | null;
-  /** Mã đặt phòng trên kênh bán (OTA). */
-  externalRef: string | null;
+  cancelReason: string | null;
+  cancelledAt: string | null;
+  deletedAt: string | null;
+  deleteReason: string | null;
+  createdByName: string | null;
+  updatedByName: string | null;
+  version: number;
   /** true nếu booking được kéo về từ iCal của OTA. */
   imported: boolean;
   createdAt: string;
+  updatedAt: string;
 }
+
+export interface BookingDetail extends Booking {
+  closures: BookingClosure[];
+  /** Booking khác (phòng khác) dùng chung mã đặt phòng của cùng kênh. */
+  sameRefRooms: string[];
+}
+
+export interface AuditLogEntry {
+  id: number;
+  action: AuditAction | string;
+  actorName: string;
+  actorRole: string;
+  changes: Record<string, [unknown, unknown]> | null;
+  createdAt: string;
+}
+
+export interface DeletedBooking extends Booking {
+  deletedByName: string | null;
+}
+
+// ---------- Lịch ----------
 
 export interface CalendarRoom {
   id: string;
   name: string;
-  roomTypeName: string | null;
+  floor: number | null;
 }
 
 export interface CalendarProperty {
   id: string;
   name: string;
+  readOnly: boolean;
   rooms: CalendarRoom[];
 }
 
@@ -115,12 +217,14 @@ export interface CalendarBooking {
   id: string;
   roomId: string;
   kind: BookingKind;
-  source: BookingSource;
   status: BookingStatus;
+  channel: ChannelRef | null;
   checkIn: string;
   checkOut: string;
   guestName: string | null;
   hasConflict: boolean;
+  /** Còn kênh chưa khóa lịch. */
+  pendingClosures: number;
 }
 
 export interface CalendarResponse {
@@ -129,6 +233,8 @@ export interface CalendarResponse {
   properties: CalendarProperty[];
   bookings: CalendarBooking[];
 }
+
+// ---------- Báo cáo ----------
 
 export interface RevenueDay {
   date: string;
@@ -139,6 +245,7 @@ export interface RevenueDay {
 export interface RevenueBreakdown {
   key: string;
   label: string;
+  color?: string;
   revenue: number;
   roomNights: number;
 }
@@ -154,7 +261,7 @@ export interface RevenueReport {
   /** Giá trung bình mỗi đêm đã bán (ADR). */
   adr: number;
   days: RevenueDay[];
-  bySource: RevenueBreakdown[];
+  byChannel: RevenueBreakdown[];
   byProperty: RevenueBreakdown[];
 }
 
@@ -165,6 +272,10 @@ export interface TodaySummary {
   inHouseCount: number;
   activeRoomCount: number;
   openConflicts: number;
+  /** Booking còn kênh chưa khóa lịch (sắp tới hoặc đang ở). */
+  pendingClosures: Booking[];
+  /** Tiền còn phải thu của khách đang ở và khách đến hôm nay. */
+  outstandingAmount: number;
 }
 
 export interface SyncConflict {
@@ -172,7 +283,7 @@ export interface SyncConflict {
   roomId: string;
   roomName: string;
   propertyName: string;
-  channel: Channel;
+  channel: ChannelRef;
   externalUid: string;
   checkIn: string;
   checkOut: string;
@@ -181,13 +292,23 @@ export interface SyncConflict {
   detectedAt: string;
 }
 
+// ---------- Người dùng, quản trị ----------
+
+export interface UserPropertyGrant {
+  propertyId: string;
+  access: PropertyAccess;
+}
+
 export interface UserSummary {
   id: string;
   email: string;
   fullName: string;
   role: Role;
   isActive: boolean;
+  /** Tòa được vận hành. */
   propertyIds: string[];
+  /** Tòa chỉ được xem. */
+  viewPropertyIds: string[];
   lastLoginAt: string | null;
 }
 

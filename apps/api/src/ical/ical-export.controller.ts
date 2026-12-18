@@ -3,14 +3,15 @@ import {
   bookings,
   eq,
   gte,
-  ne,
+  isNull,
+  notInArray,
   properties,
   rooms,
   sql,
   tenants,
   type Database,
 } from '@mestay/db';
-import { addDays, CHANNELS, todayIso, type Channel } from '@mestay/shared';
+import { addDays, todayIso } from '@mestay/shared';
 import { Controller, Get, Header, Inject, NotFoundException, Param, Query } from '@nestjs/common';
 import { Public } from '../common/decorators';
 import { DB } from '../db/db.module';
@@ -41,18 +42,25 @@ export class IcalExportController {
       .limit(1);
     if (!room) throw new NotFoundException();
 
-    const exclude = CHANNELS.includes(channel as Channel) ? (channel as Channel) : null;
+    // Mã kênh cần loại trừ (vd: airbnb), không phân biệt hoa thường.
+    const exclude = channel && /^[a-z0-9_-]{1,30}$/i.test(channel) ? channel.toLowerCase() : null;
+    const excludeChannel = exclude
+      ? // Viết tên bảng tường minh: drizzle bỏ tiền tố bảng khi select một bảng.
+        sql`not ("bookings"."ical_feed_id" is not null and exists (
+          select 1 from "sales_channels" sc
+          where sc."id" = "bookings"."channel_id" and sc."code" = ${exclude}
+        ))`
+      : undefined;
     const rows = await this.db
       .select({ id: bookings.id, checkIn: bookings.checkIn, checkOut: bookings.checkOut })
       .from(bookings)
       .where(
         and(
           eq(bookings.roomId, room.id),
-          ne(bookings.status, 'cancelled'),
+          notInArray(bookings.status, ['cancelled', 'no_show']),
+          isNull(bookings.deletedAt),
           gte(bookings.checkOut, addDays(todayIso(), -7)),
-          exclude
-            ? sql`not (${bookings.source} = ${exclude} and ${bookings.icalFeedId} is not null)`
-            : undefined,
+          excludeChannel,
         ),
       );
 

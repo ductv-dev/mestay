@@ -58,11 +58,12 @@ Chỉ có **một service API** (không tách worker). Job đồng bộ iCal ch�
 |---|---|---|
 | Config | `config/` | Đọc và kiểm tra biến môi trường bằng zod (`loadEnv`), inject qua token `ENV` |
 | Db | `db/` | Tạo kết nối, inject `DB` (Drizzle) và `SQL_CLIENT` (postgres.js gốc) |
-| Common | `common/` | `AccessService` (phạm vi dữ liệu), decorator, `ZodPipe`, xử lý lỗi Postgres |
-| Auth | `auth/` | Đăng nhập, `/auth/me`, 2 guard toàn cục |
-| Properties | `properties/` | Tòa, loại phòng |
+| Common | `common/` | `AccessService` (phạm vi dữ liệu, quyền sửa/xem), `AuditService` (nhật ký), decorator, `ZodPipe`, xử lý lỗi Postgres |
+| Auth | `auth/` | Đăng nhập (khóa khi sai nhiều lần), `/auth/me`, 2 guard toàn cục |
+| Channels | `channels/` | Kênh bán: danh mục (super_admin), bật/tắt theo tenant, kiểm tra kênh khi tạo booking |
+| Properties | `properties/` | Tòa |
 | Rooms | `rooms/` | Phòng, link iCal của phòng |
-| Bookings | `bookings/` | CRUD booking; `BookingsService.query` được module khác dùng lại |
+| Bookings | `bookings/` | Booking: tạo/sửa (kiểm tra `version`), hủy, xóa mềm, khôi phục, lịch sử, nhắc khóa kênh; `BookingsService.query` và `occupying()` được module khác dùng lại |
 | Calendar | `calendar/` | Dữ liệu cho lịch timeline (phòng × ngày) |
 | Reports | `reports/` | Doanh thu theo đêm, tổng quan hôm nay |
 | Users | `users/` | Nhân viên của tenant (chỉ owner) |
@@ -72,9 +73,9 @@ Chỉ có **một service API** (không tách worker). Job đồng bộ iCal ch�
 
 ## Web
 
-- **Định tuyến** (`main.tsx`): `/login`; nhóm route tenant (`/`, `/calendar`, `/bookings`, `/properties`, `/properties/:id`, `/rooms/:id`, `/reports`, `/users`); nhóm `/admin/tenants` cho super_admin. `RequireAuth` chuyển hướng theo vai trò.
+- **Định tuyến** (`main.tsx`): `/login`; nhóm route tenant (`/`, `/calendar`, `/bookings`, `/bookings/deleted`, `/properties`, `/properties/:id`, `/rooms/:id`, `/reports`, `/users`, `/channels`); nhóm `/admin/tenants`, `/admin/channels` cho super_admin. `RequireAuth` chuyển hướng theo vai trò.
 - **Gọi API**: `lib/api.ts`. Token lưu `localStorage` (`mestay.token`); gặp 401 thì xóa token và phát sự kiện `mestay:unauthorized` để `AuthProvider` đăng xuất.
 - **Dữ liệu**: mọi query/mutation nằm trong `lib/queries.ts` (TanStack Query). Sau khi sửa booking phải invalidate `bookings`, `calendar`, `reports`, `sync-conflicts`.
 - **Dev**: Vite proxy `/api` sang `http://localhost:3000`, nên `VITE_API_URL` để trống. Production đặt `VITE_API_URL=https://api.mestay.io.vn`.
 - **Feature flag**: `lib/features.ts` (`VITE_ENABLE_ICAL_SYNC`).
-- **UI kit** tự viết trong `components/ui/` (Button, Input, Select, Field, Card, Badge, Dialog dùng `<dialog>` gốc). Màu thương hiệu `brand-*` khai báo trong `index.css` (`@theme`).
+- **UI kit** tự viết trong `components/ui/` (Button, Input, Select, Field, Card, Badge, ChannelBadge, MoneyInput nhập tiền gõ tắt, Dialog dùng `<dialog>` gốc). Màu thương hiệu `brand-*` khai báo trong `index.css` (`@theme`).

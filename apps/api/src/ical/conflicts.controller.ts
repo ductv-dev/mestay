@@ -6,12 +6,14 @@ import {
   isNull,
   properties,
   rooms,
+  salesChannels,
   sql,
   syncConflicts,
   type Database,
 } from '@mestay/db';
 import type { SyncConflict } from '@mestay/shared';
 import { Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { channelRefColumns, toChannelRef } from '../channels/channels.service';
 import { AccessService } from '../common/access.service';
 import { TenantUserParam } from '../common/decorators';
 import type { TenantUser } from '../common/request-user';
@@ -34,7 +36,7 @@ export class ConflictsController {
         roomId: syncConflicts.roomId,
         roomName: rooms.name,
         propertyName: properties.name,
-        channel: icalFeeds.channel,
+        channel: channelRefColumns,
         externalUid: syncConflicts.externalUid,
         checkIn: syncConflicts.checkIn,
         checkOut: syncConflicts.checkOut,
@@ -46,6 +48,7 @@ export class ConflictsController {
       .innerJoin(rooms, eq(rooms.id, syncConflicts.roomId))
       .innerJoin(properties, eq(properties.id, rooms.propertyId))
       .innerJoin(icalFeeds, eq(icalFeeds.id, syncConflicts.icalFeedId))
+      .innerJoin(salesChannels, eq(salesChannels.id, icalFeeds.channelId))
       .where(
         and(
           eq(syncConflicts.tenantId, user.tenantId),
@@ -54,7 +57,11 @@ export class ConflictsController {
         ),
       )
       .orderBy(desc(syncConflicts.detectedAt));
-    return rows.map((r) => ({ ...r, detectedAt: r.detectedAt.toISOString() }));
+    return rows.map((r) => ({
+      ...r,
+      channel: toChannelRef(r.channel)!,
+      detectedAt: r.detectedAt.toISOString(),
+    }));
   }
 
   /** Đánh dấu đã xử lý (đã đổi phòng cho khách hoặc đây là cảnh báo nhầm). */
@@ -65,7 +72,7 @@ export class ConflictsController {
       where: and(eq(syncConflicts.id, id), eq(syncConflicts.tenantId, user.tenantId)),
     });
     if (!conflict) throw new NotFoundException('Không tìm thấy cảnh báo');
-    await this.access.assertRoom(user, conflict.roomId);
+    await this.access.assertRoom(user, conflict.roomId, 'write');
     await this.db
       .update(syncConflicts)
       .set({ resolvedAt: sql`now()`, resolvedById: user.id })

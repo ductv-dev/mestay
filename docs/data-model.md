@@ -1,69 +1,109 @@
 # Cơ sở dữ liệu
 
-Nguồn chuẩn: [`packages/db/src/schema.ts`](../packages/db/src/schema.ts). Migration trong [`packages/db/drizzle/`](../packages/db/drizzle).
+Nguồn chuẩn: [`packages/db/src/schema.ts`](../packages/db/src/schema.ts). Migration trong [`packages/db/drizzle/`](../packages/db/drizzle). Lý do thiết kế từng bảng: [db-design.md](db-design.md) (thiết kế v2, đã áp dụng).
 
 ## Sơ đồ
 
 ```
-tenants ─┬─< users ─────< user_property_access >──┐
-         │                                        │
-         └─< properties ─┬─< room_types           │
-                         │        │ (set null)    │
-                         └─< rooms ◄──────────────┘ (property_id)
-                               │
-                               ├─< ical_feeds
-                               ├─< bookings  (cũng có property_id, ical_feed_id)
-                               └─< sync_conflicts
+sales_channels (dùng chung) ─< tenant_channels >─ tenants
+                                                    │
+tenants ─┬─< users ─────< user_property_access >──┐ │
+         │                                        │ │
+         └─< properties ─< rooms ◄────────────────┘ │
+                             │
+                             ├─< room_channel_listings >─ sales_channels
+                             ├─< ical_feeds >─ sales_channels
+                             ├─< bookings >─ sales_channels (channel_id)
+                             │      └─< booking_channel_closures >─ sales_channels
+                             └─< sync_conflicts
+audit_logs, auth_sessions, login_attempts, message_templates
 ```
 
-Mọi bảng nghiệp vụ có `tenant_id` (xóa tenant thì xóa dây chuyền). Khóa chính là `uuid` (`gen_random_uuid()`).
+Mọi bảng nghiệp vụ có `tenant_id` (xóa tenant thì xóa dây chuyền). Khóa chính là `uuid` (`gen_random_uuid()`), trừ `audit_logs` và `login_attempts` dùng `bigint identity`.
 
 ## Bảng
 
 ### `tenants`: khách hàng (chủ đầu tư)
-`id, name, slug (unique), is_active, created_at, updated_at`. Tenant bị khóa (`is_active=false`) thì không ai trong tenant đăng nhập được và iCal xuất bị tắt.
+`id, name, slug (unique), is_active, plan, room_limit, expires_at, settings (jsonb)`. Tenant bị khóa (`is_active=false`) thì không ai trong tenant đăng nhập được và iCal xuất bị tắt. `plan`, `room_limit`, `expires_at` để dành cho bán gói sau này.
 
 ### `users`
-`id, tenant_id (null với super_admin), email, password_hash (bcrypt), full_name, role, is_active, last_login_at`.
+`id, tenant_id (null với super_admin), email, password_hash (bcrypt), full_name, phone, role, is_active, failed_login_count, locked_until, password_changed_at, last_login_at`.
 - Email unique không phân biệt hoa thường (index trên `lower(email)`); API luôn lưu email chữ thường.
 - CHECK: `super_admin` ⇔ `tenant_id is null`.
+- Không xóa người dùng; khóa bằng `is_active=false` để giữ tên trong booking và nhật ký.
+- `failed_login_count`, `locked_until`: khóa tạm sau nhiều lần sai mật khẩu ([quy tắc](business-rules.md#đăng-nhập-và-bảo-mật)).
+- `password_changed_at`: token phát hành trước thời điểm này bị từ chối.
 
 ### `user_property_access`
-`(user_id, property_id)`: tòa mà manager/staff được làm việc. Owner không cần dòng nào (thấy tất cả).
+`(user_id, property_id), tenant_id, access`: tòa mà manager/staff được làm việc. `access = 'edit'` (vận hành) hoặc `'view'` (chỉ xem lịch). Owner không cần dòng nào (thấy và sửa tất cả).
+
+### `auth_sessions`, `login_attempts`
+- `login_attempts`: mỗi lần đăng nhập (email, ip, thành công hay không). Dùng để giới hạn số lần sai theo IP.
+- `auth_sessions`: chuẩn bị cho refresh token và thu hồi phiên. **Chưa dùng**: API hiện cấp access token JWT dài hạn.
+
+### `sales_channels`: danh mục kênh bán (dùng chung)
+`id, code (unique, không đổi), name, icon_key, color (#RRGGBB), is_ota, sort_order, is_active`. Chỉ super_admin sửa. `icon_key` là một mã trong `CHANNEL_ICON_KEYS` (giao diện có sẵn icon). Migration `0001` tạo sẵn 15 kênh: Airbnb, Booking.com, Agoda, Traveloka, Trip.com, Expedia, Khách trực tiếp, Điện thoại, Facebook, Zalo, TikTok, Instagram, Google, Cộng tác viên, Khác.
+
+### `tenant_channels`
+`(tenant_id, channel_id), is_enabled, commission_rate`: kênh mỗi tenant đang dùng. Tenant mới được bật sẵn `DEFAULT_TENANT_CHANNEL_CODES` (Airbnb, Booking.com, Agoda, Khách trực tiếp). `commission_rate` để dành cho tính hoa hồng (P2).
 
 ### `properties`: tòa / home
-`id, tenant_id, name, address, city (mặc định 'Đà Nẵng'), is_active`.
-
-### `room_types`
-`id, tenant_id, property_id, name, capacity, base_rate (VND)`. Unique `(property_id, name)`.
+`id, tenant_id, name, sign_name, address, city (mặc định 'Đà Nẵng'), map_url, phone, check_in_time (14:00), check_out_time (12:00), gate_code, lobby_wifi_name, lobby_wifi_password, parking_note, notes, extra_info, sort_order, is_active`. Unique `(tenant_id, name)`.
 
 ### `rooms`
-`id, tenant_id, property_id, room_type_id (nullable), name, sort_order, is_active, ical_export_token`.
+`id, tenant_id, property_id, name, floor, capacity, base_price, wifi_name, wifi_password, door_code, washer_floor, dryer_floor, notes, extra_info, sort_order, is_active, ical_export_token`.
+- Không có loại phòng: NM Home chỉ dùng số phòng (104, 105…), thông tin nằm trên từng phòng.
 - Unique `(property_id, name)`.
+- `extra_info` (cả ở `properties`): `jsonb` dạng `[{ label, value }]` cho thông tin tự do.
 - `ical_export_token`: chuỗi hex 64 ký tự ngẫu nhiên, nằm trong link iCal xuất cho OTA.
 - Không xóa phòng; ngừng hoạt động bằng `is_active=false` (phòng ngừng không hiện trên lịch, không tính công suất, không tạo booking mới được).
 
+### `room_channel_listings`
+`room_id, channel_id, listing_ref, is_active`: phòng đang đăng bán trên kênh nào. Unique `(room_id, channel_id)`. Dùng để nhắc khóa lịch trên các kênh khác khi có booking.
+
 ### `bookings`
+Một booking là **một phòng**. Khách đặt nhiều phòng = nhiều booking dùng chung `external_ref`.
+
 | Cột | Ý nghĩa |
 |---|---|
 | `room_id`, `property_id` | `property_id` lưu thừa để lọc theo tòa nhanh; luôn bằng tòa của phòng |
 | `kind` | `reservation` (khách thật) hoặc `block` (khóa phòng: bảo trì, chủ dùng) |
-| `source` | `direct`, `airbnb`, `booking`, `agoda`, `other` |
-| `status` | `confirmed`, `checked_in`, `checked_out`, `cancelled` |
-| `check_in`, `check_out` | `date`; khoảng `[check_in, check_out)`; CHECK `check_out > check_in` |
-| `guest_name`, `guest_phone`, `guest_email`, `guests_count` | Thông tin khách |
-| `total_amount`, `paid_amount` | `numeric(14,0)` VND |
-| `external_ref` | Mã đặt phòng trên OTA, nhập tay, chữ in hoa |
+| `status` | `tentative` (giữ chỗ), `confirmed`, `checked_in`, `checked_out`, `cancelled`, `no_show` |
+| `channel_id` | FK `sales_channels`. Bắt buộc với `reservation`, null với `block` |
+| `external_ref` | Mã đặt phòng trên kênh, nhập tay, chữ in hoa |
+| `check_in`, `check_out` | `date`; ngày đến, ngày đi; khoảng `[check_in, check_out)` |
+| `arrival_time`, `departure_time` | Giờ đến/đi dự kiến (`time`) |
+| `hold_until` | Hạn giữ chỗ (chỉ với `tentative`) |
+| `guest_name`, `guest_phone`, `guest_email`, `adults`, `children` | Thông tin khách |
+| `rate_mode`, `nightly_rate` | Cách nhân viên nhập tiền: `total` hoặc `per_night` (kèm giá mỗi đêm) |
+| `total_amount`, `paid_amount` | `numeric(14,0)` VND. `total_amount` là **số tiền chủ thực nhận** |
+| `cancel_reason`, `cancelled_at`, `cancelled_by_id` | Hủy |
+| `deleted_at`, `deleted_by_id`, `delete_reason` | Xóa mềm |
+| `created_by_id`, `updated_by_id`, `version` | Người tạo/sửa; `version` tăng mỗi lần sửa |
 | `external_uid`, `external_summary`, `ical_feed_id` | Chỉ có với booking kéo về từ iCal |
-| `created_by_id`, `cancelled_at`, `notes` | |
 
 Ràng buộc quan trọng:
-- **`bookings_no_overlap`** (migration [0001](../packages/db/drizzle/0001_booking_no_overlap.sql), viết tay): `EXCLUDE USING gist (room_id WITH =, daterange(check_in, check_out, '[)') WITH &&) WHERE status <> 'cancelled'`. Cần extension `btree_gist`.
-- **`bookings_external_ref_unique`**: unique `(tenant_id, source, external_ref)` khi `external_ref is not null and status <> 'cancelled'`.
+- **`bookings_no_overlap`** (migration [0001](../packages/db/drizzle/0001_constraints_and_seed.sql), viết tay): `EXCLUDE USING gist (room_id WITH =, daterange(check_in, check_out, '[)') WITH &&) WHERE status NOT IN ('cancelled','no_show') AND deleted_at IS NULL`. Cần extension `btree_gist`. Giữ chỗ (`tentative`) vẫn chiếm phòng.
+- **`bookings_external_ref_unique`**: unique `(tenant_id, channel_id, external_ref, room_id)` khi `external_ref is not null`, chưa hủy và chưa xóa.
+- **`bookings_rate_check`**: khi `rate_mode = 'per_night'` thì `total_amount = nightly_rate × số đêm`.
+- **`bookings_channel_check`**: `reservation` phải có `channel_id`.
 - **`bookings_feed_uid_unique`**: unique `(ical_feed_id, external_uid)`.
 
+### `booking_channel_closures`
+`(booking_id, channel_id), closed_at, closed_by_id, reopened_at, reopened_by_id`: với mỗi booking, các kênh khác cần khóa lịch và đã khóa chưa. API tạo lại danh sách khi tạo booking hoặc khi đổi phòng/ngày/kênh.
+
+### `audit_logs`: nhật ký
+`id (bigint), tenant_id, actor_id, actor_name, actor_role, action, entity_type, entity_id, property_id, changes, snapshot, ip, user_agent, created_at`.
+- Ghi trong cùng transaction với thay đổi.
+- `changes`: `{ field: [cũ, mới] }`; `snapshot`: bản chụp đầy đủ khi tạo hoặc xóa.
+- Tên và vai trò người thao tác lưu cố định tại thời điểm thao tác.
+- **Chỉ được thêm**: trigger `audit_logs_no_update_delete` (migration 0001) chặn UPDATE và DELETE.
+
+### `message_templates`
+`tenant_id, property_id (null = mọi tòa), name, body, sort_order, is_active`: mẫu tin nhắn gửi khách với biến như `{guest_name}`, `{wifi_password}`. **Chưa có API và giao diện.**
+
 ### `ical_feeds`
-Link iCal của OTA cho từng phòng: `room_id, channel, url, is_active, last_synced_at, last_status (never|ok|error), last_error`. Unique `(room_id, url)`.
+Link iCal của OTA cho từng phòng: `room_id, channel_id, url, is_active, last_synced_at, last_status (never|ok|error), last_error`. Unique `(room_id, url)`.
 
 ### `sync_conflicts`
 Sự kiện iCal từ OTA không ghi được vì phòng đã có booking: `room_id, ical_feed_id, external_uid, check_in, check_out, summary, conflicting_booking_id, detected_at, resolved_at, resolved_by_id`. Unique `(ical_feed_id, external_uid, check_in, check_out)` để không báo trùng hai lần.
@@ -73,8 +113,10 @@ Sự kiện iCal từ OTA không ghi được vì phòng đã có booking: `room
 | Cột Postgres | Kiểu trong TypeScript |
 |---|---|
 | `date` | `string` `'YYYY-MM-DD'` (`mode: 'string'`) |
+| `time` | `string` `'HH:mm:ss'`; API cắt còn `'HH:mm'` |
 | `timestamptz` | `Date` (`mode: 'date'`); đổi sang ISO trước khi trả API |
 | `numeric(14,0)` | `number` (`mode: 'number'`) |
+| `jsonb` | Kiểu khai báo bằng `$type<…>()` |
 | `count(*)` trong SQL thô | `bigint` → chuỗi; luôn ép `::int` |
 
 ## Migration
@@ -82,7 +124,9 @@ Sự kiện iCal từ OTA không ghi được vì phòng đã có booking: `room
 1. Sửa `packages/db/src/schema.ts`.
 2. `pnpm --filter @mestay/db build` rồi `pnpm db:generate` → sinh file SQL mới trong `drizzle/`.
 3. Đọc lại file SQL sinh ra trước khi commit.
-4. Thứ Drizzle không biểu diễn được (EXCLUDE, trigger, extension) thì tạo migration rỗng: `pnpm --filter @mestay/db exec drizzle-kit generate --custom --name <tên>` rồi viết SQL tay.
+4. Thứ Drizzle không biểu diễn được (EXCLUDE, trigger, extension, dữ liệu ban đầu) thì tạo migration rỗng: `pnpm --filter @mestay/db exec drizzle-kit generate --custom --name <tên>` rồi viết SQL tay.
 5. `pnpm db:migrate`. Production chạy tự động trước mỗi lần deploy (pre-deploy command của Railway).
 
-**Không sửa migration đã chạy trên production**; luôn thêm migration mới.
+Hiện có hai migration: `0000_init` (sinh tự động) và `0001_constraints_and_seed` (viết tay: chống trùng lịch, trigger nhật ký, 15 kênh bán). Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
+
+**Từ khi có dữ liệu thật trên production: không sửa migration đã chạy**; luôn thêm migration mới.

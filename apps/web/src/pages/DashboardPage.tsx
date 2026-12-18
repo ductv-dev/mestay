@@ -1,8 +1,8 @@
-import { endOfMonth, SOURCE_LABELS, startOfMonth, todayIso, type Booking } from '@mestay/shared';
+import { endOfMonth, startOfMonth, todayIso, type Booking } from '@mestay/shared';
 import { AlertTriangle, Check } from 'lucide-react';
 import { useState } from 'react';
 import { BookingDialog } from '@/components/BookingDialog';
-import { SourceBadge } from '@/components/ui/badge';
+import { ChannelBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, StatCard } from '@/components/ui/card';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Table } from '@/components/ui/misc';
@@ -28,9 +28,13 @@ export function DashboardPage() {
         <LoadingBlock />
       ) : (
         <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <StatCard label="Khách đến hôm nay" value={data.arrivals.length} />
             <StatCard label="Khách trả phòng hôm nay" value={data.departures.length} />
+            <StatCard
+              label="Còn phải thu (khách đang ở)"
+              value={formatVND(data.outstandingAmount)}
+            />
             <StatCard
               label="Phòng đang có khách"
               value={`${data.inHouseCount} / ${data.activeRoomCount}`}
@@ -42,6 +46,20 @@ export function DashboardPage() {
               hint={month ? `Công suất ${formatPercent(month.occupancy)} · ADR ${formatVND(month.adr)}` : undefined}
             />
           </div>
+
+          {data.pendingClosures.length > 0 && (
+            <Card className="border-amber-300">
+              <CardHeader
+                title={
+                  <span className="flex items-center gap-2 text-amber-800">
+                    <AlertTriangle className="size-4" /> {data.pendingClosures.length} booking chưa khóa lịch trên kênh khác
+                  </span>
+                }
+                description="Khóa ngày trên các kênh còn lại để tránh khách khác đặt trùng, rồi đánh dấu trong booking."
+              />
+              <BookingTable bookings={data.pendingClosures} onOpen={setOpenId} showDates />
+            </Card>
+          )}
 
           {conflicts.length > 0 && (
             <Card className="border-red-200">
@@ -71,7 +89,7 @@ export function DashboardPage() {
                         <div className="text-slate-500">Phòng {c.roomName}</div>
                       </td>
                       <td>
-                        {SOURCE_LABELS[c.channel]}
+                        <ChannelBadge channel={c.channel} />
                         {c.summary && <div className="text-xs text-slate-500">{c.summary}</div>}
                       </td>
                       <td className="whitespace-nowrap">
@@ -110,12 +128,25 @@ function BookingList({ title, bookings, onOpen }: { title: string; bookings: Boo
   return (
     <Card>
       <CardHeader title={title} />
-      {bookings.length === 0 ? (
-        <EmptyState title="Không có" />
-      ) : (
+      {bookings.length === 0 ? <EmptyState title="Không có" /> : <BookingTable bookings={bookings} onOpen={onOpen} />}
+    </Card>
+  );
+}
+
+function BookingTable({
+  bookings,
+  onOpen,
+  showDates,
+}: {
+  bookings: Booking[];
+  onOpen: (id: string) => void;
+  showDates?: boolean;
+}) {
+  return (
         <Table>
           <thead>
             <tr>
+              {showDates && <th>Đến → Đi</th>}
               <th>Phòng</th>
               <th>Khách</th>
               <th>Kênh</th>
@@ -125,23 +156,28 @@ function BookingList({ title, bookings, onOpen }: { title: string; bookings: Boo
           <tbody>
             {bookings.map((b) => (
               <tr key={b.id} className="cursor-pointer hover:bg-slate-50" onClick={() => onOpen(b.id)}>
+                {showDates && (
+                  <td className="whitespace-nowrap">
+                    {formatDate(b.checkIn)} → {formatDate(b.checkOut)}
+                  </td>
+                )}
                 <td>
                   <div className="font-medium">{b.roomName}</div>
                   <div className="text-xs text-slate-500">{b.propertyName}</div>
                 </td>
                 <td>
-                  <div>{b.guestName ?? <span className="text-slate-400">Chưa có tên</span>}</div>
+                  <div>
+                    {b.kind === 'block' ? 'Khóa phòng' : (b.guestName ?? <span className="text-slate-400">Chưa có tên</span>)}
+                  </div>
                   <div className="text-xs text-slate-500">{b.guestPhone}</div>
                 </td>
                 <td>
-                  <SourceBadge source={b.source} />
+                  {b.channel ? <ChannelBadge channel={b.channel} /> : '—'}
                 </td>
                 <td className="text-right tabular-nums">{formatVND(Math.max(b.totalAmount - b.paidAmount, 0))}</td>
               </tr>
             ))}
           </tbody>
         </Table>
-      )}
-    </Card>
   );
 }

@@ -1,17 +1,21 @@
-import { CHANNELS, SOURCE_LABELS, type Channel, type IcalFeedInput } from '@mestay/shared';
+import type { ExtraInfoItem, IcalFeedInput, RoomDetail, RoomListingsInput, RoomUpdate } from '@mestay/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronLeft, Copy, RefreshCw, Trash2 } from 'lucide-react';
+import { Check, ChevronLeft, Copy, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
-import { Badge } from '@/components/ui/badge';
+import { cleanExtraInfo, ExtraInfoEditor, InfoList } from '@/components/ExtraInfoEditor';
+import { Badge, ChannelBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
-import { Field, FormError, Input, Select } from '@/components/ui/form';
+import { Dialog } from '@/components/ui/dialog';
+import { Field, FormError, Input, Select, Textarea } from '@/components/ui/form';
+import { MoneyInput, moneyText, moneyValue } from '@/components/ui/money-input';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Table } from '@/components/ui/misc';
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
-import { formatDateTime } from '@/lib/format';
-import { keys, useRoom } from '@/lib/queries';
+import { ICAL_SYNC_ENABLED } from '@/lib/features';
+import { formatDateTime, formatVND } from '@/lib/format';
+import { keys, useChannels, useRoom } from '@/lib/queries';
 
 interface SyncResult {
   feedId: string;
@@ -24,7 +28,7 @@ interface SyncResult {
   conflicts: number;
 }
 
-const WHERE_TO_FIND: Record<Channel, string> = {
+const WHERE_TO_FIND: Record<string, string> = {
   airbnb: 'Airbnb: Lịch → Cài đặt → Kết nối lịch → Xuất lịch / Nhập lịch',
   booking: 'Booking.com extranet: Giá & Tình trạng phòng trống → Đồng bộ lịch',
   agoda: 'Agoda YCS: Lịch → Đồng bộ lịch (iCal)',
@@ -34,13 +38,21 @@ const WHERE_TO_FIND: Record<Channel, string> = {
 export function RoomDetailPage() {
   const { id = '' } = useParams();
   const user = useUser();
-  const canEdit = user.role === 'owner' || user.role === 'manager';
   const { data, isLoading, error } = useRoom(id);
+  const { data: channels = [] } = useChannels();
+  const canEdit = (user.role === 'owner' || user.role === 'manager') && !data?.readOnly;
   const qc = useQueryClient();
-  const [form, setForm] = useState<IcalFeedInput>({ channel: 'airbnb', url: '' });
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState<IcalFeedInput>({ channelId: '', url: '' });
   const [results, setResults] = useState<SyncResult[] | null>(null);
 
-  const refresh = () => qc.invalidateQueries({ queryKey: keys.room(id) });
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: keys.room(id) }),
+      qc.invalidateQueries({ queryKey: keys.properties }),
+      qc.invalidateQueries({ queryKey: keys.roomOptions }),
+      qc.invalidateQueries({ queryKey: keys.calendar }),
+    ]);
   const addFeed = useMutation({
     mutationFn: (body: IcalFeedInput) => api(`/rooms/${id}/ical-feeds`, { method: 'POST', body }),
     onSuccess: async () => {
@@ -58,7 +70,6 @@ export function RoomDetailPage() {
       setResults(r);
       await Promise.all([
         refresh(),
-        qc.invalidateQueries({ queryKey: keys.calendar }),
         qc.invalidateQueries({ queryKey: keys.bookings }),
         qc.invalidateQueries({ queryKey: keys.conflicts }),
       ]);
@@ -68,9 +79,12 @@ export function RoomDetailPage() {
   if (error) return <ErrorBlock error={error} />;
   if (isLoading || !data) return <LoadingBlock />;
 
+  const otaChannels = channels.filter((c) => c.enabled && c.isOta);
+  const feedChannelId = form.channelId || otaChannels[0]?.id || '';
+
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    addFeed.mutate(form);
+    addFeed.mutate({ ...form, channelId: feedChannelId });
   }
 
   return (
@@ -80,11 +94,20 @@ export function RoomDetailPage() {
       </Link>
       <PageHeader
         title={`Phòng ${data.name}`}
-        description={data.roomTypeName ?? undefined}
+        description={data.isActive ? undefined : 'Phòng đang ngừng hoạt động'}
         actions={
-          <Button variant="secondary" onClick={() => sync.mutate()} disabled={sync.isPending || data.feeds.length === 0}>
-            <RefreshCw className={`size-4 ${sync.isPending ? 'animate-spin' : ''}`} /> Đồng bộ ngay
-          </Button>
+          <>
+            {canEdit && (
+              <Button variant="secondary" onClick={() => setEditing(true)}>
+                <Pencil className="size-4" /> Sửa thông tin phòng
+              </Button>
+            )}
+            {ICAL_SYNC_ENABLED && (
+              <Button variant="secondary" onClick={() => sync.mutate()} disabled={sync.isPending || data.feeds.length === 0}>
+                <RefreshCw className={`size-4 ${sync.isPending ? 'animate-spin' : ''}`} /> Đồng bộ ngay
+              </Button>
+            )}
+          </>
         }
       />
 
@@ -94,7 +117,7 @@ export function RoomDetailPage() {
             const feed = data.feeds.find((f) => f.id === r.feedId);
             return (
               <div key={r.feedId}>
-                <b>{feed ? SOURCE_LABELS[feed.channel] : 'Feed'}:</b>{' '}
+                <b>{feed?.channel.name ?? 'Feed'}:</b>{' '}
                 {r.ok
                   ? `${r.events} sự kiện · ${r.created} mới · ${r.updated} cập nhật · ${r.cancelled} hủy${r.conflicts ? ` · ⚠️ ${r.conflicts} trùng lịch` : ''}`
                   : `Lỗi: ${r.error}`}
@@ -106,95 +129,335 @@ export function RoomDetailPage() {
 
       <div className="space-y-6">
         <Card>
-          <CardHeader
-            title="1. Xuất lịch MeStay sang các kênh"
-            description="Dán link tương ứng vào mục Nhập lịch (Import calendar) của từng kênh. Kênh sẽ tự chặn những ngày phòng đã có khách."
+          <CardHeader title="Thông tin phòng" />
+          <InfoList
+            items={[
+              ['Tầng', data.floor],
+              ['Sức chứa', data.capacity ? `${data.capacity} khách` : null],
+              ['Giá gốc / đêm', data.basePrice ? formatVND(data.basePrice) : null],
+              ['Tên wifi', data.wifiName],
+              ['Mật khẩu wifi', data.wifiPassword],
+              ['Mã cửa', data.doorCode],
+              ['Máy giặt', data.washerFloor !== null ? `Tầng ${data.washerFloor}` : null],
+              ['Máy sấy', data.dryerFloor !== null ? `Tầng ${data.dryerFloor}` : null],
+              ['Ghi chú', data.notes],
+              ...data.extraInfo.map((i): [string, string] => [i.label, i.value]),
+            ]}
           />
-          <div className="divide-y divide-slate-100">
-            {(['airbnb', 'booking', 'agoda'] as const).map((c) => (
-              <ExportRow key={c} label={SOURCE_LABELS[c]} url={`${data.exportUrl}?channel=${c}`} hint={WHERE_TO_FIND[c]} />
-            ))}
-          </div>
         </Card>
 
-        <Card>
-          <CardHeader
-            title="2. Nhập lịch từ các kênh vào MeStay"
-            description="Dán link Xuất lịch (Export calendar) của từng kênh. Hệ thống tự kéo về vài phút một lần và báo động nếu trùng phòng."
-          />
-          {canEdit && (
-            <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-2 border-b border-slate-100 px-4 py-3">
-              <Field label="Kênh" className="w-40">
-                <Select value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value as Channel })}>
-                  {CHANNELS.map((c) => (
-                    <option key={c} value={c}>
-                      {SOURCE_LABELS[c]}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Link iCal (.ics)" className="min-w-64 flex-1">
-                <Input type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://…" required />
-              </Field>
-              <Button type="submit" disabled={addFeed.isPending}>
-                Thêm
-              </Button>
-              <div className="w-full">
-                <FormError message={addFeed.error ? errorMessage(addFeed.error) : null} />
-              </div>
-            </form>
-          )}
-          {data.feeds.length === 0 ? (
-            <EmptyState title="Chưa kết nối kênh nào" description={WHERE_TO_FIND[form.channel]} />
-          ) : (
-            <Table>
-              <thead>
-                <tr>
-                  <th>Kênh</th>
-                  <th>Link</th>
-                  <th>Lần đồng bộ cuối</th>
-                  <th>Trạng thái</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {data.feeds.map((f) => (
-                  <tr key={f.id}>
-                    <td className="font-medium">{SOURCE_LABELS[f.channel]}</td>
-                    <td className="max-w-xs truncate text-slate-500" title={f.url}>
-                      {f.url}
-                    </td>
-                    <td className="whitespace-nowrap text-slate-600">{formatDateTime(f.lastSyncedAt)}</td>
-                    <td>
-                      {f.lastStatus === 'ok' && <Badge tone="green">Ổn định</Badge>}
-                      {f.lastStatus === 'never' && <Badge>Chưa đồng bộ</Badge>}
-                      {f.lastStatus === 'error' && (
-                        <span title={f.lastError ?? ''}>
-                          <Badge tone="red">Lỗi</Badge>
-                          <div className="mt-1 max-w-xs truncate text-xs text-red-600">{f.lastError}</div>
-                        </span>
-                      )}
-                    </td>
-                    <td className="text-right">
-                      {canEdit && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => window.confirm('Gỡ kết nối kênh này? Booking đã kéo về vẫn được giữ.') && removeFeed.mutate(f.id)}
-                          aria-label="Gỡ kết nối"
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
+        <ListingsCard room={data} canEdit={canEdit} onSaved={refresh} />
+
+        {ICAL_SYNC_ENABLED && (
+          <>
+            <Card>
+              <CardHeader
+                title="Xuất lịch MeStay sang các kênh"
+                description="Dán link tương ứng vào mục Nhập lịch (Import calendar) của từng kênh. Kênh sẽ tự chặn những ngày phòng đã có khách."
+              />
+              <div className="divide-y divide-slate-100">
+                {otaChannels.map((c) => (
+                  <ExportRow
+                    key={c.id}
+                    label={c.name}
+                    url={`${data.exportUrl}?channel=${c.code}`}
+                    hint={WHERE_TO_FIND[c.code] ?? WHERE_TO_FIND.other!}
+                  />
                 ))}
-              </tbody>
-            </Table>
-          )}
-        </Card>
+              </div>
+            </Card>
+
+            <Card>
+              <CardHeader
+                title="Nhập lịch từ các kênh vào MeStay"
+                description="Dán link Xuất lịch (Export calendar) của từng kênh. Hệ thống tự kéo về vài phút một lần và báo động nếu trùng phòng."
+              />
+              {canEdit && (
+                <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-2 border-b border-slate-100 px-4 py-3">
+                  <Field label="Kênh" className="w-40">
+                    <Select value={feedChannelId} onChange={(e) => setForm({ ...form, channelId: e.target.value })}>
+                      {otaChannels.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Link iCal (.ics)" className="min-w-64 flex-1">
+                    <Input type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://…" required />
+                  </Field>
+                  <Button type="submit" disabled={addFeed.isPending}>
+                    Thêm
+                  </Button>
+                  <div className="w-full">
+                    <FormError message={addFeed.error ? errorMessage(addFeed.error) : null} />
+                  </div>
+                </form>
+              )}
+              {data.feeds.length === 0 ? (
+                <EmptyState title="Chưa kết nối kênh nào" />
+              ) : (
+                <Table>
+                  <thead>
+                    <tr>
+                      <th>Kênh</th>
+                      <th>Link</th>
+                      <th>Lần đồng bộ cuối</th>
+                      <th>Trạng thái</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.feeds.map((f) => (
+                      <tr key={f.id}>
+                        <td>
+                          <ChannelBadge channel={f.channel} />
+                        </td>
+                        <td className="max-w-xs truncate text-slate-500" title={f.url}>
+                          {f.url}
+                        </td>
+                        <td className="whitespace-nowrap text-slate-600">{formatDateTime(f.lastSyncedAt)}</td>
+                        <td>
+                          {f.lastStatus === 'ok' && <Badge tone="green">Ổn định</Badge>}
+                          {f.lastStatus === 'never' && <Badge>Chưa đồng bộ</Badge>}
+                          {f.lastStatus === 'error' && (
+                            <span title={f.lastError ?? ''}>
+                              <Badge tone="red">Lỗi</Badge>
+                              <div className="mt-1 max-w-xs truncate text-xs text-red-600">{f.lastError}</div>
+                            </span>
+                          )}
+                        </td>
+                        <td className="text-right">
+                          {canEdit && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => window.confirm('Gỡ kết nối kênh này? Booking đã kéo về vẫn được giữ.') && removeFeed.mutate(f.id)}
+                              aria-label="Gỡ kết nối"
+                            >
+                              <Trash2 className="size-4" />
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              )}
+            </Card>
+          </>
+        )}
       </div>
+      {editing && <RoomEditDialog room={data} onClose={() => setEditing(false)} onSaved={refresh} />}
     </>
+  );
+}
+
+/** Kênh phòng đang đăng bán: khi có booking, hệ thống nhắc khóa lịch trên các kênh còn lại. */
+function ListingsCard({ room, canEdit, onSaved }: { room: RoomDetail; canEdit: boolean; onSaved: () => Promise<unknown> }) {
+  const { data: channels = [] } = useChannels();
+  const [editing, setEditing] = useState(false);
+  const [selected, setSelected] = useState<Record<string, string>>({});
+  const save = useMutation({
+    mutationFn: (body: RoomListingsInput) => api(`/rooms/${room.id}/listings`, { method: 'PUT', body }),
+    onSuccess: async () => {
+      await onSaved();
+      setEditing(false);
+    },
+  });
+
+  function startEdit() {
+    setSelected(Object.fromEntries(room.listings.map((l) => [l.channel.id, l.listingRef ?? ''])));
+    setEditing(true);
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        title="Kênh đang đăng bán"
+        description="Khi phòng có booking từ một kênh, MeStay nhắc lễ tân khóa ngày trên các kênh còn lại trong danh sách này."
+        actions={
+          canEdit &&
+          !editing && (
+            <Button size="sm" variant="secondary" onClick={startEdit}>
+              <Pencil className="size-3.5" /> Sửa
+            </Button>
+          )
+        }
+      />
+      {!editing ? (
+        room.listings.length === 0 ? (
+          <EmptyState title="Chưa chọn kênh nào" />
+        ) : (
+          <div className="flex flex-wrap gap-2 px-4 py-3">
+            {room.listings.map((l) =>
+              l.listingRef?.startsWith('http') ? (
+                <a key={l.channel.id} href={l.listingRef} target="_blank" rel="noreferrer noopener">
+                  <ChannelBadge channel={l.channel} className="hover:ring-brand-400" />
+                </a>
+              ) : (
+                <ChannelBadge key={l.channel.id} channel={l.channel} />
+              ),
+            )}
+          </div>
+        )
+      ) : (
+        <div className="space-y-2 px-4 py-3">
+          <FormError message={save.error ? errorMessage(save.error) : null} />
+          {channels
+            .filter((c) => c.enabled)
+            .map((c) => {
+              const checked = c.id in selected;
+              return (
+                <div key={c.id} className="flex items-center gap-3">
+                  <label className="flex w-40 items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-brand-700"
+                      checked={checked}
+                      onChange={() =>
+                        setSelected((s) => {
+                          const next = { ...s };
+                          if (checked) delete next[c.id];
+                          else next[c.id] = '';
+                          return next;
+                        })
+                      }
+                    />
+                    {c.name}
+                  </label>
+                  {checked && (
+                    <Input
+                      className="flex-1"
+                      placeholder="Link hoặc mã listing (không bắt buộc)"
+                      value={selected[c.id]}
+                      onChange={(e) => setSelected((s) => ({ ...s, [c.id]: e.target.value }))}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          <div className="flex gap-2 pt-2">
+            <Button
+              size="sm"
+              disabled={save.isPending}
+              onClick={() =>
+                save.mutate({
+                  listings: Object.entries(selected).map(([channelId, listingRef]) => ({ channelId, listingRef })),
+                })
+              }
+            >
+              Lưu
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>
+              Hủy
+            </Button>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+const numOrNull = (s: string) => (s.trim() === '' ? null : Number(s));
+
+function RoomEditDialog({ room, onClose, onSaved }: { room: RoomDetail; onClose: () => void; onSaved: () => Promise<unknown> }) {
+  const [form, setForm] = useState({
+    name: room.name,
+    floor: room.floor?.toString() ?? '',
+    capacity: room.capacity?.toString() ?? '',
+    basePrice: moneyText(room.basePrice),
+    wifiName: room.wifiName ?? '',
+    wifiPassword: room.wifiPassword ?? '',
+    doorCode: room.doorCode ?? '',
+    washerFloor: room.washerFloor?.toString() ?? '',
+    dryerFloor: room.dryerFloor?.toString() ?? '',
+    notes: room.notes ?? '',
+  });
+  const [extraInfo, setExtraInfo] = useState<ExtraInfoItem[]>(room.extraInfo);
+  const save = useMutation({
+    mutationFn: (body: RoomUpdate) => api(`/rooms/${room.id}`, { method: 'PATCH', body }),
+    onSuccess: async () => {
+      await onSaved();
+      onClose();
+    },
+  });
+  const field = (key: keyof typeof form) => ({
+    value: form[key],
+    onChange: (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value })),
+  });
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    save.mutate({
+      name: form.name,
+      floor: numOrNull(form.floor),
+      capacity: numOrNull(form.capacity),
+      basePrice: moneyValue(form.basePrice),
+      wifiName: form.wifiName,
+      wifiPassword: form.wifiPassword,
+      doorCode: form.doorCode,
+      washerFloor: numOrNull(form.washerFloor),
+      dryerFloor: numOrNull(form.dryerFloor),
+      notes: form.notes,
+      extraInfo: cleanExtraInfo(extraInfo),
+    });
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Sửa phòng ${room.name}`}
+      className="max-w-2xl"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Đóng
+          </Button>
+          <Button type="submit" form="room-form" disabled={save.isPending}>
+            Lưu
+          </Button>
+        </>
+      }
+    >
+      <form id="room-form" className="space-y-4" onSubmit={onSubmit}>
+        <FormError message={save.error ? errorMessage(save.error) : null} />
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Số phòng">
+            <Input {...field('name')} required />
+          </Field>
+          <Field label="Tầng">
+            <Input type="number" {...field('floor')} />
+          </Field>
+          <Field label="Sức chứa (khách)">
+            <Input type="number" min={1} {...field('capacity')} />
+          </Field>
+          <Field label="Giá gốc / đêm">
+            <MoneyInput value={form.basePrice} onChange={(v) => setForm((f) => ({ ...f, basePrice: v }))} />
+          </Field>
+          <Field label="Tên wifi">
+            <Input {...field('wifiName')} />
+          </Field>
+          <Field label="Mật khẩu wifi">
+            <Input {...field('wifiPassword')} />
+          </Field>
+          <Field label="Mã cửa / hộp khóa">
+            <Input {...field('doorCode')} />
+          </Field>
+          <Field label="Máy giặt ở tầng">
+            <Input type="number" {...field('washerFloor')} />
+          </Field>
+          <Field label="Máy sấy ở tầng">
+            <Input type="number" {...field('dryerFloor')} />
+          </Field>
+          <Field label="Ghi chú" className="sm:col-span-3">
+            <Textarea rows={2} {...field('notes')} />
+          </Field>
+        </div>
+        <ExtraInfoEditor value={extraInfo} onChange={setExtraInfo} />
+      </form>
+    </Dialog>
   );
 }
 

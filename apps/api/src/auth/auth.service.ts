@@ -1,6 +1,6 @@
-import { eq, sql, tenants, users, type Database } from '@mestay/db';
+import { and, count, eq, gt, loginAttempts, sql, tenants, users, type Database } from '@mestay/db';
 import type { AuthUser, LoginInput, LoginResponse } from '@mestay/shared';
-import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
 import { DB } from '../db/db.module';
@@ -8,6 +8,22 @@ import type { RequestUser } from '../common/request-user';
 
 export interface JwtPayload {
   sub: string;
+  iat?: number;
+}
+
+/** Sai mật khẩu liên tiếp bao nhiêu lần thì khóa tài khoản, khóa trong bao lâu. */
+export const MAX_FAILED_LOGINS = 5;
+export const LOCK_MINUTES = 15;
+/** Một IP sai quá số lần này trong cửa sổ thời gian thì chặn tạm (chống dò mật khẩu nhiều tài khoản). */
+export const MAX_FAILED_PER_IP = 20;
+export const IP_WINDOW_MINUTES = 15;
+
+const INVALID = 'Email hoặc mật khẩu không đúng';
+const DUMMY_HASH = '$2b$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinv';
+
+export interface ClientInfo {
+  ip: string | null;
+  userAgent: string | null;
 }
 
 @Injectable()
@@ -17,36 +33,61 @@ export class AuthService {
     private readonly jwt: JwtService,
   ) {}
 
-  async login(input: LoginInput): Promise<LoginResponse> {
+  async login(input: LoginInput, client: ClientInfo): Promise<LoginResponse> {
+    const email = input.email.trim().toLowerCase();
+    if (client.ip && (await this.failedFromIp(client.ip)) >= MAX_FAILED_PER_IP) {
+      throw new HttpException(
+        'Đăng nhập sai quá nhiều lần, vui lòng thử lại sau ít phút',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
     const user = await this.db.query.users.findFirst({
-      where: sql`lower(${users.email}) = ${input.email}`,
+      where: sql`lower(${users.email}) = ${email}`,
       with: { tenant: true },
     });
     // So sánh mật khẩu kể cả khi không có user để tránh lộ thông tin qua thời gian phản hồi.
-    const ok = await bcrypt.compare(
-      input.password,
-      user?.passwordHash ?? '$2b$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinv',
-    );
-    if (!user || !ok || !user.isActive || (user.tenant && !user.tenant.isActive)) {
-      throw new UnauthorizedException('Email hoặc mật khẩu không đúng');
+    const ok = await bcrypt.compare(input.password, user?.passwordHash ?? DUMMY_HASH);
+
+    if (user?.lockedUntil && user.lockedUntil > new Date()) {
+      await this.recordAttempt(email, client, user.id, false);
+      const minutes = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000);
+      throw new HttpException(
+        `Tài khoản tạm khóa do nhập sai mật khẩu nhiều lần. Thử lại sau ${minutes} phút.`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
     }
-    await this.db.update(users).set({ lastLoginAt: sql`now()` }).where(eq(users.id, user.id));
+
+    if (!user || !ok || !user.isActive || (user.tenant && !user.tenant.isActive)) {
+      await this.recordAttempt(email, client, user?.id ?? null, false);
+      if (user && !ok) {
+        const failed = user.failedLoginCount + 1;
+        await this.db
+          .update(users)
+          .set({
+            failedLoginCount: failed,
+            lockedUntil:
+              failed >= MAX_FAILED_LOGINS ? sql`now() + make_interval(mins => ${LOCK_MINUTES})` : undefined,
+          })
+          .where(eq(users.id, user.id));
+      }
+      throw new UnauthorizedException(INVALID);
+    }
+
+    await this.recordAttempt(email, client, user.id, true);
+    await this.db
+      .update(users)
+      .set({ lastLoginAt: sql`now()`, failedLoginCount: 0, lockedUntil: null })
+      .where(eq(users.id, user.id));
     const payload: JwtPayload = { sub: user.id };
     return {
       accessToken: await this.jwt.signAsync(payload),
-      user: {
-        id: user.id,
-        email: user.email,
-        fullName: user.fullName,
-        role: user.role,
-        tenantId: user.tenantId,
-        tenantName: user.tenant?.name ?? null,
-      },
+      user: toAuthUser(user),
     };
   }
 
   /** Kiểm tra token và tải lại người dùng (để khóa tài khoản có hiệu lực ngay). */
-  async verify(token: string): Promise<RequestUser | null> {
+  async verify(token: string): Promise<Omit<RequestUser, 'ip' | 'userAgent'> | null> {
     let payload: JwtPayload;
     try {
       payload = await this.jwt.verifyAsync<JwtPayload>(token);
@@ -58,14 +99,20 @@ export class AuthService {
         id: users.id,
         tenantId: users.tenantId,
         role: users.role,
+        fullName: users.fullName,
         isActive: users.isActive,
+        passwordChangedAt: users.passwordChangedAt,
         tenantActive: tenants.isActive,
       })
       .from(users)
       .leftJoin(tenants, eq(tenants.id, users.tenantId))
       .where(eq(users.id, payload.sub));
     if (!row || !row.isActive || row.tenantActive === false) return null;
-    return { id: row.id, tenantId: row.tenantId, role: row.role };
+    // Token phát hành trước lần đổi mật khẩu gần nhất → hết hiệu lực.
+    if (row.passwordChangedAt && payload.iat && payload.iat * 1000 < row.passwordChangedAt.getTime() - 1000) {
+      return null;
+    }
+    return { id: row.id, tenantId: row.tenantId, role: row.role, fullName: row.fullName };
   }
 
   async me(userId: string): Promise<AuthUser> {
@@ -74,13 +121,47 @@ export class AuthService {
       with: { tenant: true },
     });
     if (!user) throw new UnauthorizedException();
-    return {
-      id: user.id,
-      email: user.email,
-      fullName: user.fullName,
-      role: user.role,
-      tenantId: user.tenantId,
-      tenantName: user.tenant?.name ?? null,
-    };
+    return toAuthUser(user);
   }
+
+  private async failedFromIp(ip: string): Promise<number> {
+    const [row] = await this.db
+      .select({ value: count() })
+      .from(loginAttempts)
+      .where(
+        and(
+          eq(loginAttempts.ip, ip),
+          eq(loginAttempts.success, false),
+          gt(loginAttempts.createdAt, sql`now() - make_interval(mins => ${IP_WINDOW_MINUTES})`),
+        ),
+      );
+    return row?.value ?? 0;
+  }
+
+  private async recordAttempt(email: string, client: ClientInfo, userId: string | null, success: boolean) {
+    await this.db.insert(loginAttempts).values({
+      email: email.slice(0, 255),
+      ip: client.ip,
+      userId,
+      success,
+    });
+  }
+}
+
+function toAuthUser(user: {
+  id: string;
+  email: string;
+  fullName: string;
+  role: AuthUser['role'];
+  tenantId: string | null;
+  tenant: { name: string } | null;
+}): AuthUser {
+  return {
+    id: user.id,
+    email: user.email,
+    fullName: user.fullName,
+    role: user.role,
+    tenantId: user.tenantId,
+    tenantName: user.tenant?.name ?? null,
+  };
 }

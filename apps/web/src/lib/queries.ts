@@ -1,13 +1,17 @@
 import type {
+  AuditLogEntry,
   Booking,
+  BookingDetail,
   BookingInput,
   BookingUpdate,
   CalendarResponse,
+  DeletedBooking,
   PropertyDetail,
   PropertySummary,
   RevenueReport,
   RoomDetail,
   SyncConflict,
+  TenantChannel,
   TodaySummary,
 } from '@mestay/shared';
 import { todayIso } from '@mestay/shared';
@@ -23,8 +27,10 @@ export const keys = {
   reports: ['reports'] as const,
   conflicts: ['sync-conflicts'] as const,
   roomOptions: ['room-options'] as const,
+  channels: ['channels'] as const,
   users: ['users'] as const,
   tenants: ['admin', 'tenants'] as const,
+  adminChannels: ['admin', 'channels'] as const,
 };
 
 export const useProperties = () =>
@@ -35,6 +41,14 @@ export const useProperty = (id: string) =>
 
 export const useRoom = (id: string) =>
   useQuery({ queryKey: keys.room(id), queryFn: () => api<RoomDetail>(`/rooms/${id}`) });
+
+/** Mọi kênh đang hoạt động, kèm cờ enabled của khách hàng. */
+export const useChannels = () =>
+  useQuery({
+    queryKey: keys.channels,
+    queryFn: () => api<TenantChannel[]>('/channels'),
+    staleTime: 5 * 60_000,
+  });
 
 export const useCalendar = (from: string, to: string, propertyId?: string) =>
   useQuery({
@@ -60,7 +74,7 @@ export const useBookings = (query: {
   to: string;
   propertyId?: string;
   status?: string;
-  source?: string;
+  channelId?: string;
   q?: string;
 }) =>
   useQuery({
@@ -72,8 +86,21 @@ export const useBookings = (query: {
 export const useBooking = (id: string | null) =>
   useQuery({
     queryKey: [...keys.bookings, 'detail', id],
-    queryFn: () => api<Booking>(`/bookings/${id}`),
+    queryFn: () => api<BookingDetail>(`/bookings/${id}`),
     enabled: !!id,
+  });
+
+export const useBookingHistory = (id: string | null, enabled = true) =>
+  useQuery({
+    queryKey: [...keys.bookings, 'history', id],
+    queryFn: () => api<AuditLogEntry[]>(`/bookings/${id}/history`),
+    enabled: !!id && enabled,
+  });
+
+export const useDeletedBookings = () =>
+  useQuery({
+    queryKey: [...keys.bookings, 'deleted'],
+    queryFn: () => api<DeletedBooking[]>('/bookings/deleted', { query: { limit: 200 } }),
   });
 
 export const useRevenue = (from: string, to: string, propertyId?: string) =>
@@ -114,8 +141,8 @@ export function useSaveBooking() {
   return useMutation({
     mutationFn: (args: { id?: string; data: BookingInput | BookingUpdate }) =>
       args.id
-        ? api<Booking>(`/bookings/${args.id}`, { method: 'PATCH', body: args.data })
-        : api<Booking>('/bookings', { method: 'POST', body: args.data }),
+        ? api<BookingDetail>(`/bookings/${args.id}`, { method: 'PATCH', body: args.data })
+        : api<BookingDetail>('/bookings', { method: 'POST', body: args.data }),
     onSuccess: invalidate,
   });
 }
@@ -123,7 +150,37 @@ export function useSaveBooking() {
 export function useCancelBooking() {
   const invalidate = useInvalidateBookingViews();
   return useMutation({
-    mutationFn: (id: string) => api<Booking>(`/bookings/${id}/cancel`, { method: 'POST' }),
+    mutationFn: (args: { id: string; reason?: string }) =>
+      api<BookingDetail>(`/bookings/${args.id}/cancel`, { method: 'POST', body: { reason: args.reason } }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteBooking() {
+  const invalidate = useInvalidateBookingViews();
+  return useMutation({
+    mutationFn: (args: { id: string; reason?: string }) =>
+      api<void>(`/bookings/${args.id}`, { method: 'DELETE', body: { reason: args.reason } }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useRestoreBooking() {
+  const invalidate = useInvalidateBookingViews();
+  return useMutation({
+    mutationFn: (id: string) => api<BookingDetail>(`/bookings/${id}/restore`, { method: 'POST' }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useSetClosure() {
+  const invalidate = useInvalidateBookingViews();
+  return useMutation({
+    mutationFn: (args: { id: string; channelId: string; closed: boolean }) =>
+      api<BookingDetail>(`/bookings/${args.id}/closures/${args.channelId}`, {
+        method: 'PUT',
+        body: { closed: args.closed },
+      }),
     onSuccess: invalidate,
   });
 }

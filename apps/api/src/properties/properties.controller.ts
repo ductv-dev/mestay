@@ -1,8 +1,4 @@
-import {
-  propertyInputSchema,
-  propertyUpdateSchema,
-  roomTypeInputSchema,
-} from '@mestay/shared';
+import { propertyInputSchema, propertyUpdateSchema } from '@mestay/shared';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import type { z } from 'zod';
 import { Roles, TenantUserParam } from '../common/decorators';
@@ -41,15 +37,5 @@ export class PropertiesController {
     @Body(new ZodPipe(propertyUpdateSchema)) body: z.output<typeof propertyUpdateSchema>,
   ) {
     return this.service.update(user, id, body);
-  }
-
-  @Post(':id/room-types')
-  @Roles('owner', 'manager')
-  createRoomType(
-    @TenantUserParam() user: TenantUser,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodPipe(roomTypeInputSchema)) body: z.output<typeof roomTypeInputSchema>,
-  ) {
-    return this.service.createRoomType(user, id, body);
   }
 }

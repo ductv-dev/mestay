@@ -6,7 +6,8 @@ export class ZodPipe<T extends ZodType> implements PipeTransform<unknown, z.outp
   constructor(private readonly schema: T) {}
 
   transform(value: unknown): z.output<T> {
-    const result = this.schema.safeParse(value);
+    // Request không có body (vd: DELETE) → coi như object rỗng.
+    const result = this.schema.safeParse(value ?? {});
     if (result.success) return result.data;
     const issues = result.error.issues.map((i) => ({
       path: i.path.join('.'),

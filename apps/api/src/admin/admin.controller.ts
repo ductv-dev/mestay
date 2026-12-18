@@ -1,6 +1,7 @@
 import { asc, sql, tenants, users, type Database } from '@mestay/db';
 import { tenantInputSchema, type TenantSummary } from '@mestay/shared';
 import { Body, Controller, Get, Inject, Post } from '@nestjs/common';
+import { ChannelsService } from '../channels/channels.service';
 import bcrypt from 'bcryptjs';
 import type { z } from 'zod';
 import { Roles } from '../common/decorators';
@@ -12,7 +13,10 @@ import { DB } from '../db/db.module';
 @Controller('admin/tenants')
 @Roles('super_admin')
 export class AdminController {
-  constructor(@Inject(DB) private readonly db: Database) {}
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    private readonly channels: ChannelsService,
+  ) {}
 
   @Get()
   async list(): Promise<TenantSummary[]> {
@@ -46,6 +50,7 @@ export class AdminController {
           role: 'owner',
           passwordHash,
         });
+        await this.channels.enableDefaults(tx, tenant!.id);
         return tenant!;
       });
     } catch (e) {

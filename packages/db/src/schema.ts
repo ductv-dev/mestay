@@ -1,58 +1,79 @@
 import {
   BOOKING_KINDS,
-  BOOKING_SOURCES,
   BOOKING_STATUSES,
-  CHANNELS,
   ICAL_FEED_STATUSES,
+  PROPERTY_ACCESS,
+  RATE_MODES,
   ROLES,
 } from '@mestay/shared';
 import { relations, sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
   date,
   index,
+  inet,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
   primaryKey,
+  smallint,
   text,
+  time,
   timestamp,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
 /*
- * Cấu trúc dữ liệu nhiều khách hàng (multi-tenant):
- *   tenant (chủ đầu tư, ví dụ NM Home) → property (tòa/home) → room_type → room → booking
+ * Cấu trúc dữ liệu nhiều khách hàng (multi-tenant), thiết kế v2 (docs/db-design.md):
+ *   tenant (chủ đầu tư, ví dụ NM Home) → property (tòa) → room (phòng) → booking
+ *   sales_channels: danh mục kênh bán dùng chung, do quản trị hệ thống cấu hình.
  * Mọi bảng nghiệp vụ đều có tenant_id để tách dữ liệu giữa các khách hàng.
  */
 
 export const roleEnum = pgEnum('user_role', ROLES);
-export const channelEnum = pgEnum('channel', CHANNELS);
-export const bookingSourceEnum = pgEnum('booking_source', BOOKING_SOURCES);
+export const propertyAccessEnum = pgEnum('property_access', PROPERTY_ACCESS);
 export const bookingStatusEnum = pgEnum('booking_status', BOOKING_STATUSES);
 export const bookingKindEnum = pgEnum('booking_kind', BOOKING_KINDS);
+export const rateModeEnum = pgEnum('rate_mode', RATE_MODES);
 export const icalFeedStatusEnum = pgEnum('ical_feed_status', ICAL_FEED_STATUSES);
 
 // Tiền lưu dạng numeric(14,0) (VND không có số lẻ), đọc ra là number.
-const money = (name: string) =>
-  numeric(name, { precision: 14, scale: 0, mode: 'number' }).notNull().default(0);
+const money = (name: string) => numeric(name, { precision: 14, scale: 0, mode: 'number' });
+
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
 const timestamps = {
-  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' })
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at')
     .notNull()
     .defaultNow()
     .$onUpdate(() => sql`now()`),
 };
+
+/** Trường thông tin tự do: [{ label, value }]. */
+export interface ExtraInfoItem {
+  label: string;
+  value: string;
+}
+const extraInfo = () =>
+  jsonb('extra_info').$type<ExtraInfoItem[]>().notNull().default(sql`'[]'::jsonb`);
+
+// ---------- Tenant, người dùng, đăng nhập ----------
 
 export const tenants = pgTable('tenants', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
   slug: text('slug').notNull().unique(),
   isActive: boolean('is_active').notNull().default(true),
+  plan: text('plan'),
+  roomLimit: integer('room_limit'),
+  expiresAt: ts('expires_at'),
+  settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
   ...timestamps,
 });
 
@@ -65,9 +86,15 @@ export const users = pgTable(
     email: text('email').notNull(),
     passwordHash: text('password_hash').notNull(),
     fullName: text('full_name').notNull(),
+    phone: text('phone'),
     role: roleEnum('role').notNull(),
+    /** "Xóa nhân viên" = đặt false; không xóa hẳn để giữ tên trong booking và nhật ký. */
     isActive: boolean('is_active').notNull().default(true),
-    lastLoginAt: timestamp('last_login_at', { withTimezone: true, mode: 'date' }),
+    failedLoginCount: integer('failed_login_count').notNull().default(0),
+    lockedUntil: ts('locked_until'),
+    /** Token phát hành trước thời điểm này bị từ chối (đổi mật khẩu = đăng xuất mọi nơi). */
+    passwordChangedAt: ts('password_changed_at'),
+    lastLoginAt: ts('last_login_at'),
     ...timestamps,
   },
   (t) => [
@@ -80,6 +107,80 @@ export const users = pgTable(
   ],
 );
 
+/** Phiên đăng nhập (token làm mới). */
+export const authSessions = pgTable(
+  'auth_sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    refreshTokenHash: text('refresh_token_hash').notNull().unique(),
+    userAgent: text('user_agent'),
+    ip: inet('ip'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    lastUsedAt: ts('last_used_at').notNull().defaultNow(),
+    expiresAt: ts('expires_at').notNull(),
+    revokedAt: ts('revoked_at'),
+  },
+  (t) => [index('auth_sessions_user_idx').on(t.userId)],
+);
+
+/** Lịch sử đăng nhập, dùng để khóa khi sai nhiều lần và tra cứu bảo mật. */
+export const loginAttempts = pgTable(
+  'login_attempts',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    email: text('email').notNull(),
+    ip: inet('ip'),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    success: boolean('success').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('login_attempts_email_idx').on(t.email, t.createdAt),
+    index('login_attempts_ip_idx').on(t.ip, t.createdAt),
+  ],
+);
+
+// ---------- Kênh bán ----------
+
+/** Danh mục kênh bán dùng chung cho mọi khách hàng, chỉ quản trị hệ thống sửa. */
+export const salesChannels = pgTable('sales_channels', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** Mã cố định (airbnb, booking…), không đổi sau khi tạo. */
+  code: text('code').notNull().unique(),
+  name: text('name').notNull(),
+  /** Mã icon có sẵn ở giao diện (CHANNEL_ICON_KEYS). */
+  iconKey: text('icon_key').notNull(),
+  /** Màu thanh booking trên lịch, dạng #RRGGBB. */
+  color: text('color').notNull(),
+  /** Kênh OTA: có mã đặt phòng và cần khóa lịch trên các kênh khác. */
+  isOta: boolean('is_ota').notNull().default(false),
+  sortOrder: integer('sort_order').notNull().default(0),
+  isActive: boolean('is_active').notNull().default(true),
+  ...timestamps,
+});
+
+/** Kênh mỗi khách hàng đang dùng. */
+export const tenantChannels = pgTable(
+  'tenant_channels',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => salesChannels.id, { onDelete: 'cascade' }),
+    isEnabled: boolean('is_enabled').notNull().default(true),
+    /** P2: tỷ lệ hoa hồng (%). */
+    commissionRate: numeric('commission_rate', { precision: 5, scale: 2, mode: 'number' }),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.channelId] })],
+);
+
+// ---------- Tòa và phòng ----------
+
 export const properties = pgTable(
   'properties',
   {
@@ -88,12 +189,28 @@ export const properties = pgTable(
       .notNull()
       .references(() => tenants.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
+    /** Tên biển hiệu cho khách. */
+    signName: text('sign_name'),
     address: text('address'),
     city: text('city').notNull().default('Đà Nẵng'),
+    mapUrl: text('map_url'),
+    phone: text('phone'),
+    checkInTime: time('check_in_time').notNull().default('14:00'),
+    checkOutTime: time('check_out_time').notNull().default('12:00'),
+    gateCode: text('gate_code'),
+    lobbyWifiName: text('lobby_wifi_name'),
+    lobbyWifiPassword: text('lobby_wifi_password'),
+    parkingNote: text('parking_note'),
+    notes: text('notes'),
+    extraInfo: extraInfo(),
+    sortOrder: integer('sort_order').notNull().default(0),
     isActive: boolean('is_active').notNull().default(true),
     ...timestamps,
   },
-  (t) => [index('properties_tenant_idx').on(t.tenantId)],
+  (t) => [
+    index('properties_tenant_idx').on(t.tenantId),
+    uniqueIndex('properties_tenant_name_unique').on(t.tenantId, t.name),
+  ],
 );
 
 /** Quản lý tòa / lễ tân chỉ thấy các tòa được gán. Chủ đầu tư thấy tất cả. */
@@ -106,26 +223,13 @@ export const userPropertyAccess = pgTable(
     propertyId: uuid('property_id')
       .notNull()
       .references(() => properties.id, { onDelete: 'cascade' }),
-  },
-  (t) => [primaryKey({ columns: [t.userId, t.propertyId] })],
-);
-
-export const roomTypes = pgTable(
-  'room_types',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
     tenantId: uuid('tenant_id')
       .notNull()
       .references(() => tenants.id, { onDelete: 'cascade' }),
-    propertyId: uuid('property_id')
-      .notNull()
-      .references(() => properties.id, { onDelete: 'cascade' }),
-    name: text('name').notNull(),
-    capacity: integer('capacity').notNull().default(2),
-    baseRate: money('base_rate'),
-    ...timestamps,
+    access: propertyAccessEnum('access').notNull().default('edit'),
+    createdAt: ts('created_at').notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('room_types_property_name_unique').on(t.propertyId, t.name)],
+  (t) => [primaryKey({ columns: [t.userId, t.propertyId] })],
 );
 
 export const rooms = pgTable(
@@ -138,8 +242,19 @@ export const rooms = pgTable(
     propertyId: uuid('property_id')
       .notNull()
       .references(() => properties.id, { onDelete: 'cascade' }),
-    roomTypeId: uuid('room_type_id').references(() => roomTypes.id, { onDelete: 'set null' }),
+    /** Số phòng (104, 105…). */
     name: text('name').notNull(),
+    floor: smallint('floor'),
+    capacity: smallint('capacity'),
+    basePrice: money('base_price'),
+    wifiName: text('wifi_name'),
+    wifiPassword: text('wifi_password'),
+    /** Mã hộp khóa hoặc khóa cửa. */
+    doorCode: text('door_code'),
+    washerFloor: smallint('washer_floor'),
+    dryerFloor: smallint('dryer_floor'),
+    notes: text('notes'),
+    extraInfo: extraInfo(),
     sortOrder: integer('sort_order').notNull().default(0),
     isActive: boolean('is_active').notNull().default(true),
     /** Token bí mật trong link iCal xuất cho OTA. Đổi token = vô hiệu link cũ. */
@@ -152,8 +267,33 @@ export const rooms = pgTable(
   (t) => [
     uniqueIndex('rooms_property_name_unique').on(t.propertyId, t.name),
     index('rooms_tenant_idx').on(t.tenantId),
+    check('rooms_base_price_check', sql`${t.basePrice} is null or ${t.basePrice} >= 0`),
   ],
 );
+
+/** Phòng đang bán trên kênh nào: dùng để nhắc khóa lịch trên các kênh khác. */
+export const roomChannelListings = pgTable(
+  'room_channel_listings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    roomId: uuid('room_id')
+      .notNull()
+      .references(() => rooms.id, { onDelete: 'cascade' }),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => salesChannels.id, { onDelete: 'cascade' }),
+    /** Mã hoặc link listing để bấm mở nhanh. */
+    listingRef: text('listing_ref'),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('room_channel_listings_unique').on(t.roomId, t.channelId)],
+);
+
+// ---------- iCal (viết sẵn, đang tắt) ----------
 
 /** Link iCal của OTA cho từng phòng. Hệ thống kéo về định kỳ để chặn lịch. */
 export const icalFeeds = pgTable(
@@ -166,10 +306,12 @@ export const icalFeeds = pgTable(
     roomId: uuid('room_id')
       .notNull()
       .references(() => rooms.id, { onDelete: 'cascade' }),
-    channel: channelEnum('channel').notNull(),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => salesChannels.id),
     url: text('url').notNull(),
     isActive: boolean('is_active').notNull().default(true),
-    lastSyncedAt: timestamp('last_synced_at', { withTimezone: true, mode: 'date' }),
+    lastSyncedAt: ts('last_synced_at'),
     lastStatus: icalFeedStatusEnum('last_status').notNull().default('never'),
     lastError: text('last_error'),
     ...timestamps,
@@ -177,6 +319,9 @@ export const icalFeeds = pgTable(
   (t) => [uniqueIndex('ical_feeds_room_url_unique').on(t.roomId, t.url)],
 );
 
+// ---------- Booking ----------
+
+/** Một booking là một phòng. Khóa phòng cũng nằm ở đây (kind = 'block') để dùng chung ràng buộc chống trùng. */
 export const bookings = pgTable(
   'bookings',
   {
@@ -191,42 +336,96 @@ export const bookings = pgTable(
       .notNull()
       .references(() => rooms.id, { onDelete: 'cascade' }),
     kind: bookingKindEnum('kind').notNull().default('reservation'),
-    source: bookingSourceEnum('source').notNull().default('direct'),
     status: bookingStatusEnum('status').notNull().default('confirmed'),
-    /** Ngày nhận phòng (tính đêm đầu tiên). */
+    /** Bắt buộc với reservation. */
+    channelId: uuid('channel_id').references(() => salesChannels.id),
+    /** Mã đặt phòng trên kênh bán (vd: HMABC123 của Airbnb), nhập tay. */
+    externalRef: text('external_ref'),
+    /** Ngày đến (tính đêm đầu tiên). */
     checkIn: date('check_in', { mode: 'string' }).notNull(),
-    /** Ngày trả phòng (không tính đêm). Khoảng lưu trú là [check_in, check_out). */
+    /** Ngày đi (không tính đêm). Khoảng lưu trú là [check_in, check_out). */
     checkOut: date('check_out', { mode: 'string' }).notNull(),
+    arrivalTime: time('arrival_time'),
+    departureTime: time('departure_time'),
+    /** Hạn giữ chỗ (chỉ với tentative). */
+    holdUntil: ts('hold_until'),
     guestName: text('guest_name'),
     guestPhone: text('guest_phone'),
     guestEmail: text('guest_email'),
-    guestsCount: integer('guests_count'),
-    totalAmount: money('total_amount'),
-    paidAmount: money('paid_amount'),
-    currency: text('currency').notNull().default('VND'),
+    adults: smallint('adults').notNull().default(1),
+    children: smallint('children').notNull().default(0),
+    /** Cách nhân viên đã nhập tiền; mở lại form đúng kiểu đó. */
+    rateMode: rateModeEnum('rate_mode').notNull().default('total'),
+    /** Chỉ có khi rate_mode = 'per_night'. */
+    nightlyRate: money('nightly_rate'),
+    /** Số tiền chủ thực nhận. Nguồn duy nhất cho báo cáo doanh thu. */
+    totalAmount: money('total_amount').notNull().default(0),
+    paidAmount: money('paid_amount').notNull().default(0),
     notes: text('notes'),
-    /** Mã đặt phòng trên kênh bán (vd: HMABC123 của Airbnb, số booking của Booking.com), nhập tay. */
-    externalRef: text('external_ref'),
+    cancelReason: text('cancel_reason'),
+    cancelledAt: ts('cancelled_at'),
+    cancelledById: uuid('cancelled_by_id').references(() => users.id),
+    /** Xóa mềm: booking ẩn khỏi lịch, danh sách, báo cáo nhưng vẫn lưu và khôi phục được. */
+    deletedAt: ts('deleted_at'),
+    deletedById: uuid('deleted_by_id').references(() => users.id),
+    deleteReason: text('delete_reason'),
+    createdById: uuid('created_by_id').references(() => users.id),
+    updatedById: uuid('updated_by_id').references(() => users.id),
+    /** Tăng mỗi lần sửa; chống hai người sửa cùng lúc ghi đè nhau. */
+    version: integer('version').notNull().default(1),
     /** UID của sự kiện trong iCal OTA (chỉ có với booking kéo về). */
     externalUid: text('external_uid'),
     externalSummary: text('external_summary'),
     icalFeedId: uuid('ical_feed_id').references(() => icalFeeds.id, { onDelete: 'set null' }),
-    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
-    cancelledAt: timestamp('cancelled_at', { withTimezone: true, mode: 'date' }),
     ...timestamps,
   },
   (t) => [
     index('bookings_tenant_dates_idx').on(t.tenantId, t.checkIn, t.checkOut),
-    index('bookings_room_idx').on(t.roomId),
+    index('bookings_room_dates_idx').on(t.roomId, t.checkIn),
+    index('bookings_tenant_deleted_idx').on(t.tenantId, t.deletedAt).where(sql`${t.deletedAt} is not null`),
+    index('bookings_tenant_ref_idx').on(t.tenantId, t.externalRef),
     uniqueIndex('bookings_feed_uid_unique').on(t.icalFeedId, t.externalUid),
-    // Cùng một mã đặt phòng của một kênh không được nhập hai lần (trừ booking đã hủy).
+    // Một mã đặt phòng của một kênh chỉ nhập một lần cho mỗi phòng (khách đặt nhiều phòng dùng chung mã).
     uniqueIndex('bookings_external_ref_unique')
-      .on(t.tenantId, t.source, t.externalRef)
-      .where(sql`${t.externalRef} is not null and ${t.status} <> 'cancelled'`),
+      .on(t.tenantId, t.channelId, t.externalRef, t.roomId)
+      .where(
+        sql`${t.externalRef} is not null and ${t.status} <> 'cancelled' and ${t.deletedAt} is null`,
+      ),
     check('bookings_dates_check', sql`${t.checkOut} > ${t.checkIn}`),
-    // Ràng buộc chống overbooking (EXCLUDE USING gist) nằm trong migration tự viết,
-    // vì drizzle-kit chưa hỗ trợ: xem drizzle/*_booking_no_overlap.sql
+    check(
+      'bookings_amounts_check',
+      sql`${t.totalAmount} >= 0 and ${t.paidAmount} >= 0 and (${t.nightlyRate} is null or ${t.nightlyRate} >= 0)`,
+    ),
+    check('bookings_guests_check', sql`${t.adults} >= 0 and ${t.children} >= 0`),
+    check(
+      'bookings_rate_check',
+      sql`${t.rateMode} <> 'per_night' or (${t.nightlyRate} is not null and ${t.totalAmount} = ${t.nightlyRate} * (${t.checkOut} - ${t.checkIn}))`,
+    ),
+    check('bookings_channel_check', sql`${t.kind} <> 'reservation' or ${t.channelId} is not null`),
+    // Ràng buộc chống overbooking (EXCLUDE USING gist) và dữ liệu kênh bán ban đầu nằm trong
+    // migration tự viết, vì drizzle-kit chưa hỗ trợ: xem drizzle/0001_constraints_and_seed.sql
   ],
+);
+
+/** Với mỗi booking OTA: đã khóa lịch trên các kênh còn lại chưa. */
+export const bookingChannelClosures = pgTable(
+  'booking_channel_closures',
+  {
+    bookingId: uuid('booking_id')
+      .notNull()
+      .references(() => bookings.id, { onDelete: 'cascade' }),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => salesChannels.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    closedAt: ts('closed_at'),
+    closedById: uuid('closed_by_id').references(() => users.id),
+    reopenedAt: ts('reopened_at'),
+    reopenedById: uuid('reopened_by_id').references(() => users.id),
+  },
+  (t) => [primaryKey({ columns: [t.bookingId, t.channelId] })],
 );
 
 /** Booking kéo từ OTA về nhưng phòng đã có người: cần xử lý ngay. */
@@ -250,10 +449,8 @@ export const syncConflicts = pgTable(
     conflictingBookingId: uuid('conflicting_booking_id').references(() => bookings.id, {
       onDelete: 'set null',
     }),
-    detectedAt: timestamp('detected_at', { withTimezone: true, mode: 'date' })
-      .notNull()
-      .defaultNow(),
-    resolvedAt: timestamp('resolved_at', { withTimezone: true, mode: 'date' }),
+    detectedAt: ts('detected_at').notNull().defaultNow(),
+    resolvedAt: ts('resolved_at'),
     resolvedById: uuid('resolved_by_id').references(() => users.id, { onDelete: 'set null' }),
   },
   (t) => [
@@ -267,6 +464,56 @@ export const syncConflicts = pgTable(
   ],
 );
 
+// ---------- Nhật ký, mẫu tin nhắn ----------
+
+/** Thay đổi của một trường: [giá trị cũ, giá trị mới]. */
+export type AuditChanges = Record<string, [unknown, unknown]>;
+
+/** Nhật ký thao tác. Chỉ được thêm: trigger trong migration chặn sửa và xóa. */
+export const auditLogs = pgTable(
+  'audit_logs',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    tenantId: uuid('tenant_id').references(() => tenants.id, { onDelete: 'cascade' }),
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Lưu cố định tên và vai trò lúc thao tác. */
+    actorName: text('actor_name').notNull(),
+    actorRole: text('actor_role').notNull(),
+    action: text('action').notNull(),
+    entityType: text('entity_type').notNull(),
+    entityId: uuid('entity_id').notNull(),
+    propertyId: uuid('property_id'),
+    changes: jsonb('changes').$type<AuditChanges>(),
+    /** Bản chụp đầy đủ khi tạo hoặc xóa. */
+    snapshot: jsonb('snapshot').$type<Record<string, unknown>>(),
+    ip: inet('ip'),
+    userAgent: text('user_agent'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('audit_logs_entity_idx').on(t.tenantId, t.entityType, t.entityId, t.createdAt),
+    index('audit_logs_tenant_idx').on(t.tenantId, t.createdAt),
+  ],
+);
+
+/** Mẫu tin nhắn gửi khách (hướng dẫn nhận phòng…). property_id null = dùng cho mọi tòa. */
+export const messageTemplates = pgTable(
+  'message_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    propertyId: uuid('property_id').references(() => properties.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    body: text('body').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [index('message_templates_tenant_idx').on(t.tenantId)],
+);
+
 // ---------- Relations (cho db.query.*) ----------
 export const tenantsRelations = relations(tenants, ({ many }) => ({
   properties: many(properties),
@@ -275,29 +522,33 @@ export const tenantsRelations = relations(tenants, ({ many }) => ({
 
 export const propertiesRelations = relations(properties, ({ one, many }) => ({
   tenant: one(tenants, { fields: [properties.tenantId], references: [tenants.id] }),
-  roomTypes: many(roomTypes),
-  rooms: many(rooms),
-}));
-
-export const roomTypesRelations = relations(roomTypes, ({ one, many }) => ({
-  property: one(properties, { fields: [roomTypes.propertyId], references: [properties.id] }),
   rooms: many(rooms),
 }));
 
 export const roomsRelations = relations(rooms, ({ one, many }) => ({
   property: one(properties, { fields: [rooms.propertyId], references: [properties.id] }),
-  roomType: one(roomTypes, { fields: [rooms.roomTypeId], references: [roomTypes.id] }),
   feeds: many(icalFeeds),
   bookings: many(bookings),
+  listings: many(roomChannelListings),
+}));
+
+export const roomChannelListingsRelations = relations(roomChannelListings, ({ one }) => ({
+  room: one(rooms, { fields: [roomChannelListings.roomId], references: [rooms.id] }),
+  channel: one(salesChannels, {
+    fields: [roomChannelListings.channelId],
+    references: [salesChannels.id],
+  }),
 }));
 
 export const icalFeedsRelations = relations(icalFeeds, ({ one }) => ({
   room: one(rooms, { fields: [icalFeeds.roomId], references: [rooms.id] }),
+  channel: one(salesChannels, { fields: [icalFeeds.channelId], references: [salesChannels.id] }),
 }));
 
 export const bookingsRelations = relations(bookings, ({ one }) => ({
   room: one(rooms, { fields: [bookings.roomId], references: [rooms.id] }),
   property: one(properties, { fields: [bookings.propertyId], references: [properties.id] }),
+  channel: one(salesChannels, { fields: [bookings.channelId], references: [salesChannels.id] }),
   feed: one(icalFeeds, { fields: [bookings.icalFeedId], references: [icalFeeds.id] }),
 }));
 

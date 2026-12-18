@@ -9,34 +9,46 @@
 | Method | Đường dẫn | Quyền | Schema / ghi chú |
 |---|---|---|---|
 | GET | `/health` | Công khai | `{ ok: true }`; kiểm tra kết nối DB |
-| POST | `/auth/login` | Công khai | `loginSchema` → `LoginResponse` |
+| POST | `/auth/login` | Công khai | `loginSchema` → `LoginResponse`; 401 sai thông tin, 429 khi bị khóa tạm |
 | GET | `/auth/me` | Đã đăng nhập | `AuthUser` |
-| GET | `/properties` | Tenant | `PropertySummary[]` |
-| GET | `/properties/:id` | Tenant | `PropertyDetail` (kèm loại phòng, phòng) |
+| GET | `/channels` | Tenant | `TenantChannel[]`: mọi kênh đang hoạt động kèm `enabled` của tenant |
+| PUT | `/channels/enabled` | owner | `tenantChannelsInputSchema` (`enabledChannelIds`) |
+| GET | `/properties` | Tenant | `PropertySummary[]` (kèm `readOnly`) |
+| GET | `/properties/:id` | Tenant | `PropertyDetail` (thông tin tòa, danh sách phòng) |
 | POST | `/properties` | owner | `propertyInputSchema` |
 | PATCH | `/properties/:id` | owner | `propertyUpdateSchema` |
-| POST | `/properties/:id/room-types` | owner, manager | `roomTypeInputSchema` |
-| GET | `/rooms/:id` | Tenant | `RoomDetail` (kèm link iCal xuất, danh sách feed) |
+| GET | `/rooms/:id` | Tenant | `RoomDetail` (thông tin phòng, kênh đang bán, link iCal xuất, feed) |
 | POST | `/rooms` | owner, manager | `roomInputSchema` |
-| PATCH | `/rooms/:id` | owner, manager | `roomUpdateSchema` (đổi tên, loại, ngừng/mở lại) |
-| POST | `/rooms/:id/ical-feeds` | owner, manager | `icalFeedInputSchema` |
+| PATCH | `/rooms/:id` | owner, manager | `roomUpdateSchema` (thông tin phòng, ngừng/mở lại) |
+| PUT | `/rooms/:id/listings` | owner, manager | `roomListingsInputSchema`: thay toàn bộ danh sách kênh phòng đang bán |
+| POST | `/rooms/:id/ical-feeds` | owner, manager | `icalFeedInputSchema` (`channelId`, `url`) |
 | DELETE | `/ical-feeds/:id` | owner, manager | 204; booking đã kéo về vẫn giữ |
-| POST | `/rooms/:id/sync` | Tenant | Đồng bộ iCal phòng này ngay, trả kết quả từng feed |
-| GET | `/bookings` | Tenant | Query `bookingListQuerySchema` (`from`, `to`, `propertyId?`, `status?`, `source?`, `q?`); lấy booking giao với `[from, to]`, tối đa 1000 |
-| GET | `/bookings/:id` | Tenant | `Booking` |
-| POST | `/bookings` | Tenant | `bookingInputSchema`; 409 nếu trùng lịch hoặc trùng mã OTA |
-| PATCH | `/bookings/:id` | Tenant | `bookingUpdateSchema`; chuỗi rỗng = xóa giá trị, bỏ key = giữ nguyên |
-| POST | `/bookings/:id/cancel` | Tenant | Hủy booking |
-| GET | `/calendar` | Tenant | Query `dateRangeQuerySchema` → `CalendarResponse` (tòa → phòng đang hoạt động, booking chưa hủy) |
-| GET | `/reports/revenue` | Tenant | Query `dateRangeQuerySchema` → `RevenueReport` |
+| POST | `/rooms/:id/sync` | Tenant (edit) | Đồng bộ iCal phòng này ngay, trả kết quả từng feed |
+| GET | `/bookings` | Tenant | Query `bookingListQuerySchema` (`from`, `to`, `propertyId?`, `status?`, `channelId?`, `q?`); booking chưa xóa giao với `[from, to]`, tối đa 1000 |
+| GET | `/bookings/deleted` | owner | Query `limit?` (≤ 200) → `DeletedBooking[]`, mới xóa trước |
+| GET | `/bookings/:id` | Tenant | `BookingDetail` (kèm danh sách kênh cần khóa lịch, phòng dùng chung mã). Owner xem được cả booking đã xóa |
+| GET | `/bookings/:id/history` | Tenant | `AuditLogEntry[]`, cũ trước |
+| POST | `/bookings` | Tenant (edit) | `bookingInputSchema` → `BookingDetail`; 409 nếu trùng lịch hoặc trùng mã đặt phòng |
+| PATCH | `/bookings/:id` | Tenant (edit) | `bookingUpdateSchema`, bắt buộc `version`; chuỗi rỗng = xóa giá trị, bỏ key = giữ nguyên; 409 nếu người khác vừa sửa |
+| POST | `/bookings/:id/cancel` | Tenant (edit) | `bookingReasonSchema` (`reason?`) |
+| DELETE | `/bookings/:id` | Tenant (edit) | Xóa mềm; body `bookingReasonSchema` không bắt buộc; 204 |
+| POST | `/bookings/:id/restore` | owner | Khôi phục booking đã xóa; 409 nếu phòng đã có booking khác |
+| PUT | `/bookings/:id/closures/:channelId` | Tenant (edit) | `bookingClosureSchema` (`closed`): đánh dấu đã khóa lịch trên kênh đó |
+| GET | `/calendar` | Tenant | Query `dateRangeQuerySchema` → `CalendarResponse` (tòa → phòng đang hoạt động, booking còn chiếm phòng, số kênh chưa khóa) |
+| GET | `/reports/revenue` | Tenant | Query `dateRangeQuerySchema` → `RevenueReport` (`byChannel`, `byProperty`) |
 | GET | `/reports/today` | Tenant | Query `propertyId?` → `TodaySummary` |
 | GET | `/sync-conflicts` | Tenant | Cảnh báo trùng chưa xử lý → `SyncConflict[]` |
-| POST | `/sync-conflicts/:id/resolve` | Tenant | 204 |
-| GET | `/users` | owner | `UserSummary[]` |
+| POST | `/sync-conflicts/:id/resolve` | Tenant (edit) | 204 |
+| GET | `/users` | owner | `UserSummary[]` (`propertyIds` vận hành, `viewPropertyIds` chỉ xem) |
 | POST | `/users` | owner | `userInputSchema` |
 | PATCH | `/users/:id/active` | owner | `{ isActive: boolean }` |
 | GET | `/admin/tenants` | super_admin | `TenantSummary[]` |
-| POST | `/admin/tenants` | super_admin | `tenantInputSchema` (tạo tenant kèm owner) |
-| GET | `/ical/rooms/:token.ics` | Công khai | Lịch iCal của phòng; `?channel=` để bỏ booking kéo về từ kênh đó |
+| POST | `/admin/tenants` | super_admin | `tenantInputSchema` (tạo tenant kèm owner, bật sẵn kênh mặc định) |
+| GET | `/admin/channels` | super_admin | `SalesChannel[]` (cả kênh đã ẩn) |
+| POST | `/admin/channels` | super_admin | `salesChannelInputSchema` |
+| PATCH | `/admin/channels/:id` | super_admin | `salesChannelUpdateSchema` (không đổi được `code`) |
+| GET | `/ical/rooms/:token.ics` | Công khai | Lịch iCal của phòng; `?channel=<mã kênh>` để bỏ booking kéo về từ kênh đó |
+
+`Tenant (edit)`: cần quyền vận hành trên tòa; người chỉ được xem tòa nhận 403.
 
 Khoảng ngày trong query tối đa 400 ngày.
