@@ -3,6 +3,7 @@ import { Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { BookingDialog } from '@/components/BookingDialog';
 import { BookingList } from '@/components/BookingList';
+import { ChannelIcon } from '@/components/common/channel-icon';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader } from '@/components/common/page';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -24,6 +25,7 @@ export function BookingsPage() {
   const { data = [], isLoading, error } = useBookings({ from, to, propertyId, channelId, q: q.trim() || undefined });
   const { data: properties = [] } = useProperties();
   const { data: channels = [] } = useChannels();
+  const selectedChannel = channels.find((c) => c.id === channelId);
 
   const reservations = data.filter((b) => b.kind === 'reservation');
   const total = reservations.reduce((s, b) => s + b.totalAmount, 0);
@@ -55,16 +57,22 @@ export function BookingsPage() {
             </NativeSelectOption>
           ))}
         </NativeSelect>
-        <NativeSelect className="w-full sm:w-auto" value={channelId} onChange={(e) => setChannelId(e.target.value)} aria-label="Kênh">
-          <NativeSelectOption value="">Mọi kênh</NativeSelectOption>
-          {channels
-            .filter((c) => c.enabled)
-            .map((c) => (
+        <div className="relative min-w-0">
+          {selectedChannel && <ChannelIcon channel={selectedChannel} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2" />}
+          <NativeSelect
+            className={selectedChannel ? 'w-full sm:w-auto [&>select]:pl-9' : 'w-full sm:w-auto'}
+            value={channelId}
+            onChange={(e) => setChannelId(e.target.value)}
+            aria-label="Kênh"
+          >
+            <NativeSelectOption value="">Mọi kênh</NativeSelectOption>
+            {channels.filter((c) => c.enabled).map((c) => (
               <NativeSelectOption key={c.id} value={c.id}>
                 {c.name}
               </NativeSelectOption>
             ))}
-        </NativeSelect>
+          </NativeSelect>
+        </div>
         <div className="relative col-span-2 sm:w-72">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input

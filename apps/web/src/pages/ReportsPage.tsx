@@ -1,12 +1,13 @@
-import { endOfMonth, startOfMonth, todayIso, type RevenueBreakdown } from '@mestay/shared';
+import { endOfMonth, startOfMonth, todayIso, type ChannelRef, type RevenueBreakdown } from '@mestay/shared';
 import { useState } from 'react';
+import { ChannelIcon } from '@/components/common/channel-icon';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Spinner, StatCard } from '@/components/common/page';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatNumber, formatPercent, formatShortDate, formatVND, isWeekend } from '@/lib/format';
-import { useProperties, useRevenue } from '@/lib/queries';
+import { useChannels, useProperties, useRevenue } from '@/lib/queries';
 
 export function ReportsPage() {
   const [month, setMonth] = useState(todayIso().slice(0, 7));
@@ -15,6 +16,7 @@ export function ReportsPage() {
   const to = endOfMonth(from);
   const { data, isLoading, isFetching, error } = useRevenue(from, to, propertyId || undefined);
   const { data: properties = [] } = useProperties();
+  const { data: channels } = useChannels();
 
   return (
     <>
@@ -56,7 +58,7 @@ export function ReportsPage() {
           </Card>
 
           <div className="grid gap-4 sm:gap-6 xl:grid-cols-2">
-            <Breakdown title="Theo kênh" rows={data.byChannel} total={data.totalRevenue} />
+            <Breakdown title="Theo kênh" rows={data.byChannel} total={data.totalRevenue} channels={channels} />
             <Breakdown title="Theo tòa" rows={data.byProperty} total={data.totalRevenue} />
           </div>
         </div>
@@ -101,7 +103,12 @@ function DailyChart({ days, from, to }: { days: { date: string; revenue: number;
   );
 }
 
-function Breakdown({ title, rows, total }: { title: string; rows: RevenueBreakdown[]; total: number }) {
+function Breakdown({ title, rows, total, channels }: {
+  title: string;
+  rows: RevenueBreakdown[];
+  total: number;
+  channels?: ChannelRef[];
+}) {
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="border-b py-3">
@@ -123,7 +130,7 @@ function Breakdown({ title, rows, total }: { title: string; rows: RevenueBreakdo
             {rows.map((r) => (
               <TableRow key={r.key}>
                 <TableCell className="pl-4 font-medium whitespace-normal">
-                  {r.color && <span className="mr-2 inline-block size-2 rounded-full" style={{ backgroundColor: r.color }} />}
+                  <SourceIcon row={r} channel={channels?.find((c) => c.id === r.key)} />
                   {r.label}
                   <div className="text-xs font-normal text-muted-foreground sm:hidden">
                     {formatPercent(total ? r.revenue / total : 0)}
@@ -151,4 +158,10 @@ function Breakdown({ title, rows, total }: { title: string; rows: RevenueBreakdo
       )}
     </Card>
   );
+}
+
+function SourceIcon({ row, channel }: { row: RevenueBreakdown; channel?: ChannelRef }) {
+  if (channel) return <ChannelIcon channel={channel} className="mr-2 inline-block" />;
+  // Báo cáo vẫn có thể chứa kênh đã bị ẩn khỏi danh mục.
+  return row.color && <span className="mr-2 inline-block size-2 rounded-full" style={{ backgroundColor: row.color }} />;
 }

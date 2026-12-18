@@ -145,3 +145,29 @@ body,
     }
   }
 }
+
+/* Chặn kích thước mặc định của fieldset và ô ngày giờ đẩy rộng cột trên điện thoại. */
+fieldset, [data-slot="field"], [data-slot="native-select-wrapper"] {
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  [data-slot="input"], [data-slot="native-select"], [data-slot="textarea"] {
+    max-width: 100%;
+    min-height: 46px;
+    border-radius: 0.75rem;
+  }
+  [data-slot="textarea"] {
+    min-height: 6rem;
+  }
+  [data-slot="input"]:is([type="date"], [type="time"], [type="month"]) {
+    appearance: none;
+    padding-inline: 0.5rem;
+  }
+  [data-slot="input"]::-webkit-date-and-time-value {
+    text-align: left;
+  }
+  [data-slot="toggle-group-item"], form button[type="submit"] {
+    min-height: 44px;
+  }
+}

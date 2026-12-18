@@ -7,6 +7,7 @@ import {
 } from '@mestay/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
+import { ChannelIcon } from '@/components/common/channel-icon';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -42,7 +43,7 @@ export function ChannelsPage() {
           <FormError message={save.error ? errorMessage(save.error) : null} />
           <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3">
             {data.map((c) => (
-              <label key={c.id} className="flex items-center gap-3 rounded-md border border-border px-3 py-2 text-sm hover:bg-muted">
+              <label key={c.id} className="flex min-h-12 items-center gap-3 rounded-xl border border-border px-3 py-2 text-sm hover:bg-muted">
                 <Checkbox
                   checked={enabled.has(c.id)}
                   onCheckedChange={() =>
@@ -54,8 +55,8 @@ export function ChannelsPage() {
                     })
                   }
                 />
-                <span className="size-3 rounded-full" style={{ backgroundColor: c.color }} />
-                <span className="font-medium">{c.name}</span>
+                <ChannelIcon channel={c} size={22} />
+                <span className="min-w-0 font-medium wrap-anywhere">{c.name}</span>
                 {c.isOta && <Pill className="ml-auto">OTA</Pill>}
               </label>
             ))}
@@ -133,7 +134,7 @@ export function AdminChannelsPage() {
                 <tr>
                   <th>Kênh</th>
                   <th>Mã</th>
-                  <th className="max-sm:hidden">Icon</th>
+                  <th className="max-sm:hidden">Biểu tượng</th>
                   <th>Màu</th>
                   <th>OTA</th>
                   <th className="max-sm:hidden">Thứ tự</th>
@@ -143,7 +144,9 @@ export function AdminChannelsPage() {
               <tbody>
                 {data.map((c) => (
                   <tr key={c.id} className={c.isActive ? '' : 'opacity-50'}>
-                    <td className="font-medium">{c.name}</td>
+                    <td className="font-medium">
+                      <span className="flex items-center gap-2"><ChannelIcon channel={c} /> {c.name}</span>
+                    </td>
                     <td className="font-mono text-xs">{c.code}</td>
                     <td className="max-sm:hidden">{ICON_LABELS[c.iconKey] ?? c.iconKey}</td>
                     <td>
@@ -180,14 +183,17 @@ export function AdminChannelsPage() {
               <FormField label="Mã (a-z, 0-9)">
                 <Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toLowerCase() })} required />
               </FormField>
-              <FormField label="Icon">
-                <NativeSelect value={form.iconKey} onChange={(e) => setForm({ ...form, iconKey: e.target.value as ChannelIconKey })}>
-                  {CHANNEL_ICON_KEYS.map((k) => (
-                    <NativeSelectOption key={k} value={k}>
-                      {ICON_LABELS[k]}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+              <FormField label="Biểu tượng" htmlFor="channel-icon">
+                <div className="flex min-w-0 items-center gap-2">
+                  <ChannelIcon channel={form} size={22} />
+                  <NativeSelect id="channel-icon" className="min-w-0 flex-1" value={form.iconKey} onChange={(e) => setForm({ ...form, iconKey: e.target.value as ChannelIconKey })}>
+                    {CHANNEL_ICON_KEYS.map((k) => (
+                      <NativeSelectOption key={k} value={k}>
+                        {ICON_LABELS[k]}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </div>
               </FormField>
               <FormField label="Màu">
                 <Input type="color" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value.toUpperCase() })} />

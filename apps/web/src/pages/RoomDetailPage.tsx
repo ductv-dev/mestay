@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { ChannelBadge } from '@/components/common/channel-badge';
+import { ChannelIcon } from '@/components/common/channel-icon';
 import { AppDialog } from '@/components/common/app-dialog';
 import { DataTable, EmptyState, ErrorBlock, InfoList, LoadingBlock, PageHeader, Panel, PanelHeader, Pill } from '@/components/common/page';
 import { FormError, FormField, MoneyInput, moneyText, moneyValue } from '@/components/common/form';
@@ -311,11 +312,11 @@ function ListingsCard({ room, canEdit, onSaved }: { room: RoomDetail; canEdit: b
             .map((c) => {
               const checked = c.id in selected;
               return (
-                <div key={c.id} className="flex items-center gap-3">
-                  <label className="flex w-40 items-center gap-2 text-sm">
+                <div key={c.id} className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                  <label className="flex min-h-9 items-center gap-2 text-sm sm:w-44">
                     <Checkbox
-                  checked={checked}
-                  onCheckedChange={() =>
+                      checked={checked}
+                      onCheckedChange={() =>
                         setSelected((s) => {
                           const next = { ...s };
                           if (checked) delete next[c.id];
@@ -324,11 +325,13 @@ function ListingsCard({ room, canEdit, onSaved }: { room: RoomDetail; canEdit: b
                         })
                       }
                     />
+                    <ChannelIcon channel={c} />
                     {c.name}
                   </label>
                   {checked && (
                     <Input
-                      className="flex-1"
+                      className="sm:flex-1"
+                      aria-label={`Link hoặc mã listing ${c.name}`}
                       placeholder="Link hoặc mã listing (không bắt buộc)"
                       value={selected[c.id]}
                       onChange={(e) => setSelected((s) => ({ ...s, [c.id]: e.target.value }))}

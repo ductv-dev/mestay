@@ -15,6 +15,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Check, History, RotateCcw, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
+import { ChannelIcon } from '@/components/common/channel-icon';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -126,7 +127,7 @@ export function BookingDialog({
   const isEdit = !!bookingId;
   const { data: booking, isLoading } = useBooking(open && bookingId ? bookingId : null);
   const { data: roomOptions = [] } = useRoomOptions();
-  const { data: channels = [] } = useChannels();
+  const { data: channels = [], isLoading: loadingChannels, error: channelError } = useChannels();
   const save = useSaveBooking();
   const remove = useDeleteBooking();
   const restore = useRestoreBooking();
@@ -150,6 +151,10 @@ export function BookingDialog({
 
   // Kênh mặc định cho booking mới: kênh đầu tiên được bật.
   const enabledChannels = channels.filter((c) => c.enabled || c.id === booking?.channel?.id);
+  // Vẫn hiển thị nguồn gốc của booking cũ khi quản trị viên đã ẩn kênh.
+  const sources = booking?.channel && !enabledChannels.some((c) => c.id === booking.channel?.id)
+    ? [...enabledChannels, booking.channel]
+    : enabledChannels;
   useEffect(() => {
     if (!isEdit && open && !form.channelId && enabledChannels[0]) {
       setForm((f) => ({ ...f, channelId: enabledChannels[0]!.id }));
@@ -173,6 +178,10 @@ export function BookingDialog({
     e.preventDefault();
     setErrors({});
     setFormError(null);
+    if (!isBlock && !sources.some((c) => c.id === form.channelId)) {
+      setFormError('Vui lòng chọn nguồn đặt phòng.');
+      return;
+    }
     if (!isBlock && form.rateMode === 'per_night' && nightly === null) {
       setErrors({ nightlyRate: 'Nhập giá mỗi đêm' });
       return;
@@ -253,7 +262,7 @@ export function BookingDialog({
     }
   }
 
-  const title = isEdit ? (isBlock ? 'Khóa phòng' : 'Chi tiết booking') : 'Tạo booking';
+  const title = isBlock ? 'Khóa phòng' : isEdit ? 'Chi tiết booking' : 'Tạo booking';
   const canAct = isEdit && !readOnly && booking;
 
   return (
@@ -278,7 +287,7 @@ export function BookingDialog({
             Đóng
           </Button>
           {!readOnly && (
-            <Button type="submit" size="lg" form="booking-form" disabled={save.isPending}>
+            <Button type="submit" size="lg" form="booking-form" disabled={save.isPending || (!isBlock && !sources.length)}>
               {save.isPending ? 'Đang lưu…' : 'Lưu'}
             </Button>
           )}
@@ -289,7 +298,7 @@ export function BookingDialog({
       {isEdit && (isLoading || !booking) ? (
         <LoadingBlock />
       ) : (
-        <form id="booking-form" onSubmit={onSubmit} className="space-y-4">
+        <form id="booking-form" onSubmit={onSubmit} className="min-w-0 space-y-5">
           <FormError message={formError} />
           {deleted && booking && (
             <Alert variant="destructive">
@@ -324,17 +333,18 @@ export function BookingDialog({
               variant="outline"
               value={form.kind}
               onValueChange={(v) => v && set('kind', v as BookingKind)}
-              className="w-full sm:w-auto"
+              aria-label="Loại đặt phòng"
+              className="w-full rounded-xl bg-muted p-1 md:w-auto"
             >
               {(['reservation', 'block'] as const).map((k) => (
-                <ToggleGroupItem key={k} value={k} className="flex-1 px-4 sm:flex-none data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary">
+                <ToggleGroupItem key={k} value={k} className="flex-1 border-transparent px-2 md:flex-none md:px-4 data-[state=on]:bg-card data-[state=on]:text-primary data-[state=on]:shadow-sm">
                   {KIND_LABELS[k]}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
           )}
 
-          <fieldset disabled={readOnly} className="grid grid-cols-2 gap-x-3 gap-y-4">
+          <fieldset disabled={readOnly} className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-4">
             <FormField label="Phòng" htmlFor="b-room" error={errors.roomId} className="col-span-2">
               <NativeSelect
                 id="b-room"
@@ -356,7 +366,7 @@ export function BookingDialog({
                 ))}
               </NativeSelect>
             </FormField>
-            <FormField label="Ngày đến" htmlFor="b-in" error={errors.checkIn}>
+            <FormField label="Ngày đến" htmlFor="b-in" error={errors.checkIn} className="max-[360px]:col-span-2">
               <Input
                 id="b-in"
                 type="date"
@@ -364,17 +374,17 @@ export function BookingDialog({
                 disabled={imported}
                 onChange={(e) => {
                   const checkIn = e.target.value;
-                  setForm((f) => ({ ...f, checkIn, checkOut: f.checkOut <= checkIn ? addDays(checkIn, 1) : f.checkOut }));
+                  setForm((f) => ({ ...f, checkIn, checkOut: checkIn && f.checkOut <= checkIn ? addDays(checkIn, 1) : f.checkOut }));
                 }}
                 required
               />
             </FormField>
-            <FormField label="Ngày đi" htmlFor="b-out" error={errors.checkOut} hint={nights > 0 ? `${nights} đêm` : undefined}>
+            <FormField label="Ngày đi" htmlFor="b-out" className="max-[360px]:col-span-2" error={errors.checkOut} hint={nights > 0 ? `${nights} đêm` : undefined}>
               <Input
                 id="b-out"
                 type="date"
                 value={form.checkOut}
-                min={addDays(form.checkIn, 1)}
+                min={form.checkIn ? addDays(form.checkIn, 1) : undefined}
                 disabled={imported}
                 onChange={(e) => set('checkOut', e.target.value)}
                 required
@@ -383,47 +393,65 @@ export function BookingDialog({
 
             {!isBlock && (
               <>
-                <FormField label="Kênh bán" htmlFor="b-channel" error={errors.channelId} className="col-span-2 sm:col-span-1">
-                  <NativeSelect
-                    id="b-channel"
-                    className="w-full"
-                    value={form.channelId}
-                    onChange={(e) => set('channelId', e.target.value)}
-                    required
-                  >
-                    <NativeSelectOption value="">— Chọn kênh —</NativeSelectOption>
-                    {enabledChannels.map((c) => (
-                      <NativeSelectOption key={c.id} value={c.id}>
-                        {c.name}
-                      </NativeSelectOption>
+                <fieldset className="col-span-2 border-t pt-4">
+                  <legend className="pr-3 text-sm font-semibold">Nguồn đặt phòng</legend>
+                  <div className="grid grid-cols-2 gap-2 max-[350px]:grid-cols-1 min-[540px]:grid-cols-3 md:grid-cols-4">
+                    {sources.map((c) => (
+                      <label
+                        key={c.id}
+                        className={cn(
+                          'flex min-h-12 min-w-0 cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-2 text-sm font-medium has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default',
+                          form.channelId === c.id
+                            ? 'border-primary bg-primary/5 text-primary ring-1 ring-primary'
+                            : 'border-input bg-card hover:bg-muted',
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="channelId"
+                          value={c.id}
+                          checked={form.channelId === c.id}
+                          onChange={() => set('channelId', c.id)}
+                          className="sr-only"
+                          required
+                        />
+                        <ChannelIcon channel={c} size={21} />
+                        <span className="min-w-0 wrap-anywhere">{c.name}</span>
+                      </label>
                     ))}
-                  </NativeSelect>
-                </FormField>
+                  </div>
+                  {!sources.length && (
+                    <p className="text-sm text-muted-foreground">
+                      {loadingChannels ? 'Đang tải kênh bán…' : channelError ? errorMessage(channelError) : 'Chưa có kênh bán nào được bật.'}
+                    </p>
+                  )}
+                  <FormError message={errors.channelId} />
+                </fieldset>
                 <FormField
                   label="Mã đặt phòng trên kênh"
                   htmlFor="b-ref"
                   error={errors.externalRef}
                   hint={channel?.isOta ? 'Dùng để đối soát và tránh nhập trùng' : 'Không bắt buộc'}
-                  className="col-span-2 sm:col-span-1"
+                  className="col-span-2"
                 >
                   <Input id="b-ref" value={form.externalRef} onChange={(e) => set('externalRef', e.target.value.toUpperCase())} />
                 </FormField>
 
                 {/* Tiền: nhập tổng hoặc giá mỗi đêm, bên còn lại tự tính. */}
-                <div className="col-span-2 space-y-3 rounded-lg border p-3">
+                <div className="col-span-2 min-w-0 space-y-3 rounded-xl border bg-muted/30 p-3">
                   <ToggleGroup
                     type="single"
                     variant="outline"
-                    size="sm"
+                    aria-label="Cách nhập tiền"
                     value={form.rateMode}
                     onValueChange={(v) => v && set('rateMode', v as RateMode)}
                     className="w-full"
                   >
                     <ToggleGroupItem value="total" className="flex-1 data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary">
-                      Nhập tổng tiền
+                      Tổng tiền
                     </ToggleGroupItem>
                     <ToggleGroupItem value="per_night" className="flex-1 data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary">
-                      Nhập giá mỗi đêm
+                      Giá mỗi đêm
                     </ToggleGroupItem>
                   </ToggleGroup>
                   {form.rateMode === 'per_night' ? (
@@ -451,6 +479,7 @@ export function BookingDialog({
                   )}
                 </div>
 
+                <h3 className="col-span-2 border-t pt-4 font-semibold">Thông tin khách</h3>
                 <FormField label="Tên khách" htmlFor="b-guest" error={errors.guestName} className="col-span-2 sm:col-span-1">
                   <Input
                     id="b-guest"
@@ -470,7 +499,7 @@ export function BookingDialog({
                     autoComplete="off"
                   />
                 </FormField>
-                <div className="col-span-2 grid grid-cols-3 gap-3">
+                <div className="col-span-2 grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3">
                   <FormField label="Người lớn" htmlFor="b-adults" error={errors.adults}>
                     <Input
                       id="b-adults"
@@ -493,7 +522,7 @@ export function BookingDialog({
                       onChange={(e) => set('children', e.target.value)}
                     />
                   </FormField>
-                  <FormField label="Giờ đến" htmlFor="b-arrival" error={errors.arrivalTime}>
+                  <FormField label="Giờ đến" htmlFor="b-arrival" className="max-sm:col-span-2" error={errors.arrivalTime}>
                     <Input id="b-arrival" type="time" value={form.arrivalTime} onChange={(e) => set('arrivalTime', e.target.value)} />
                   </FormField>
                 </div>
@@ -567,16 +596,13 @@ function ClosureChecklist({ booking, disabled }: { booking: BookingDetail; disab
                 : 'Bấm khi đã khóa ngày trên kênh này'
             }
             className={cn(
-              'h-9 rounded-full bg-background',
+              'h-auto min-h-9 max-w-full rounded-full bg-background max-md:min-h-11',
               c.closedAt ? 'border-emerald-300 text-emerald-700' : 'border-amber-300 text-amber-800',
             )}
           >
-            {c.closedAt ? (
-              <Check />
-            ) : (
-              <span className="size-2 rounded-full" style={{ backgroundColor: c.channel.color }} />
-            )}
-            {c.channel.name}
+            <ChannelIcon channel={c.channel} />
+            <span className="truncate">{c.channel.name}</span>
+            {c.closedAt && <Check />}
           </Button>
         ))}
       </div>

@@ -54,7 +54,16 @@ Các bước lần đầu:
 - Build command: `npx pnpm@11 install --frozen-lockfile && npx pnpm@11 turbo run build --filter=@mestay/web`
 - Output directory: `apps/web/dist`
 - Biến: `VITE_API_URL`, `VITE_ENABLE_ICAL_SYNC`, `NODE_VERSION=24`, `SKIP_DEPENDENCY_INSTALL=true` (lệnh build đã tự cài bằng pnpm 11)
-- `apps/web/public/_redirects` chuyển mọi đường dẫn về `index.html` (SPA).
+- Khi dùng Wrangler, [wrangler.jsonc](../apps/web/wrangler.jsonc) phục vụ `apps/web/dist` với chế độ `single-page-application`. Giữ `/sw.js`, `/manifest.webmanifest` và các biểu tượng PNG ở gốc tên miền. Các URL này phải trả về đúng tệp tĩnh.
+
+### Cài MeStay trên điện thoại
+
+Mở `https://app.mestay.io.vn` khi có mạng. Nút **Cài MeStay** nằm ở trang đăng nhập và trong menu **Thêm** sau khi đăng nhập.
+
+- **Android** — Trong Chrome, nhấn **Cài MeStay** khi trình duyệt cho phép cài đặt. Cũng có thể chọn cài ứng dụng trong menu Chrome.
+- **iPhone và iPad** — Trong Safari, nhấn **Chia sẻ** → **Thêm vào Màn hình chính**, bật **Mở dưới dạng ứng dụng web** nếu có rồi nhấn **Thêm**.
+
+Mở MeStay từ biểu tượng trên màn hình chính. Khi mất mạng, ứng dụng chặn thao tác ghi và tự kết nối lại khi có mạng. Nếu mất mạng trong lúc lưu, hãy kiểm tra lịch phòng trước khi thử lưu lần nữa.
 
 ## Cloudflare Pages (landing)
 

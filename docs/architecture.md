@@ -66,17 +66,19 @@ Chỉ có **một service API** (không tách worker). Job đồng bộ iCal ch�
 | Bookings | `bookings/` | Booking: tạo/sửa (kiểm tra `version`), xóa mềm (hủy), khôi phục, lịch sử, nhắc khóa kênh; `BookingsService.query` và `occupying()` được module khác dùng lại |
 | Calendar | `calendar/` | Dữ liệu cho lịch timeline (phòng × ngày) |
 | Reports | `reports/` | Doanh thu theo đêm, tổng quan hôm nay |
-| Users | `users/` | Nhân viên của tenant (chỉ owner) |
+| Users | `users/` | Chủ đầu tư tạo và khóa tài khoản, sửa thông tin nhân viên, đổi vai trò và phân quyền từng tòa |
 | Admin | `admin/` | Quản lý tenant (chỉ super_admin) |
 | Ical | `ical/` | Parser/generator iCal, đồng bộ định kỳ, xuất lịch, cảnh báo trùng |
 | Notifications | `notifications/` | Gửi Telegram |
 
 ## Web
 
+- **PWA** dùng `public/manifest.webmanifest` và `public/sw.js`. Service worker chỉ xử lý điều hướng trong app, bỏ qua API và trả trang báo mất mạng khi không tải được trang. Ứng dụng dùng `cache: 'no-store'` cho API. TanStack Query chỉ giữ dữ liệu trong bộ nhớ, tải lại các truy vấn đang dùng khi có mạng và không xếp hàng thao tác ghi.
 - **Định tuyến** (`main.tsx`): `/login`; nhóm route tenant (`/`, `/calendar`, `/bookings`, `/bookings/deleted`, `/properties`, `/properties/:id`, `/rooms/:id`, `/reports`, `/users`, `/channels`); nhóm `/admin/tenants`, `/admin/channels` cho super_admin. `RequireAuth` chuyển hướng theo vai trò.
 - **Gọi API**: `lib/api.ts`. Token lưu `localStorage` (`mestay.token`); gặp 401 thì xóa token và phát sự kiện `mestay:unauthorized` để `AuthProvider` đăng xuất.
 - **Dữ liệu**: mọi query/mutation nằm trong `lib/queries.ts` (TanStack Query). Sau khi sửa booking phải invalidate `bookings`, `calendar`, `reports`, `sync-conflicts`.
 - **Dev**: Vite proxy `/api` sang `http://localhost:3000`, nên `VITE_API_URL` để trống. Production đặt `VITE_API_URL=https://api.mestay.io.vn`.
 - **Feature flag**: `lib/features.ts` (`VITE_ENABLE_ICAL_SYNC`).
-- **Giao diện** dùng [shadcn/ui](https://ui.shadcn.com) (Radix, preset Nova, cấu hình `apps/web/components.json`): component gốc trong `components/ui/` do CLI sinh ra, không sửa tay trừ khi cần. Component dùng chung của MeStay nằm trong `components/common/`: `AppDialog` (toàn màn hình trên điện thoại), `FormField`, `MoneyInput`, `useConfirm` (thay `window.confirm/prompt`), `PageHeader`, `Panel`, `DataTable`, `Pill`, `ChannelBadge`. Thông báo nhanh bằng `toast` của sonner. Màu chủ đạo (teal) là biến `--primary` trong `index.css`.
-- **Điện thoại**: dưới 1024px menu trái thành thanh điều hướng dưới đáy + menu trượt; dưới 768px (`useIsMobile`) lịch dùng ô nhỏ hơn, danh sách booking hiện dạng thẻ, hộp thoại chiếm toàn màn hình, ô nhập chữ 16px để iOS không tự phóng to.
+- **Giao diện** dùng [shadcn/ui](https://ui.shadcn.com) (Radix, preset Nova, cấu hình `apps/web/components.json`): component gốc trong `components/ui/` do CLI sinh ra, không sửa tay trừ khi cần. Component dùng chung của MeStay nằm trong `components/common/`: `AppDialog` (bottom sheet trên điện thoại), `FormField`, `MoneyInput`, `useConfirm` (thay `window.confirm/prompt`), `PageHeader`, `Panel`, `DataTable`, `Pill`, `ChannelBadge`. Thông báo nhanh bằng `toast` của sonner. Màu chủ đạo (teal) là biến `--primary` trong `index.css`.
+- **Nguồn đặt phòng** dùng `ChannelIcon` theo `iconKey`. Logo từ Simple Icons, SVG riêng cho Agoda và Traveloka, Lucide cho các nguồn phổ thông. Trên lịch, logo đơn sắc và tên khách bám theo thanh booking khi cuộn ngang.
+- **Điện thoại**: dưới 1024px menu trái thành thanh điều hướng dưới đáy + menu trượt; dưới 768px (`useIsMobile`) lịch dùng ô nhỏ hơn, danh sách booking hiện dạng thẻ, biểu mẫu trong `AppDialog` trượt lên từ đáy và giữ nút lưu bên dưới vùng cuộn. Ô nhập và ô chọn cao tối thiểu 46px, chữ 16px để iOS không tự phóng to.

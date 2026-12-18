@@ -22,7 +22,15 @@ Tài khoản dev lấy từ các biến `SEED_*` trong `apps/api/.env`.
 pnpm typecheck && pnpm test && pnpm build
 ```
 
-CI (`.github/workflows/ci.yml`) chạy đúng ba lệnh này. Test hiện có: `packages/shared/src/dates.test.ts`, `apps/api/src/ical/ical.test.ts` (Vitest, không cần DB).
+CI (`.github/workflows/ci.yml`) chạy đúng ba lệnh này. Vitest kiểm tra ngày lưu trú, dữ liệu sửa nhân viên, iCal và việc chặn ghi khi mất mạng. Các test này không cần DB.
+
+### Kiểm tra PWA
+
+Service worker chỉ đăng ký trong bản build. Chạy `pnpm turbo run build --filter=@mestay/web` rồi `pnpm --filter @mestay/web preview` và mở địa chỉ localhost do Vite in ra. Dùng HTTPS khi thử trên điện thoại.
+
+1. Trong DevTools → Application, kiểm tra manifest, các biểu tượng và `/sw.js` đã hoạt động.
+2. Khi đang nhập booking, bật Offline. Màn hình mất kết nối phải che cả biểu mẫu. Bật mạng lại và kiểm tra dữ liệu được tải lại, không có yêu cầu ghi tự gửi đi.
+3. Tải lại `/calendar` khi đang offline. Sau khi có mạng, app phải tự tải lại trang. Kiểm tra Cache Storage không chứa dữ liệu nghiệp vụ.
 
 ## Quy ước
 

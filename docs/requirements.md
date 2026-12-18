@@ -67,7 +67,7 @@
 | Mã | Yêu cầu | Ưu tiên | Hiện trạng |
 |---|---|---|---|
 | F-20 | Tạo tài khoản, chọn vai trò, gán tòa; khóa tài khoản | P1 | Có |
-| F-21 | Sửa vai trò và tòa được gán của nhân viên | P1 | Chưa |
+| F-21 | Sửa vai trò và tòa được gán của nhân viên | P1 | Có |
 | F-22 | Tự đổi mật khẩu; chủ đầu tư đặt lại mật khẩu cho nhân viên | P1 | Chưa |
 | F-23 | Lễ tân **được** hủy, xóa, sửa booking (đã chốt Q8). Bù lại: mọi thao tác vào nhật ký (F-110); chủ đầu tư có màn hình "booking đã xóa/hủy gần đây" kèm người làm và lý do, xem lại và khôi phục được | P1 | Chưa (đã chốt) |
 | F-24 | Vai trò kế toán và buồng phòng | P2 | Chưa |
@@ -126,7 +126,7 @@
 
 | Mã | Yêu cầu | Ưu tiên | Hiện trạng |
 |---|---|---|---|
-| F-80 | **Lịch tổng quan (ưu tiên số một)**: mọi phòng của mọi tòa trên một dòng thời gian, lọc theo tòa, nhìn rõ phòng trống/đã đặt theo màu kênh; xem tốt trên điện thoại | P1 | Có (cần làm lại giao diện theo OmniHost) |
+| F-80 | **Lịch tổng quan (ưu tiên số một)**: mọi phòng của mọi tòa trên một dòng thời gian, lọc theo tòa, nhìn rõ phòng trống/đã đặt theo màu kênh; xem tốt trên điện thoại | P1 | Có, đã bổ sung logo kênh trên thanh booking |
 | F-82 | Lễ tân xem lịch các tòa được giao để tránh nhận trùng; có xem được lịch tòa khác (chỉ xem) hay không: xem Q16 | P1 | Một phần |
 | F-81 | Tổng quan hôm nay: khách đến, khách đi, phòng đang có khách, tiền còn phải thu | P1 | Một phần (chưa có tiền còn phải thu) |
 | F-90 | Doanh thu theo đêm, theo tòa, theo kênh; công suất phòng; giá trung bình mỗi đêm (ADR) | P1 | Có |
@@ -139,7 +139,7 @@
 
 | Mã | Yêu cầu | Ưu tiên | Hiện trạng |
 |---|---|---|---|
-| F-100 | Kênh bán lấy từ danh mục do quản trị hệ thống cấu hình (F-04). Giao diện có sẵn bộ icon: Airbnb, Booking.com, Agoda, Traveloka, Trip.com, Expedia, Facebook, TikTok, Zalo, Instagram, Google, khách trực tiếp, điện thoại, cộng tác viên, khác. Mỗi tenant bật những kênh mình dùng và đặt tỷ lệ hoa hồng riêng | P1 | Chưa (đang cố định 5 giá trị trong code) (D5) |
+| F-100 | Kênh bán lấy từ danh mục do quản trị hệ thống cấu hình (F-04). Giao diện có sẵn bộ icon: Airbnb, Booking.com, Agoda, Traveloka, Trip.com, Expedia, Facebook, TikTok, Zalo, Instagram, Google, khách trực tiếp, điện thoại, cộng tác viên, khác. Mỗi tenant bật những kênh mình dùng và đặt tỷ lệ hoa hồng riêng | P1 | Đã có 15 biểu tượng và bật/tắt kênh theo tenant. Chưa có hoa hồng riêng |
 | F-101 | Đồng bộ iCal với OTA | P2 | Có, đang tắt |
 | F-102 | Kết nối API chính thức của OTA | P3 | Chưa |
 
@@ -179,8 +179,8 @@
 | NF-14 | Bảo trì | Tài liệu cho người và AI; test tự động cho nghiệp vụ tiền và chống trùng; CI | Một phần |
 | NF-15 | Chi phí | Hạ tầng giai đoạn 1 không quá khoảng 15 USD/tháng | Đáp ứng |
 | NF-16 | Mở rộng | Thêm kênh, danh mục chi phí, phụ thu, trường thông tin phòng bằng cấu hình, không cần sửa code | Chưa |
-| NF-17 | PWA | Cài lên màn hình chính iOS và Android, mở như app, icon riêng. Khi mất mạng hiện màn hình báo mất kết nối, **không cho tạo hoặc sửa booking khi offline** (tránh trùng phòng). Không lưu dữ liệu nghiệp vụ trong cache của trình duyệt. Thông báo đẩy ở P2 (iPhone cần iOS 16.4 trở lên và phải cài app ra màn hình chính) | Chưa |
-| NF-18 | Giao diện | Thiết kế cho điện thoại trước: form mở toàn màn hình trên mobile, lịch cuộn ngang mượt, cột phòng và hàng ngày cố định khi cuộn | Một phần |
+| NF-17 | PWA | Cài lên màn hình chính iOS và Android, mở như app, icon riêng. Khi mất mạng hiện màn hình báo mất kết nối, **không cho tạo hoặc sửa booking khi offline** (tránh trùng phòng). Không lưu dữ liệu nghiệp vụ trong cache của trình duyệt. Thông báo đẩy ở P2 (iPhone cần iOS 16.4 trở lên và phải cài app ra màn hình chính) | Đã có cài đặt và chặn ghi khi mất mạng. Chưa có thông báo đẩy |
+| NF-18 | Giao diện | Thiết kế cho điện thoại trước: biểu mẫu mở từ đáy màn hình trên điện thoại, lịch cuộn ngang mượt, cột phòng và hàng ngày cố định khi cuộn | Một phần |
 
 ### 4.1 Bảo mật backend
 

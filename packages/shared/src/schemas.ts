@@ -270,17 +270,35 @@ export const bookingListQuerySchema = z.object({
 export type BookingListQuery = z.infer<typeof bookingListQuerySchema>;
 
 // ---------- Người dùng ----------
+const assignedProperties = z.array(z.uuid().toLowerCase()).transform((ids) => [...new Set(ids)].sort());
+
 export const userInputSchema = z.object({
   email: emailSchema,
   fullName: z.string().trim().min(1, 'Vui lòng nhập họ tên').max(120),
   password: z.string().min(8, 'Mật khẩu tối thiểu 8 ký tự').max(128),
   role: z.enum(TENANT_ROLES),
   /** Tòa được vận hành. */
-  propertyIds: z.array(z.uuid()).default([]),
+  propertyIds: assignedProperties.default([]),
   /** Tòa chỉ được xem lịch. */
-  viewPropertyIds: z.array(z.uuid()).default([]),
+  viewPropertyIds: assignedProperties.default([]),
 });
 export type UserInput = z.input<typeof userInputSchema>;
+
+/** Gửi đủ hai danh sách để phân lại tòa, tránh thu hồi nhầm khi thiếu trường. */
+export const userUpdateSchema = z.strictObject({
+  fullName: userInputSchema.shape.fullName,
+  email: emailSchema,
+  role: z.enum(['manager', 'staff'], { error: 'Chỉ chọn quản lý tòa hoặc lễ tân' }),
+  propertyIds: assignedProperties,
+  viewPropertyIds: assignedProperties,
+}).refine((u) => u.propertyIds.length + u.viewPropertyIds.length > 0, {
+  path: ['propertyIds'],
+  message: 'Quản lý / lễ tân cần được gán ít nhất một tòa',
+}).refine((u) => !u.propertyIds.some((id) => u.viewPropertyIds.includes(id)), {
+  path: ['viewPropertyIds'],
+  message: 'Mỗi tòa chỉ được chọn một mức quyền',
+});
+export type UserUpdate = z.infer<typeof userUpdateSchema>;
 
 export const deletedBookingsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),

@@ -24,8 +24,11 @@ Quyền trên từng tòa được gán (`user_property_access.access`):
 Cài đặt:
 - Phạm vi tòa: `AccessService.propertyScope(user)` trả `null` (owner, không giới hạn) hoặc danh sách `propertyId` (cả `edit` lẫn `view`). Thao tác ghi gọi `assertRoom/assertProperty/assertPropertyAccess(user, id, 'write')`.
 - Dữ liệu ngoài phạm vi trả **404** (không phải 403) để không lộ sự tồn tại.
-- Tạo manager/staff bắt buộc gán ít nhất một tòa. Owner không tự khóa được tài khoản của mình.
+- Tạo hoặc sửa manager/staff bắt buộc gán ít nhất một tòa cùng tenant. Mỗi tòa có một mức quyền. Owner không tự khóa được tài khoản của mình.
+- API sửa nhân viên không cho sửa tài khoản owner hoặc chuyển nhân viên thành owner. Thay đổi vai trò và tòa có hiệu lực ở yêu cầu API tiếp theo. Nhật ký ghi giá trị cũ và mới cùng giao dịch với thay đổi.
 - Khóa user hoặc tenant có hiệu lực ngay ở request kế tiếp (guard tải lại user mỗi request).
+
+Chủ đầu tư vào **Nhân viên → Sửa và phân tòa** để sửa họ tên, email đăng nhập, chuyển giữa vai trò quản lý tòa và lễ tân, hoặc thay đổi quyền từng tòa. Chọn **Không** để thu hồi quyền tại tòa đó. **Chỉ xem** vẫn cho phép xem báo cáo doanh thu của tòa. Thao tác này giữ nguyên mật khẩu và trạng thái khóa tài khoản.
 
 ## Booking
 

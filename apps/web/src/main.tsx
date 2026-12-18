@@ -1,12 +1,14 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Layout } from '@/components/Layout';
+import { InstallAppProvider } from '@/components/common/install-app';
 import { LoadingBlock } from '@/components/common/page';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { createQueryClient } from '@/lib/query-client';
 import { AdminTenantsPage } from '@/pages/AdminTenantsPage';
 import { BookingsPage } from '@/pages/BookingsPage';
 import { CalendarPage } from '@/pages/CalendarPage';
@@ -21,11 +23,7 @@ import { RoomDetailPage } from '@/pages/RoomDetailPage';
 import { UsersPage } from '@/pages/UsersPage';
 import './index.css';
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 15_000 },
-  },
-});
+const queryClient = createQueryClient();
 
 function RequireAuth({ children, superAdmin = false }: { children: ReactNode; superAdmin?: boolean }) {
   const { user, loading } = useAuth();
@@ -80,7 +78,9 @@ createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <AuthProvider>
           <TooltipProvider>
-            <App />
+            <InstallAppProvider>
+              <App />
+            </InstallAppProvider>
             <Toaster theme="light" position="top-center" richColors />
           </TooltipProvider>
         </AuthProvider>

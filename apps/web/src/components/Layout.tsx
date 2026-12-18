@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
+import { InstallAppButton } from '@/components/common/install-app';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useAuth, useUser } from '@/lib/auth';
@@ -88,11 +89,12 @@ export function Layout() {
   );
 
   const account = (
-    <div className="border-t p-3">
+    <div className="border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <div className="px-3 py-2">
         <div className="truncate text-sm font-medium">{user.fullName}</div>
         <div className="text-xs text-muted-foreground">{ROLE_LABELS[user.role]}</div>
       </div>
+      <InstallAppButton className="w-full justify-start gap-3 px-3 text-primary max-lg:min-h-11" />
       <Button variant="ghost" className="w-full justify-start gap-3 px-3 text-muted-foreground" onClick={logout}>
         <LogOut /> Đăng xuất
       </Button>

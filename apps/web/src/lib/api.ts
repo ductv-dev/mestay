@@ -1,4 +1,5 @@
 import type { ApiErrorBody } from '@mestay/shared';
+import { onlineManager } from '@tanstack/react-query';
 
 const BASE = `${(import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')}/api`;
 const TOKEN_KEY = 'mestay.token';
@@ -25,6 +26,9 @@ export async function api<T>(
   path: string,
   options: { method?: string; body?: unknown; query?: Query } = {},
 ): Promise<T> {
+  if (!navigator.onLine || !onlineManager.isOnline()) {
+    throw new ApiError(0, 'Mất kết nối. Hãy thử lại khi có mạng.');
+  }
   const url = new URL(BASE + path, window.location.origin);
   for (const [k, v] of Object.entries(options.query ?? {})) {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
@@ -33,6 +37,7 @@ export async function api<T>(
   let res: Response;
   try {
     res = await fetch(url, {
+      cache: 'no-store',
       method: options.method ?? 'GET',
       headers: {
         ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),

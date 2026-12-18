@@ -1,7 +1,8 @@
 import { addDays, diffDays, eachDay, todayIso, type CalendarBooking } from '@mestay/shared';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LockKeyhole, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { BookingDialog, type BookingDefaults } from '@/components/BookingDialog';
+import { ChannelIcon } from '@/components/common/channel-icon';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Spinner } from '@/components/common/page';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
@@ -16,8 +17,8 @@ export function CalendarPage() {
   const today = todayIso();
   const isMobile = useIsMobile();
   // Điện thoại: ô nhỏ hơn, cột tên phòng hẹp hơn.
-  const cell = isMobile ? 38 : 44;
-  const roomCol = isMobile ? 60 : 152;
+  const cell = isMobile ? 56 : 64;
+  const roomCol = isMobile ? 68 : 152;
   const [from, setFrom] = useState(() => addDays(today, -1));
   const [days, setDays] = useState(() => (window.matchMedia('(max-width: 767px)').matches ? 14 : 21));
   const [propertyId, setPropertyId] = useState('');
@@ -131,7 +132,7 @@ export function CalendarPage() {
                     </div>
                   </div>
                   {property.rooms.map((room) => (
-                    <div key={room.id} className="relative flex h-11 border-b border-border/60 sm:h-10">
+                    <div key={room.id} className="relative flex h-14 border-b border-border/60">
                       <div
                         className="sticky left-0 z-10 flex shrink-0 items-center border-r bg-card px-2 sm:px-3"
                         style={{ width: roomCol }}
@@ -176,7 +177,7 @@ export function CalendarPage() {
       {/* Điện thoại: nút tạo booking nổi phía trên thanh điều hướng */}
       <Button
         size="icon-lg"
-        className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full shadow-lg sm:hidden [&_svg:not([class*='size-'])]:size-6"
+        className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full shadow-lg md:hidden [&_svg:not([class*='size-'])]:size-6"
         onClick={() => setDialog({ defaults: { checkIn: today } })}
         aria-label="Tạo booking"
       >
@@ -216,11 +217,13 @@ function BookingBar({
   const channelName = booking.channel?.name ?? 'Khóa phòng';
   const label = isBlock ? 'Khóa phòng' : (booking.guestName ?? channelName);
   const color = booking.channel?.color ?? '#64748b';
+  const compact = end - start <= 1;
 
   return (
     <button
       type="button"
       onClick={onClick}
+      aria-label={`${label}, ${channelName}, ${booking.checkIn} → ${booking.checkOut}`}
       title={[
         label,
         channelName,
@@ -230,7 +233,7 @@ function BookingBar({
         .filter(Boolean)
         .join(' · ')}
       className={cn(
-        'absolute top-1.5 bottom-1.5 z-[5] flex items-center gap-1 truncate rounded-md border px-1.5 text-left text-xs font-medium shadow-sm sm:px-2',
+        'absolute top-1.5 bottom-1.5 z-[5] flex items-center overflow-clip rounded-xl border text-left text-xs font-semibold shadow-sm',
         isBlock
           ? 'border-slate-400 bg-[repeating-linear-gradient(45deg,#e2e8f0,#e2e8f0_6px,#f1f5f9_6px,#f1f5f9_12px)] text-slate-600'
           : 'border-black/10 text-white',
@@ -242,10 +245,23 @@ function BookingBar({
         ...(isBlock ? {} : { backgroundColor: color }),
       }}
     >
-      {booking.pendingClosures > 0 && (
-        <span className="size-2 shrink-0 rounded-full bg-amber-400 ring-1 ring-white" aria-label="Chưa khóa lịch kênh khác" />
-      )}
-      <span className="truncate">{label}</span>
+      <span
+        className={cn(
+          'sticky flex min-w-0 items-center',
+          compact ? 'w-full flex-col px-0.5 text-[11px]' : 'gap-1.5 px-1.5',
+        )}
+        style={{ left: offset }}
+      >
+        <span className="relative shrink-0">
+          {booking.channel
+            ? <ChannelIcon channel={booking.channel} size={15} mono />
+            : <LockKeyhole size={14} aria-hidden />}
+          {booking.pendingClosures > 0 && (
+            <span className="absolute -top-1 -right-1 size-2 rounded-full bg-amber-400 ring-1 ring-white" aria-label="Chưa khóa lịch kênh khác" />
+          )}
+        </span>
+        <span className="max-w-full truncate">{label}</span>
+      </span>
     </button>
   );
 }
@@ -258,12 +274,12 @@ function Legend() {
         .filter((c) => c.enabled)
         .map((c) => (
           <span key={c.id} className="flex items-center gap-1.5">
-            <span className="size-3 rounded-sm" style={{ backgroundColor: c.color }} />
+            <ChannelIcon channel={c} size={16} />
             {c.name}
           </span>
         ))}
       <span className="flex items-center gap-1.5">
-        <span className="size-3 rounded-sm border border-slate-400 bg-slate-200" /> Khóa phòng
+        <LockKeyhole size={14} /> Khóa phòng
       </span>
       <span className="flex items-center gap-1.5">
         <span className="size-2 rounded-full bg-amber-400" /> Chưa khóa kênh khác

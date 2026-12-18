@@ -1,6 +1,7 @@
 import type { AuthUser, LoginInput, LoginResponse } from '@mestay/shared';
-import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { onlineManager, useQueryClient } from '@tanstack/react-query';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { ConnectionDialog } from '@/components/common/connection-dialog';
 import { api, tokenStore } from './api';
 
 interface AuthState {
@@ -16,14 +17,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(() => !!tokenStore.get());
+  const [failed, setFailed] = useState(false);
+  const online = useSyncExternalStore(onlineManager.subscribe, () => onlineManager.isOnline());
 
   useEffect(() => {
-    if (!tokenStore.get()) return;
+    if (!online) {
+      setFailed(false);
+      return;
+    }
+    if (!loading || failed) return;
+    let cancelled = false;
     api<AuthUser>('/auth/me')
-      .then(setUser)
-      .catch(() => tokenStore.clear())
-      .finally(() => setLoading(false));
-  }, []);
+      .then((currentUser) => {
+        if (cancelled) return;
+        setUser(currentUser);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        // api() đã xóa token nếu nhận 401. Lỗi mạng không làm mất phiên đăng nhập.
+        if (!tokenStore.get()) setLoading(false);
+        else setFailed(true);
+      });
+    return () => { cancelled = true; };
+  }, [loading, online, failed]);
 
   const logout = useCallback(() => {
     tokenStore.clear();
@@ -33,6 +50,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onUnauthorized = () => {
+      setLoading(false);
+      setFailed(false);
       setUser(null);
       queryClient.clear();
     };
@@ -48,7 +67,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(() => ({ user, loading, login, logout }), [user, loading, login, logout]);
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      {(!online || failed) && <ConnectionDialog online={online} retry={() => setFailed(false)} />}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth(): AuthState {

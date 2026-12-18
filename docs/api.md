@@ -40,6 +40,7 @@
 | POST | `/sync-conflicts/:id/resolve` | Tenant (edit) | 204 |
 | GET | `/users` | owner | `UserSummary[]` (`propertyIds` vận hành, `viewPropertyIds` chỉ xem) |
 | POST | `/users` | owner | `userInputSchema` |
+| PATCH | `/users/:id` | owner | `userUpdateSchema` yêu cầu `fullName`, `email`, `role` (`manager` hoặc `staff`), `propertyIds` và `viewPropertyIds`. Thay toàn bộ phân công tòa. Thành công trả 204, trùng email trả 409. |
 | PATCH | `/users/:id/active` | owner | `{ isActive: boolean }` |
 | GET | `/admin/tenants` | super_admin | `TenantSummary[]` |
 | POST | `/admin/tenants` | super_admin | `tenantInputSchema` (tạo tenant kèm owner, bật sẵn kênh mặc định) |

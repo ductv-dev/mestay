@@ -97,7 +97,7 @@ Giới hạn của iCal (cần nói rõ với khách hàng):
 - Build command: `npx pnpm@11 install --frozen-lockfile && npx pnpm@11 turbo run build --filter=@mestay/web`
 - Output directory: `apps/web/dist`
 - Biến môi trường: `VITE_API_URL=https://api.mestay.io.vn`, `VITE_ENABLE_ICAL_SYNC=false`, `NODE_VERSION=24`
-- Custom domain: `app.mestay.io.vn`. File `public/_redirects` đã xử lý routing cho SPA.
+- Custom domain: `app.mestay.io.vn`. Xem [cấu hình SPA và cách cài MeStay trên điện thoại](docs/deployment.md#cài-mestay-trên-điện-thoại).
 
 ### DNS (Cloudflare)
 

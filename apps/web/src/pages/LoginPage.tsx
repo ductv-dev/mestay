@@ -2,19 +2,22 @@ import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { FormError, FormField } from '@/components/common/form';
+import { InstallAppButton } from '@/components/common/install-app';
+import { LoadingBlock } from '@/components/common/page';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
 export function LoginPage() {
-  const { user, login } = useAuth();
+  const { user, loading, login } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  if (loading) return <LoadingBlock />;
   if (user) return <Navigate to={user.role === 'super_admin' ? '/admin/tenants' : '/'} replace />;
 
   async function onSubmit(e: FormEvent) {
@@ -55,6 +58,7 @@ export function LoginPage() {
         </form>
           </CardContent>
         </Card>
+        <InstallAppButton className="mx-auto mt-4 flex min-h-11 text-primary" />
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { userInputSchema } from '@mestay/shared';
+import { userInputSchema, userUpdateSchema, type UserUpdate } from '@mestay/shared';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { Roles, TenantUserParam } from '../common/decorators';
@@ -24,6 +24,16 @@ export class UsersController {
     @Body(new ZodPipe(userInputSchema)) body: z.output<typeof userInputSchema>,
   ) {
     return this.service.create(user, body);
+  }
+
+  @Patch(':id')
+  @HttpCode(204)
+  update(
+    @TenantUserParam() user: TenantUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(userUpdateSchema)) body: UserUpdate,
+  ) {
+    return this.service.update(user, id, body);
   }
 
   @Patch(':id/active')

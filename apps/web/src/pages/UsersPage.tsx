@@ -1,13 +1,17 @@
-import { ROLE_LABELS, TENANT_ROLES, type TenantRole, type UserInput, type UserSummary } from '@mestay/shared';
+import {
+  ROLE_LABELS, TENANT_ROLES, userInputSchema, userUpdateSchema,
+  type PropertyAccess, type TenantRole, type UserInput, type UserSummary, type UserUpdate,
+} from '@mestay/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { toast } from 'sonner';
+import { AppDialog } from '@/components/common/app-dialog';
+import { FormError, FormField } from '@/components/common/form';
+import { ErrorBlock, LoadingBlock, PageHeader, Panel, Pill } from '@/components/common/page';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { AppDialog } from '@/components/common/app-dialog';
-import { DataTable, ErrorBlock, LoadingBlock, PageHeader, Panel, Pill } from '@/components/common/page';
-import { FormError, FormField } from '@/components/common/form';
-import { Button } from '@/components/ui/button';
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
 import { formatDateTime } from '@/lib/format';
@@ -17,13 +21,16 @@ export function UsersPage() {
   const me = useUser();
   const qc = useQueryClient();
   const { data = [], isLoading, error } = useQuery({ queryKey: keys.users, queryFn: () => api<UserSummary[]>('/users') });
-  const { data: properties = [] } = useProperties();
-  const [open, setOpen] = useState(false);
+  const properties = useProperties();
+  const [dialog, setDialog] = useState<UserSummary | 'create' | null>(null);
   const setActive = useMutation({
-    mutationFn: (args: { id: string; isActive: boolean }) => api(`/users/${args.id}/active`, { method: 'PATCH', body: { isActive: args.isActive } }),
+    mutationFn: (args: { id: string; isActive: boolean }) =>
+      api(`/users/${args.id}/active`, { method: 'PATCH', body: { isActive: args.isActive } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.users }),
+    onError: (err) => toast.error(errorMessage(err)),
   });
-  const propertyName = (id: string) => properties.find((p) => p.id === id)?.name ?? '';
+  const names = new Map(properties.data?.map((p) => [p.id, p.name]));
+  const propertyName = (id: string) => names.get(id) ?? 'Tòa không còn trong danh sách';
 
   return (
     <>
@@ -31,158 +38,173 @@ export function UsersPage() {
         title="Nhân viên"
         description="Quản lý tòa và lễ tân chỉ thấy các tòa được gán."
         actions={
-          <Button onClick={() => setOpen(true)}>
-            <Plus className="size-4" /> Thêm nhân viên
+          <Button className="max-md:min-h-11" onClick={() => setDialog('create')}>
+            <Plus /> Thêm nhân viên
           </Button>
         }
       />
-      {error ? (
-        <ErrorBlock error={error} />
-      ) : isLoading ? (
+      {error || properties.error ? (
+        <ErrorBlock error={error ?? properties.error} />
+      ) : isLoading || properties.isLoading ? (
         <LoadingBlock />
       ) : (
         <Panel>
-          <DataTable>
-            <thead>
-              <tr>
-                <th>Họ tên</th>
-                <th>Vai trò</th>
-                <th>Tòa phụ trách</th>
-                <th className="max-sm:hidden">Đăng nhập gần nhất</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {data.map((u) => (
-                <tr key={u.id}>
-                  <td>
-                    <div className="font-medium">{u.fullName}</div>
-                    <div className="text-xs text-muted-foreground">{u.email}</div>
-                  </td>
-                  <td>{ROLE_LABELS[u.role]}</td>
-                  <td className="text-muted-foreground">
-                    {u.role === 'owner' ? (
-                      'Tất cả'
-                    ) : (
-                      <>
-                        {u.propertyIds.map(propertyName).join(', ')}
-                        {u.viewPropertyIds.length > 0 && (
-                          <div className="text-xs text-muted-foreground">Chỉ xem: {u.viewPropertyIds.map(propertyName).join(', ')}</div>
-                        )}
-                      </>
-                    )}
-                  </td>
-                  <td className="text-muted-foreground max-sm:hidden">{formatDateTime(u.lastLoginAt)}</td>
-                  <td className="text-right">
-                    {!u.isActive && <Pill tone="red" className="mr-2">Đã khóa</Pill>}
-                    {u.id !== me.id && (
-                      <Button size="sm" variant="ghost" onClick={() => setActive.mutate({ id: u.id, isActive: !u.isActive })}>
-                        {u.isActive ? 'Khóa' : 'Mở khóa'}
+          <ul className="divide-y">
+            {data.map((u) => (
+              <li key={u.id} className="grid min-w-0 gap-3 p-4 text-sm lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-center">
+                <div className="min-w-0 wrap-anywhere">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">{u.fullName}</span>
+                    <Pill>{ROLE_LABELS[u.role]}</Pill>
+                    {!u.isActive && <Pill tone="red">Đã khóa</Pill>}
+                  </div>
+                  <div className="mt-1 text-muted-foreground">{u.email}</div>
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    {u.lastLoginAt ? `Đăng nhập gần nhất lúc ${formatDateTime(u.lastLoginAt)}` : 'Chưa đăng nhập'}
+                  </div>
+                </div>
+                <div className="space-y-1.5 wrap-anywhere">
+                  {u.role === 'owner' && 'Tất cả các tòa'}
+                  {u.propertyIds.length > 0 && (
+                    <div><Pill tone="green" className="mr-2">Vận hành</Pill>{u.propertyIds.map(propertyName).join(', ')}</div>
+                  )}
+                  {u.viewPropertyIds.length > 0 && (
+                    <div><Pill tone="blue" className="mr-2">Chỉ xem</Pill>{u.viewPropertyIds.map(propertyName).join(', ')}</div>
+                  )}
+                </div>
+                {u.id !== me.id && (
+                  <div className="flex gap-2 lg:justify-end">
+                    {(u.role === 'manager' || u.role === 'staff') && (
+                      <Button variant="outline" className="max-md:min-h-11 max-md:flex-1" onClick={() => setDialog(u)}>
+                        <Pencil /> Sửa và phân tòa
                       </Button>
                     )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
+                    <Button
+                      variant="ghost"
+                      className="max-md:min-h-11"
+                      disabled={setActive.isPending}
+                      onClick={() => setActive.mutate({ id: u.id, isActive: !u.isActive })}
+                    >
+                      {u.isActive ? 'Khóa' : 'Mở khóa'}
+                    </Button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
         </Panel>
       )}
-      <CreateUserDialog open={open} onClose={() => setOpen(false)} />
+      {dialog && <UserDialog employee={dialog === 'create' ? undefined : dialog} onClose={() => setDialog(null)} />}
     </>
   );
 }
 
-function CreateUserDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+function UserDialog({ employee, onClose }: { employee?: UserSummary; onClose: () => void }) {
   const qc = useQueryClient();
   const { data: properties = [] } = useProperties();
-  const empty = {
-    email: '',
-    fullName: '',
-    password: '',
-    role: 'staff' as TenantRole,
-    propertyIds: [] as string[],
-    viewPropertyIds: [] as string[],
-  };
-  const [form, setForm] = useState(empty);
-  const create = useMutation({
-    mutationFn: (body: UserInput) => api('/users', { method: 'POST', body }),
+  const [form, setForm] = useState(() => ({
+    fullName: employee?.fullName ?? '',
+    email: employee?.email ?? '',
+    role: (employee?.role === 'manager' ? 'manager' : 'staff') as TenantRole,
+    propertyIds: employee?.propertyIds ?? [],
+    viewPropertyIds: employee?.viewPropertyIds ?? [],
+  }));
+  const [password, setPassword] = useState('');
+  const [validationError, setValidationError] = useState<string>();
+  const save = useMutation({
+    mutationFn: (body: UserInput | UserUpdate) => employee
+      ? api(`/users/${employee.id}`, { method: 'PATCH', body })
+      : api('/users', { method: 'POST', body }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: keys.users });
-      setForm(empty);
+      toast.success(employee ? 'Đã cập nhật nhân viên' : 'Đã tạo tài khoản');
       onClose();
     },
   });
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    create.mutate(form);
+    if (save.isPending) return;
+    const result = employee
+      ? userUpdateSchema.safeParse(form)
+      : userInputSchema.safeParse({ ...form, password });
+    if (!result.success) {
+      setValidationError(result.error.issues[0]?.message);
+      return;
+    }
+    setValidationError(undefined);
+    save.mutate(result.data);
   }
 
-  /** Quyền trên một tòa: không / vận hành / chỉ xem. */
-  function setAccess(id: string, access: '' | 'edit' | 'view') {
-    setForm((f) => ({
-      ...f,
-      propertyIds: access === 'edit' ? [...f.propertyIds.filter((p) => p !== id), id] : f.propertyIds.filter((p) => p !== id),
-      viewPropertyIds:
-        access === 'view' ? [...f.viewPropertyIds.filter((p) => p !== id), id] : f.viewPropertyIds.filter((p) => p !== id),
-    }));
+  function setAccess(id: string, access: '' | PropertyAccess) {
+    setForm((f) => {
+      const propertyIds = f.propertyIds.filter((p) => p !== id);
+      const viewPropertyIds = f.viewPropertyIds.filter((p) => p !== id);
+      if (access === 'edit') propertyIds.push(id);
+      if (access === 'view') viewPropertyIds.push(id);
+      return { ...f, propertyIds, viewPropertyIds };
+    });
   }
-  const accessOf = (id: string) => (form.propertyIds.includes(id) ? 'edit' : form.viewPropertyIds.includes(id) ? 'view' : '');
 
+  const missingProperty = form.role !== 'owner' && !form.propertyIds.length && !form.viewPropertyIds.length;
   return (
     <AppDialog
-      open={open}
-      onClose={onClose}
-      title="Thêm nhân viên"
+      open
+      onClose={() => !save.isPending && onClose()}
+      title={employee ? 'Sửa nhân viên' : 'Thêm nhân viên'}
       footer={
         <>
-          <Button variant="outline" onClick={onClose}>
-            Đóng
-          </Button>
-          <Button type="submit" form="user-form" disabled={create.isPending}>
-            Tạo tài khoản
+          <FormError message={validationError ?? (save.error ? errorMessage(save.error) : null)} />
+          <Button variant="outline" onClick={onClose} disabled={save.isPending}>Đóng</Button>
+          <Button type="submit" form="user-form" disabled={save.isPending || missingProperty}>
+            {save.isPending ? 'Đang lưu…' : employee ? 'Lưu thay đổi' : 'Tạo tài khoản'}
           </Button>
         </>
       }
     >
       <form id="user-form" onSubmit={onSubmit} className="space-y-4">
-        <FormError message={create.error ? errorMessage(create.error) : null} />
         <FormField label="Họ tên">
           <Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required />
         </FormField>
         <FormField label="Email đăng nhập">
           <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
         </FormField>
-        <FormField label="Mật khẩu" hint="Tối thiểu 8 ký tự. Gửi cho nhân viên qua kênh riêng.">
-          <Input type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={8} />
-        </FormField>
+        {!employee && (
+          <FormField label="Mật khẩu" hint="Tối thiểu 8 ký tự. Gửi cho nhân viên qua kênh riêng.">
+            <Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} />
+          </FormField>
+        )}
         <FormField label="Vai trò">
           <NativeSelect value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as TenantRole })}>
-            {TENANT_ROLES.map((r) => (
-              <NativeSelectOption key={r} value={r}>
-                {ROLE_LABELS[r]}
-              </NativeSelectOption>
+            {TENANT_ROLES.filter((r) => !employee || r !== 'owner').map((r) => (
+              <NativeSelectOption key={r} value={r}>{ROLE_LABELS[r]}</NativeSelectOption>
             ))}
           </NativeSelect>
         </FormField>
         {form.role !== 'owner' && (
           <fieldset className="space-y-2">
-            <legend className="text-sm font-medium text-slate-700">Tòa phụ trách</legend>
-            <p className="text-xs text-muted-foreground">Chỉ xem: thấy lịch để tránh nhận trùng khách, không sửa được booking.</p>
-            {properties.map((p) => (
-              <div key={p.id} className="flex items-center justify-between gap-2 text-sm">
-                <span>{p.name}</span>
-                <NativeSelect
-                  className="w-36"
-                  value={accessOf(p.id)}
-                  onChange={(e) => setAccess(p.id, e.target.value as '' | 'edit' | 'view')}
-                >
-                  <NativeSelectOption value="">Không</NativeSelectOption>
-                  <NativeSelectOption value="edit">Vận hành</NativeSelectOption>
-                  <NativeSelectOption value="view">Chỉ xem</NativeSelectOption>
-                </NativeSelect>
-              </div>
-            ))}
+            <legend className="text-sm font-semibold">Tòa phụ trách</legend>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Chọn ít nhất một tòa. Quyền chỉ xem vẫn cho phép xem doanh thu của tòa đó.
+            </p>
+            {!properties.length && <p className="text-sm">Hãy thêm tòa trước khi phân công nhân viên.</p>}
+            <div className="divide-y">
+              {properties.map((p) => (
+                <div key={p.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <label htmlFor={`grant-${p.id}`} className="min-w-0 wrap-anywhere">{p.name}</label>
+                  <NativeSelect
+                    id={`grant-${p.id}`}
+                    className="w-36 shrink-0"
+                    value={form.propertyIds.includes(p.id) ? 'edit' : form.viewPropertyIds.includes(p.id) ? 'view' : ''}
+                    onChange={(e) => setAccess(p.id, e.target.value as '' | PropertyAccess)}
+                  >
+                    <NativeSelectOption value="">Không</NativeSelectOption>
+                    <NativeSelectOption value="edit">Vận hành</NativeSelectOption>
+                    <NativeSelectOption value="view">Chỉ xem</NativeSelectOption>
+                  </NativeSelect>
+                </div>
+              ))}
+            </div>
           </fieldset>
         )}
       </form>
