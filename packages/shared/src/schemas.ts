@@ -162,6 +162,7 @@ const guestEmail = z
   .transform((v) => (v === '' ? null : v));
 
 const bookingFields = {
+  requestId: z.uuid().optional(),
   roomId: z.uuid(),
   kind: z.enum(BOOKING_KINDS),
   /** Bắt buộc với đặt phòng (reservation). */

@@ -54,7 +54,9 @@ Các bước lần đầu:
 - Build command: `npx pnpm@11 install --frozen-lockfile && npx pnpm@11 turbo run build --filter=@mestay/web`
 - Output directory: `apps/web/dist`
 - Biến: `VITE_API_URL`, `VITE_ENABLE_ICAL_SYNC`, `NODE_VERSION=24`, `SKIP_DEPENDENCY_INSTALL=true` (lệnh build đã tự cài bằng pnpm 11)
-- Khi dùng Wrangler, [wrangler.jsonc](../apps/web/wrangler.jsonc) phục vụ `apps/web/dist` với chế độ `single-page-application`. Giữ `/sw.js`, `/manifest.webmanifest` và các biểu tượng PNG ở gốc tên miền. Các URL này phải trả về đúng tệp tĩnh.
+- Khi dùng Wrangler, [wrangler.jsonc](../apps/web/wrangler.jsonc) phục vụ `apps/web/dist` với chế độ `single-page-application`. Giữ `/version.json`, `/sw.js`, `/manifest.webmanifest` và các biểu tượng PNG ở gốc tên miền. Các URL này phải trả về đúng tệp tĩnh.
+
+Triển khai API với migration `0003_booking_request_id` trước khi phát hành web có tính năng tra cứu lần lưu. Đảm bảo `/version.json` và trang HTML cùng bản build, tránh đặt quy tắc cache dài hạn cho hai tệp này.
 
 ### Cài MeStay trên điện thoại
 
@@ -63,7 +65,7 @@ Mở `https://app.mestay.io.vn` khi có mạng. Nút **Cài MeStay** nằm ở t
 - **Android** — Trong Chrome, nhấn **Cài MeStay** khi trình duyệt cho phép cài đặt. Cũng có thể chọn cài ứng dụng trong menu Chrome.
 - **iPhone và iPad** — Trong Safari, nhấn **Chia sẻ** → **Thêm vào Màn hình chính**, bật **Mở dưới dạng ứng dụng web** nếu có rồi nhấn **Thêm**.
 
-Mở MeStay từ biểu tượng trên màn hình chính. Khi mất mạng, ứng dụng chặn thao tác ghi và tự kết nối lại khi có mạng. Nếu mất mạng trong lúc lưu, hãy kiểm tra lịch phòng trước khi thử lưu lần nữa.
+Mở MeStay từ biểu tượng trên màn hình chính. Khi mất mạng, ứng dụng chặn thao tác ghi và tự kết nối lại khi có mạng. Nếu mất kết nối khi tạo hoặc sửa booking, giữ biểu mẫu đang mở để MeStay kiểm tra kết quả khi có mạng. Khi chưa xác minh được, dùng **Kiểm tra lại**. Nếu đã đóng app, kiểm tra lịch trước khi nhập lại. Bản nháp chỉ nằm trong bộ nhớ khi trang vẫn mở. Khi có phiên bản mới, hoàn tất thao tác rồi chọn **Cập nhật**.
 
 ## Cloudflare Pages (landing)
 

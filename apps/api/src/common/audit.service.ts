@@ -1,6 +1,7 @@
 import { auditLogs, type AuditChanges, type DbExecutor } from '@mestay/db';
 import type { AuditAction } from '@mestay/shared';
 import { Injectable } from '@nestjs/common';
+import { rethrowPgError } from './pg-errors';
 import type { RequestUser } from './request-user';
 
 export type AuditEntity = 'booking' | 'room' | 'property' | 'user' | 'tenant' | 'sales_channel';
@@ -9,6 +10,7 @@ export interface AuditEntry {
   action: AuditAction | 'set_listings' | 'close_channel' | 'reopen_channel' | 'set_channels';
   entityType: AuditEntity;
   entityId: string;
+  requestId?: string;
   propertyId?: string | null;
   changes?: AuditChanges | null;
   snapshot?: Record<string, unknown> | null;
@@ -54,19 +56,25 @@ export function snapshotOf(row: Record<string, unknown>): Record<string, unknown
 @Injectable()
 export class AuditService {
   async log(tx: DbExecutor, user: RequestUser, entry: AuditEntry) {
-    await tx.insert(auditLogs).values({
-      tenantId: user.tenantId,
-      actorId: user.id,
-      actorName: user.fullName,
-      actorRole: user.role,
-      action: entry.action,
-      entityType: entry.entityType,
-      entityId: entry.entityId,
-      propertyId: entry.propertyId ?? null,
-      changes: entry.changes ?? null,
-      snapshot: entry.snapshot ?? null,
-      ip: user.ip,
-      userAgent: user.userAgent?.slice(0, 500) ?? null,
-    });
+    try {
+      await tx.insert(auditLogs).values({
+        tenantId: user.tenantId,
+        actorId: user.id,
+        requestId: entry.requestId,
+        actorName: user.fullName,
+        actorRole: user.role,
+        action: entry.action,
+        entityType: entry.entityType,
+        entityId: entry.entityId,
+        propertyId: entry.propertyId ?? null,
+        changes: entry.changes ?? null,
+        snapshot: entry.snapshot ?? null,
+        ip: user.ip,
+        userAgent: user.userAgent?.slice(0, 500) ?? null,
+      });
+    } catch (error) {
+      if (!entry.requestId) throw error;
+      rethrowPgError(error, { unique: 'Yêu cầu này đã được ghi nhận. Vui lòng kiểm tra lại kết quả lưu.' });
+    }
   }
 }

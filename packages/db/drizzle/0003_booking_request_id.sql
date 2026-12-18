@@ -1,0 +1,2 @@
+ALTER TABLE "audit_logs" ADD COLUMN "request_id" uuid;--> statement-breakpoint
+CREATE UNIQUE INDEX "audit_logs_request_unique" ON "audit_logs" USING btree ("tenant_id","actor_id","request_id") WHERE "audit_logs"."request_id" is not null;

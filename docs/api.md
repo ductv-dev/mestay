@@ -10,7 +10,7 @@
 |---|---|---|---|
 | GET | `/health` | Công khai | `{ ok: true }`; kiểm tra kết nối DB |
 | POST | `/auth/login` | Công khai | `loginSchema` → `LoginResponse`; 401 sai thông tin, 429 khi bị khóa tạm |
-| GET | `/auth/me` | Đã đăng nhập | `AuthUser` |
+| GET | `/auth/me` | Đã đăng nhập | `AuthUser` kèm `propertyAccess` giống lúc đăng nhập. Quản lý và lễ tân nhận ánh xạ ID tòa sang `edit` hoặc `view`. Chủ đầu tư và quản trị hệ thống nhận `null`. |
 | GET | `/channels` | Tenant | `TenantChannel[]`: mọi kênh đang hoạt động kèm `enabled` của tenant |
 | PUT | `/channels/enabled` | owner | `tenantChannelsInputSchema` (`enabledChannelIds`) |
 | GET | `/properties` | Tenant | `PropertySummary[]` (kèm `readOnly`) |
@@ -26,10 +26,11 @@
 | POST | `/rooms/:id/sync` | Tenant (edit) | Đồng bộ iCal phòng này ngay, trả kết quả từng feed |
 | GET | `/bookings` | Tenant | Query `bookingListQuerySchema` (`from`, `to`, `propertyId?`, `channelId?`, `q?`); booking chưa xóa giao với `[from, to]`, tối đa 1000 |
 | GET | `/bookings/deleted` | owner | Query `limit?` (≤ 200) → `DeletedBooking[]`, mới xóa trước |
+| GET | `/bookings/requests/:requestId` | Tenant | Kết quả lần lưu của chính người gửi. Trả `{ bookingId }` hoặc `{ bookingId: null }` nếu chưa ghi nhận hoặc người gửi không còn được xem tòa lúc ghi hay tòa hiện tại. |
 | GET | `/bookings/:id` | Tenant | `BookingDetail` (kèm danh sách kênh cần khóa lịch, phòng dùng chung mã). Owner xem được cả booking đã xóa |
 | GET | `/bookings/:id/history` | Tenant | `AuditLogEntry[]`, cũ trước |
-| POST | `/bookings` | Tenant (edit) | `bookingInputSchema` → `BookingDetail`; 409 nếu trùng lịch hoặc trùng mã đặt phòng |
-| PATCH | `/bookings/:id` | Tenant (edit) | `bookingUpdateSchema`, bắt buộc `version`; chuỗi rỗng = xóa giá trị, bỏ key = giữ nguyên; 409 nếu người khác vừa sửa |
+| POST | `/bookings` | Tenant (edit) | `bookingInputSchema` với `requestId?` (UUID) → `BookingDetail`; 409 nếu trùng lịch hoặc trùng mã đặt phòng |
+| PATCH | `/bookings/:id` | Tenant (edit) | `bookingUpdateSchema` với `requestId?` (UUID), bắt buộc `version`; chuỗi rỗng = xóa giá trị, bỏ key = giữ nguyên; 409 nếu người khác vừa sửa |
 | DELETE | `/bookings/:id` | Tenant (edit) | Xóa mềm (cũng là hủy booking); body `bookingReasonSchema` (`reason?`) không bắt buộc; 204 |
 | POST | `/bookings/:id/restore` | owner | Khôi phục booking đã xóa; 409 nếu phòng đã có booking khác |
 | PUT | `/bookings/:id/closures/:channelId` | Tenant (edit) | `bookingClosureSchema` (`closed`): đánh dấu đã khóa lịch trên kênh đó |

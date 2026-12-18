@@ -3,6 +3,7 @@ import type { AuthUser, LoginInput, LoginResponse } from '@mestay/shared';
 import { HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
+import { AccessService } from '../common/access.service';
 import { DB } from '../db/db.module';
 import type { RequestUser } from '../common/request-user';
 
@@ -31,6 +32,7 @@ export class AuthService {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly jwt: JwtService,
+    private readonly access: AccessService,
   ) {}
 
   async login(input: LoginInput, client: ClientInfo): Promise<LoginResponse> {
@@ -82,7 +84,7 @@ export class AuthService {
     const payload: JwtPayload = { sub: user.id };
     return {
       accessToken: await this.jwt.signAsync(payload),
-      user: toAuthUser(user),
+      user: await this.toAuthUser(user),
     };
   }
 
@@ -121,7 +123,7 @@ export class AuthService {
       with: { tenant: true },
     });
     if (!user) throw new UnauthorizedException();
-    return toAuthUser(user);
+    return this.toAuthUser(user);
   }
 
   private async failedFromIp(ip: string): Promise<number> {
@@ -146,22 +148,26 @@ export class AuthService {
       success,
     });
   }
-}
 
-function toAuthUser(user: {
-  id: string;
-  email: string;
-  fullName: string;
-  role: AuthUser['role'];
-  tenantId: string | null;
-  tenant: { name: string } | null;
-}): AuthUser {
-  return {
-    id: user.id,
-    email: user.email,
-    fullName: user.fullName,
-    role: user.role,
-    tenantId: user.tenantId,
-    tenantName: user.tenant?.name ?? null,
-  };
+  private async toAuthUser(user: {
+    id: string;
+    email: string;
+    fullName: string;
+    role: AuthUser['role'];
+    tenantId: string | null;
+    tenant: { name: string } | null;
+  }): Promise<AuthUser> {
+    const grants = user.tenantId
+      ? await this.access.grants({ id: user.id, tenantId: user.tenantId, role: user.role })
+      : null;
+    return {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role,
+      tenantId: user.tenantId,
+      tenantName: user.tenant?.name ?? null,
+      propertyAccess: grants ? Object.fromEntries([...grants].sort()) : null,
+    };
+  }
 }

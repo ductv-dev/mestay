@@ -18,7 +18,7 @@ export class AccessService {
   constructor(@Inject(DB) private readonly db: Database) {}
 
   /** Tòa được gán và quyền trên từng tòa. null = không giới hạn (owner). */
-  async grants(user: TenantUser): Promise<Map<string, 'edit' | 'view'> | null> {
+  async grants(user: Pick<TenantUser, 'id' | 'role' | 'tenantId'>): Promise<Map<string, 'edit' | 'view'> | null> {
     if (user.role === 'owner') return null;
     const rows = await this.db
       .select({ propertyId: userPropertyAccess.propertyId, access: userPropertyAccess.access })

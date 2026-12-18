@@ -49,6 +49,11 @@ export class BookingsController {
     return this.service.listDeleted(user, query.limit);
   }
 
+  @Get('requests/:requestId')
+  receipt(@TenantUserParam() user: TenantUser, @Param('requestId', ParseUUIDPipe) requestId: string) {
+    return this.service.receipt(user, requestId);
+  }
+
   @Get(':id')
   get(@TenantUserParam() user: TenantUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.service.detail(user, id);

@@ -470,6 +470,7 @@ export const auditLogs = pgTable(
   {
     id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
     tenantId: uuid('tenant_id').references(() => tenants.id, { onDelete: 'cascade' }),
+    requestId: uuid('request_id'),
     actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
     /** Lưu cố định tên và vai trò lúc thao tác. */
     actorName: text('actor_name').notNull(),
@@ -486,6 +487,9 @@ export const auditLogs = pgTable(
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [
+    uniqueIndex('audit_logs_request_unique')
+      .on(t.tenantId, t.actorId, t.requestId)
+      .where(sql`${t.requestId} is not null`),
     index('audit_logs_entity_idx').on(t.tenantId, t.entityType, t.entityId, t.createdAt),
     index('audit_logs_tenant_idx').on(t.tenantId, t.createdAt),
   ],

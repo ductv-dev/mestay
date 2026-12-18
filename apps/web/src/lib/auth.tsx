@@ -1,8 +1,16 @@
 import type { AuthUser, LoginInput, LoginResponse } from '@mestay/shared';
-import { onlineManager, useQueryClient } from '@tanstack/react-query';
+import { onlineManager, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ConnectionDialog } from '@/components/common/connection-dialog';
+import { toast } from 'sonner';
 import { api, tokenStore } from './api';
+import { SYNC_INTERVAL } from './sync';
+
+const sessionKey = ['session'] as const;
+
+export function accessScope(user: AuthUser) {
+  return JSON.stringify([user.id, user.tenantId, user.role, user.propertyAccess]);
+}
 
 interface AuthState {
   user: AuthUser | null;
@@ -16,61 +24,67 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [loading, setLoading] = useState(() => !!tokenStore.get());
-  const [failed, setFailed] = useState(false);
+  const [signedIn, setSignedIn] = useState(() => !!tokenStore.get());
   const online = useSyncExternalStore(onlineManager.subscribe, () => onlineManager.isOnline());
+  const session = useQuery({
+    queryKey: sessionKey,
+    queryFn: () => api<AuthUser>('/auth/me'),
+    enabled: signedIn,
+    retry: false,
+    refetchInterval: SYNC_INTERVAL,
+  });
+  const loading = signedIn && !user;
 
   useEffect(() => {
-    if (!online) {
-      setFailed(false);
-      return;
+    if (!signedIn || !session.data || session.data === user) return;
+    if (user && accessScope(user) !== accessScope(session.data)) {
+      // Gỡ cả dữ liệu các màn hình đang đóng trước khi hiển thị phạm vi mới.
+      queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== sessionKey[0] });
+      queryClient.getMutationCache().clear();
+      toast.info('Quyền truy cập đã thay đổi. MeStay đã tải lại dữ liệu.');
     }
-    if (!loading || failed) return;
-    let cancelled = false;
-    api<AuthUser>('/auth/me')
-      .then((currentUser) => {
-        if (cancelled) return;
-        setUser(currentUser);
-        setLoading(false);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        // api() đã xóa token nếu nhận 401. Lỗi mạng không làm mất phiên đăng nhập.
-        if (!tokenStore.get()) setLoading(false);
-        else setFailed(true);
-      });
-    return () => { cancelled = true; };
-  }, [loading, online, failed]);
+    setUser(session.data);
+  }, [session.data, user, signedIn, queryClient]);
 
-  const logout = useCallback(() => {
-    tokenStore.clear();
+  const reset = useCallback(() => {
     setUser(null);
+    setSignedIn(!!tokenStore.get());
     queryClient.clear();
   }, [queryClient]);
 
+  const logout = useCallback(() => {
+    tokenStore.clear();
+    reset();
+  }, [reset]);
+
   useEffect(() => {
-    const onUnauthorized = () => {
-      setLoading(false);
-      setFailed(false);
-      setUser(null);
-      queryClient.clear();
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'mestay.token' || e.key === null) reset();
     };
-    window.addEventListener('mestay:unauthorized', onUnauthorized);
-    return () => window.removeEventListener('mestay:unauthorized', onUnauthorized);
-  }, [queryClient]);
+    window.addEventListener('mestay:unauthorized', reset);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('mestay:unauthorized', reset);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [reset]);
 
   const login = useCallback(async (input: LoginInput) => {
     const res = await api<LoginResponse>('/auth/login', { method: 'POST', body: input });
     tokenStore.set(res.accessToken);
+    queryClient.setQueryData(sessionKey, res.user);
+    setSignedIn(true);
     setUser(res.user);
     return res.user;
-  }, []);
+  }, [queryClient]);
 
   const value = useMemo(() => ({ user, loading, login, logout }), [user, loading, login, logout]);
   return (
     <AuthContext.Provider value={value}>
       {children}
-      {(!online || failed) && <ConnectionDialog online={online} retry={() => setFailed(false)} />}
+      {(!online || (loading && session.isError)) && (
+        <ConnectionDialog online={online} retry={() => void session.refetch()} />
+      )}
     </AuthContext.Provider>
   );
 }

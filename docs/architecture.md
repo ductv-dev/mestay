@@ -74,8 +74,11 @@ Chỉ có **một service API** (không tách worker). Job đồng bộ iCal ch�
 ## Web
 
 - **PWA** dùng `public/manifest.webmanifest` và `public/sw.js`. Service worker chỉ xử lý điều hướng trong app, bỏ qua API và trả trang báo mất mạng khi không tải được trang. Ứng dụng dùng `cache: 'no-store'` cho API. TanStack Query chỉ giữ dữ liệu trong bộ nhớ, tải lại các truy vấn đang dùng khi có mạng và không xếp hàng thao tác ghi.
+- **Đồng bộ** lịch, danh sách và chi tiết booking, phòng trong biểu mẫu, tổng quan hôm nay và `/auth/me` mỗi 20 giây khi app ở tiền cảnh. Khi quay lại app hoặc có mạng, tải lại các truy vấn đang dùng. Khi vai trò hoặc quyền tòa thay đổi, xóa dữ liệu cũ trong bộ nhớ và khởi tạo lại màn hình được bảo vệ.
+- **Lưu booking** có giới hạn chờ 15 giây như các yêu cầu API khác. Mỗi lần lưu dùng một UUID. Nếu mất phản hồi, chỉ gửi yêu cầu đọc để đối chiếu nhật ký. Khi người dùng thử lưu lại cùng dữ liệu, dùng lại mã lần lưu để tránh ghi hai lần. Khi phiên bản trên máy chủ thay đổi, giữ bản nháp và chờ người dùng xác nhận trước khi nạp bản mới.
+- **Cập nhật ứng dụng** so sánh tên tệp JavaScript đang chạy với `/version.json` do Vite tạo mỗi lần build. Kiểm tra khi mở app, khi quay lại và mỗi 5 phút ở tiền cảnh. Người dùng chọn thời điểm tải lại. Nếu JavaScript không tải được, HTML vẫn có nút thử lại.
 - **Định tuyến** (`main.tsx`): `/login`; nhóm route tenant (`/`, `/calendar`, `/bookings`, `/bookings/deleted`, `/properties`, `/properties/:id`, `/rooms/:id`, `/reports`, `/users`, `/channels`); nhóm `/admin/tenants`, `/admin/channels` cho super_admin. `RequireAuth` chuyển hướng theo vai trò.
-- **Gọi API**: `lib/api.ts`. Token lưu `localStorage` (`mestay.token`); gặp 401 thì xóa token và phát sự kiện `mestay:unauthorized` để `AuthProvider` đăng xuất.
+- **Gọi API**: `lib/api.ts`. Token lưu `localStorage` (`mestay.token`); gặp 401 của phiên hiện tại thì xóa token và phát sự kiện `mestay:unauthorized` để `AuthProvider` đăng xuất.
 - **Dữ liệu**: mọi query/mutation nằm trong `lib/queries.ts` (TanStack Query). Sau khi sửa booking phải invalidate `bookings`, `calendar`, `reports`, `sync-conflicts`.
 - **Dev**: Vite proxy `/api` sang `http://localhost:3000`, nên `VITE_API_URL` để trống. Production đặt `VITE_API_URL=https://api.mestay.io.vn`.
 - **Feature flag**: `lib/features.ts` (`VITE_ENABLE_ICAL_SYNC`).

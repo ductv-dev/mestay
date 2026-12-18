@@ -1,4 +1,4 @@
-import { endOfMonth, startOfMonth, todayIso, type ChannelRef, type RevenueBreakdown } from '@mestay/shared';
+import { endOfMonth, startOfMonth, type ChannelRef, type RevenueBreakdown } from '@mestay/shared';
 import { useState } from 'react';
 import { ChannelIcon } from '@/components/common/channel-icon';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Spinner, StatCard } from '@/components/common/page';
@@ -8,9 +8,12 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatNumber, formatPercent, formatShortDate, formatVND, isWeekend } from '@/lib/format';
 import { useChannels, useProperties, useRevenue } from '@/lib/queries';
+import { useTodayIso } from '@/lib/sync';
 
 export function ReportsPage() {
-  const [month, setMonth] = useState(todayIso().slice(0, 7));
+  const [selectedMonth, setMonth] = useState('');
+  const today = useTodayIso();
+  const month = selectedMonth || today.slice(0, 7);
   const [propertyId, setPropertyId] = useState('');
   const from = startOfMonth(`${month}-01`);
   const to = endOfMonth(from);

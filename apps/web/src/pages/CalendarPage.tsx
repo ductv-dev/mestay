@@ -3,27 +3,31 @@ import { ChevronLeft, ChevronRight, LockKeyhole, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { BookingDialog, type BookingDefaults } from '@/components/BookingDialog';
 import { ChannelIcon } from '@/components/common/channel-icon';
-import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Spinner } from '@/components/common/page';
+import { EmptyState, ErrorBlock, LoadingBlock, PageHeader } from '@/components/common/page';
+import { SyncStatus } from '@/components/common/sync-status';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Card } from '@/components/ui/card';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { formatShortDate, isWeekend, weekday } from '@/lib/format';
 import { useCalendar, useChannels, useProperties } from '@/lib/queries';
+import { useTodayIso } from '@/lib/sync';
 import { useIsMobile } from '@/lib/use-mobile';
 import { cn } from '@/lib/utils';
 
 export function CalendarPage() {
-  const today = todayIso();
+  const today = useTodayIso();
   const isMobile = useIsMobile();
   // Điện thoại: ô nhỏ hơn, cột tên phòng hẹp hơn.
   const cell = isMobile ? 56 : 64;
   const roomCol = isMobile ? 68 : 152;
-  const [from, setFrom] = useState(() => addDays(today, -1));
+  const [selectedFrom, setFrom] = useState('');
+  const from = selectedFrom || addDays(today, -1);
   const [days, setDays] = useState(() => (window.matchMedia('(max-width: 767px)').matches ? 14 : 21));
   const [propertyId, setPropertyId] = useState('');
   const to = addDays(from, days - 1);
-  const { data, isLoading, isFetching, error } = useCalendar(from, to, propertyId || undefined);
+  const sync = useCalendar(from, to, propertyId || undefined);
+  const { data, isLoading, error } = sync;
   const { data: properties = [] } = useProperties();
   const [dialog, setDialog] = useState<{ bookingId?: string; defaults?: BookingDefaults } | null>(null);
 
@@ -47,7 +51,7 @@ export function CalendarPage() {
         description={isMobile ? undefined : 'Tất cả booking từ mọi kênh trên một màn hình. Bấm ô trống để tạo booking.'}
         actions={
           isMobile ? undefined : (
-            <Button size="lg" onClick={() => setDialog({ defaults: { checkIn: today } })}>
+            <Button size="lg" onClick={() => setDialog({ defaults: { checkIn: todayIso() } })}>
               <Plus /> Tạo booking
             </Button>
           )
@@ -59,7 +63,7 @@ export function CalendarPage() {
           <Button variant="outline" size="icon-lg" onClick={() => setFrom(addDays(from, -step))} aria-label="Lùi">
             <ChevronLeft />
           </Button>
-          <Button variant="outline" size="lg" onClick={() => setFrom(addDays(today, -1))}>
+          <Button variant="outline" size="lg" onClick={() => setFrom('')}>
             Hôm nay
           </Button>
           <Button variant="outline" size="icon-lg" onClick={() => setFrom(addDays(from, step))} aria-label="Tới">
@@ -85,8 +89,8 @@ export function CalendarPage() {
             </NativeSelectOption>
           ))}
         </NativeSelect>
-        {isFetching && <Spinner />}
       </div>
+      <SyncStatus query={sync} />
       <Legend />
 
       {error ? (
@@ -178,7 +182,7 @@ export function CalendarPage() {
       <Button
         size="icon-lg"
         className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full shadow-lg md:hidden [&_svg:not([class*='size-'])]:size-6"
-        onClick={() => setDialog({ defaults: { checkIn: today } })}
+        onClick={() => setDialog({ defaults: { checkIn: todayIso() } })}
         aria-label="Tạo booking"
       >
         <Plus />

@@ -3,6 +3,7 @@ import type {
   Booking,
   BookingDetail,
   BookingInput,
+  BookingReceipt,
   BookingUpdate,
   CalendarResponse,
   DeletedBooking,
@@ -17,12 +18,14 @@ import type {
 import { todayIso } from '@mestay/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
+import { SYNC_INTERVAL } from './sync';
 
 export const keys = {
   properties: ['properties'] as const,
   property: (id: string) => ['properties', id] as const,
   room: (id: string) => ['rooms', id] as const,
   bookings: ['bookings'] as const,
+  receipt: (id: string | null) => ['booking-receipt', id] as const,
   calendar: ['calendar'] as const,
   reports: ['reports'] as const,
   conflicts: ['sync-conflicts'] as const,
@@ -52,9 +55,9 @@ export const useChannels = () =>
 
 export const useCalendar = (from: string, to: string, propertyId?: string) =>
   useQuery({
+    refetchInterval: SYNC_INTERVAL,
     queryKey: [...keys.calendar, from, to, propertyId ?? ''],
     queryFn: () => api<CalendarResponse>('/calendar', { query: { from, to, propertyId } }),
-    placeholderData: (prev) => prev,
   });
 
 /** Danh sách tòa + phòng đang hoạt động, dùng cho ô chọn phòng. */
@@ -66,7 +69,8 @@ export const useRoomOptions = () =>
       const res = await api<CalendarResponse>('/calendar', { query: { from: today, to: today } });
       return res.properties;
     },
-    staleTime: 60_000,
+    refetchOnMount: 'always',
+    refetchInterval: SYNC_INTERVAL,
   });
 
 export const useBookings = (query: {
@@ -77,9 +81,9 @@ export const useBookings = (query: {
   q?: string;
 }) =>
   useQuery({
+    refetchInterval: SYNC_INTERVAL,
     queryKey: [...keys.bookings, query],
     queryFn: () => api<Booking[]>('/bookings', { query }),
-    placeholderData: (prev) => prev,
   });
 
 export const useBooking = (id: string | null) =>
@@ -87,7 +91,25 @@ export const useBooking = (id: string | null) =>
     queryKey: [...keys.bookings, 'detail', id],
     queryFn: () => api<BookingDetail>(`/bookings/${id}`),
     enabled: !!id,
+    gcTime: 0,
+    refetchInterval: SYNC_INTERVAL,
+    refetchOnMount: 'always',
   });
+
+export function useBookingReceipt(requestId: string | null) {
+  return useQuery({
+    queryKey: keys.receipt(requestId),
+    enabled: !!requestId,
+    queryFn: async () => {
+      const result = await api<BookingReceipt>(`/bookings/requests/${requestId}`);
+      if (result.bookingId !== null && typeof result.bookingId !== 'string') {
+        throw new Error('Chưa xác minh được kết quả lưu.');
+      }
+      return result;
+    },
+    retry: false,
+  });
+}
 
 export const useBookingHistory = (id: string | null, enabled = true) =>
   useQuery({
@@ -106,15 +128,15 @@ export const useRevenue = (from: string, to: string, propertyId?: string) =>
   useQuery({
     queryKey: [...keys.reports, 'revenue', from, to, propertyId ?? ''],
     queryFn: () => api<RevenueReport>('/reports/revenue', { query: { from, to, propertyId } }),
-    placeholderData: (prev) => prev,
   });
 
-export const useToday = () =>
-  useQuery({
-    queryKey: [...keys.reports, 'today'],
+export function useToday(today: string) {
+  return useQuery({
+    queryKey: [...keys.reports, 'today', today],
     queryFn: () => api<TodaySummary>('/reports/today'),
-    refetchInterval: 60_000,
+    refetchInterval: SYNC_INTERVAL,
   });
+}
 
 export const useConflicts = () =>
   useQuery({
@@ -124,7 +146,7 @@ export const useConflicts = () =>
   });
 
 /** Sau khi booking thay đổi thì làm mới mọi màn hình liên quan. */
-function useInvalidateBookingViews() {
+export function useInvalidateBookingViews() {
   const qc = useQueryClient();
   return () =>
     Promise.all([
@@ -142,7 +164,7 @@ export function useSaveBooking() {
       args.id
         ? api<BookingDetail>(`/bookings/${args.id}`, { method: 'PATCH', body: args.data })
         : api<BookingDetail>('/bookings', { method: 'POST', body: args.data }),
-    onSuccess: invalidate,
+    onSuccess: () => { void invalidate(); },
   });
 }
 

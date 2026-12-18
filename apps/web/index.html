@@ -13,7 +13,27 @@
     <title>MeStay</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main style="max-width:22rem;margin:auto;padding:25vh 1.5rem;text-align:center;font:1rem/1.5 system-ui">
+        <strong style="color:#0f766e">MeStay</strong>
+        <p>Đang mở ứng dụng…</p>
+        <div id="startup-retry" hidden>
+          <p>MeStay chưa tải được. Hãy kiểm tra kết nối và thử lại.</p>
+          <button onclick="location.reload()" style="background:#0f766e;color:white;border:0;border-radius:12px;padding:12px 24px;font:inherit">Thử lại</button>
+        </div>
+      </main>
+    </div>
+    <script>
+      function showRetry() {
+        const retry = document.getElementById('startup-retry')
+        if (retry) {
+          retry.previousElementSibling.hidden = true
+          retry.hidden = false
+        }
+      }
+      window.addEventListener('error', showRetry, true)
+      setTimeout(showRetry, 5000)
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

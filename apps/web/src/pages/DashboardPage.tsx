@@ -1,20 +1,23 @@
-import { endOfMonth, startOfMonth, todayIso, type Booking } from '@mestay/shared';
+import { endOfMonth, startOfMonth, type Booking } from '@mestay/shared';
 import { AlertTriangle, Check } from 'lucide-react';
 import { useState } from 'react';
 import { BookingDialog } from '@/components/BookingDialog';
 import { BookingList } from '@/components/BookingList';
 import { ChannelBadge } from '@/components/common/channel-badge';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, StatCard } from '@/components/common/page';
+import { SyncStatus } from '@/components/common/sync-status';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useUser } from '@/lib/auth';
 import { formatDate, formatDateTime, formatPercent, formatVND } from '@/lib/format';
 import { useConflicts, useResolveConflict, useRevenue, useToday } from '@/lib/queries';
+import { useTodayIso } from '@/lib/sync';
 
 export function DashboardPage() {
   const user = useUser();
-  const today = todayIso();
-  const { data, isLoading, error } = useToday();
+  const today = useTodayIso();
+  const sync = useToday(today);
+  const { data, isLoading, error } = sync;
   const { data: conflicts = [] } = useConflicts();
   const { data: month } = useRevenue(startOfMonth(today), endOfMonth(today));
   const resolve = useResolveConflict();
@@ -23,6 +26,7 @@ export function DashboardPage() {
   return (
     <>
       <PageHeader title={`Xin chào, ${user.fullName}`} description={`Hôm nay ${formatDate(today)}`} />
+      <SyncStatus query={sync} />
       {error ? (
         <ErrorBlock error={error} />
       ) : isLoading || !data ? (

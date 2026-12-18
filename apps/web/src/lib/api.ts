@@ -15,6 +15,7 @@ export class ApiError extends Error {
     public status: number,
     message: string,
     public issues: ApiErrorBody['issues'] = [],
+    public outcomeUnknown = false,
   ) {
     super(message);
   }
@@ -34,9 +35,12 @@ export async function api<T>(
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
   }
   const token = tokenStore.get();
-  let res: Response;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  const writing = (options.method ?? 'GET') !== 'GET';
   try {
-    res = await fetch(url, {
+    const res = await fetch(url, {
+      signal: controller.signal,
       cache: 'no-store',
       method: options.method ?? 'GET',
       headers: {
@@ -45,24 +49,38 @@ export async function api<T>(
       },
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
-  } catch {
-    throw new ApiError(0, 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.');
+    if (res.status === 401 && token && tokenStore.get() === token) {
+      tokenStore.clear();
+      window.dispatchEvent(new Event('mestay:unauthorized'));
+    }
+    if (res.status === 204) return undefined as T;
+    if (res.status >= 500 || res.status === 408) {
+      throw new ApiError(res.status, 'Máy chủ MeStay tạm thời không phản hồi. Vui lòng thử lại.', [], writing);
+    }
+    const text = await res.text();
+    let data: unknown;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new ApiError(res.status, 'Phản hồi từ máy chủ không hợp lệ. Vui lòng thử lại.', [], writing && res.ok);
+    }
+    if (!res.ok) {
+      const body = data as Partial<ApiErrorBody> | undefined;
+      const message = Array.isArray(body?.message) ? body.message.join(', ') : body?.message;
+      throw new ApiError(res.status, message ?? `Lỗi ${res.status}`, body?.issues ?? []);
+    }
+    return data as T;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    const message = !navigator.onLine
+      ? 'Mất kết nối. Hãy thử lại khi có mạng.'
+      : controller.signal.aborted
+        ? 'Máy chủ phản hồi quá lâu. Vui lòng thử lại.'
+        : 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.';
+    throw new ApiError(0, message, [], writing);
+  } finally {
+    clearTimeout(timer);
   }
-
-  if (res.status === 401 && token) {
-    tokenStore.clear();
-    window.dispatchEvent(new Event('mestay:unauthorized'));
-  }
-  if (res.status === 204) return undefined as T;
-
-  const text = await res.text();
-  const data = text ? (JSON.parse(text) as unknown) : undefined;
-  if (!res.ok) {
-    const body = data as Partial<ApiErrorBody> | undefined;
-    const message = Array.isArray(body?.message) ? body.message.join(', ') : body?.message;
-    throw new ApiError(res.status, message ?? `Lỗi ${res.status}`, body?.issues ?? []);
-  }
-  return data as T;
 }
 
 export function errorMessage(error: unknown): string {

@@ -90,8 +90,9 @@ Ràng buộc quan trọng:
 `(booking_id, channel_id), closed_at, closed_by_id, reopened_at, reopened_by_id`: với mỗi booking, các kênh khác cần khóa lịch và đã khóa chưa. API tạo lại danh sách khi tạo booking hoặc khi đổi phòng/ngày/kênh.
 
 ### `audit_logs`: nhật ký
-`id (bigint), tenant_id, actor_id, actor_name, actor_role, action, entity_type, entity_id, property_id, changes, snapshot, ip, user_agent, created_at`.
+`id (bigint), tenant_id, actor_id, request_id, actor_name, actor_role, action, entity_type, entity_id, property_id, changes, snapshot, ip, user_agent, created_at`.
 - Ghi trong cùng transaction với thay đổi.
+- Khi tạo hoặc sửa booking, `request_id` là UUID tùy chọn. Chỉ mục duy nhất trên `(tenant_id, actor_id, request_id)` khi mã khác NULL khiến giao dịch ghi trùng phải rollback. Kể cả khi chỉ tăng phiên bản, yêu cầu có mã vẫn ghi nhật ký để xác nhận kết quả.
 - `changes`: `{ field: [cũ, mới] }`; `snapshot`: bản chụp đầy đủ khi tạo hoặc xóa.
 - Tên và vai trò người thao tác lưu cố định tại thời điểm thao tác.
 - **Chỉ được thêm**: trigger `audit_logs_no_update_delete` (migration 0001) chặn UPDATE và DELETE.
@@ -124,6 +125,6 @@ Sự kiện iCal từ OTA không ghi được vì phòng đã có booking: `room
 4. Thứ Drizzle không biểu diễn được (EXCLUDE, trigger, extension, dữ liệu ban đầu) thì tạo migration rỗng: `pnpm --filter @mestay/db exec drizzle-kit generate --custom --name <tên>` rồi viết SQL tay.
 5. `pnpm db:migrate`. Production chạy tự động trước mỗi lần deploy (pre-deploy command của Railway).
 
-Hiện có ba migration: `0000_init` (sinh tự động), `0001_constraints_and_seed` (viết tay: chống trùng lịch, trigger nhật ký, 15 kênh bán) và `0002_remove_booking_status` (bỏ trạng thái và tiền đã trả; booking đã hủy/không đến được chuyển thành đã xóa). Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
+Hiện có bốn migration gồm `0000_init` (sinh tự động), `0001_constraints_and_seed` (viết tay: chống trùng lịch, trigger nhật ký, 15 kênh bán), `0002_remove_booking_status` (bỏ trạng thái và tiền đã trả; booking đã hủy/không đến được chuyển thành đã xóa) và `0003_booking_request_id` (mã lần lưu booking). Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
 
 **Từ khi có dữ liệu thật trên production: không sửa migration đã chạy**; luôn thêm migration mới.

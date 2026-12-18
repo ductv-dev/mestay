@@ -17,6 +17,11 @@ export interface AuthUser {
   role: Role;
   tenantId: string | null;
   tenantName: string | null;
+  propertyAccess: Record<string, PropertyAccess> | null;
+}
+
+export interface BookingReceipt {
+  bookingId: string | null;
 }
 
 export interface LoginResponse {

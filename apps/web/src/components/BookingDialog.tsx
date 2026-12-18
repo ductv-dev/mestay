@@ -11,9 +11,8 @@ import {
   type BookingUpdate,
   type RateMode,
 } from '@mestay/shared';
-import { useQueryClient } from '@tanstack/react-query';
 import { Check, History, RotateCcw, Trash2 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { ChannelIcon } from '@/components/common/channel-icon';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -26,11 +25,12 @@ import { ApiError, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
 import { formatDate, formatDateTime, formatVND } from '@/lib/format';
 import {
-  keys,
   useBooking,
   useBookingHistory,
+  useBookingReceipt,
   useChannels,
   useDeleteBooking,
+  useInvalidateBookingViews,
   useRestoreBooking,
   useRoomOptions,
   useSaveBooking,
@@ -111,22 +111,25 @@ function formFromBooking(b: BookingDetail): FormState {
 
 const toInt = (s: string, fallback: number) => (s.trim() === '' ? fallback : Math.max(0, Math.trunc(Number(s)) || 0));
 
-export function BookingDialog({
-  open,
-  onClose,
-  bookingId,
-  defaults,
-}: {
+interface BookingDialogProps {
   open: boolean;
   onClose: () => void;
   bookingId?: string | null;
   defaults?: BookingDefaults;
-}) {
+}
+
+export function BookingDialog(props: BookingDialogProps) {
+  return props.open ? <BookingEditor key={props.bookingId ?? 'new'} {...props} /> : null;
+}
+
+function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
   const user = useUser();
-  const qc = useQueryClient();
   const isEdit = !!bookingId;
-  const { data: booking, isLoading } = useBooking(open && bookingId ? bookingId : null);
-  const { data: roomOptions = [] } = useRoomOptions();
+  const detail = useBooking(bookingId ?? null);
+  const booking = detail.data;
+  const rooms = useRoomOptions();
+  const roomOptions = rooms.data ?? [];
+  const invalidate = useInvalidateBookingViews();
   const { data: channels = [], isLoading: loadingChannels, error: channelError } = useChannels();
   const save = useSaveBooking();
   const remove = useDeleteBooking();
@@ -137,17 +140,56 @@ export function BookingDialog({
   const [formError, setFormError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
 
+  const [base, setBase] = useState<BookingDetail>();
+  const submitting = useRef(false);
+  const [uncertain, setUncertain] = useState<string | null>(null);
+  const receipt = useBookingReceipt(uncertain);
+  const verified = !!receipt.data?.bookingId;
   useEffect(() => {
-    if (!open) return;
-    setErrors({});
+    if (!verified) return;
+    toast.success('Máy chủ đã xác nhận lưu booking.');
+    void invalidate();
+    onClose();
+  }, [verified, invalidate, onClose]);
+
+  // Giữ cả giá trị lẫn phiên bản gốc khi có bản nháp. Không ghép bản nháp với version mới.
+  const dirty = !!base && JSON.stringify(form) !== JSON.stringify(formFromBooking(base));
+  const conflict = !!base && !!booking && base.version !== booking.version;
+  const denied = detail.error instanceof ApiError && [403, 404].includes(detail.error.status);
+  const unavailable = denied || (isEdit && !base && !!detail.error);
+  const busy = save.isPending || remove.isPending || restore.isPending;
+  const checking = !!uncertain && (!receipt.isSuccess || receipt.isFetching || verified);
+
+  function loadBooking(next: BookingDetail) {
+    setBase(next);
+    setForm(formFromBooking(next));
     setFormError(null);
-    setShowHistory(false);
-    if (!isEdit) setForm(emptyForm(defaults));
-  }, [open, isEdit, defaults]);
+    setErrors({});
+    setUncertain(null);
+  }
 
   useEffect(() => {
-    if (booking) setForm(formFromBooking(booking));
-  }, [booking]);
+    if (denied && base) {
+      setBase(undefined);
+      setForm(emptyForm());
+      setShowHistory(false);
+    } else if (booking && detail.isSuccess && !dirty && !busy && !uncertain && (!base || conflict)) {
+      loadBooking(booking);
+    }
+  }, [booking, dirty, busy, uncertain, denied, base, conflict, detail.isSuccess]);
+
+  async function reloadBooking() {
+    const result = await confirm({
+      title: 'Nạp phiên bản mới?',
+      description: 'Các thay đổi chưa lưu của bạn sẽ bị bỏ.',
+      confirmText: 'Nạp bản mới',
+      destructive: true,
+    });
+    if (result === null) return;
+    const latest = await detail.refetch();
+    if (latest.isSuccess) loadBooking(latest.data);
+    else setFormError(errorMessage(latest.error));
+  }
 
   // Kênh mặc định cho booking mới: kênh đầu tiên được bật.
   const enabledChannels = channels.filter((c) => c.enabled || c.id === booking?.channel?.id);
@@ -156,17 +198,21 @@ export function BookingDialog({
     ? [...enabledChannels, booking.channel]
     : enabledChannels;
   useEffect(() => {
-    if (!isEdit && open && !form.channelId && enabledChannels[0]) {
+    if (!isEdit && !form.channelId && enabledChannels[0]) {
       setForm((f) => ({ ...f, channelId: enabledChannels[0]!.id }));
     }
-  }, [isEdit, open, form.channelId, enabledChannels]);
+  }, [isEdit, form.channelId, enabledChannels]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
   const imported = !!booking?.imported;
   const deleted = !!booking?.deletedAt;
   const isBlock = form.kind === 'block';
   const roomProperty = roomOptions.find((p) => p.rooms.some((r) => r.id === form.roomId));
-  const readOnly = deleted || !!roomProperty?.readOnly;
+  const sourceProperty = roomOptions.find((p) => p.id === booking?.propertyId);
+  const readOnly = deleted || !!roomProperty?.readOnly || !!sourceProperty?.readOnly;
+  const missingRoom = !!form.roomId && !!rooms.data && !roomProperty;
+  const blocked = busy || checking || conflict || unavailable || missingRoom ||
+    !!rooms.error || !rooms.data || (isEdit && (!base || !!detail.error));
   const nights = form.checkIn && form.checkOut && form.checkOut > form.checkIn ? diffDays(form.checkIn, form.checkOut) : 0;
   const channel = channels.find((c) => c.id === form.channelId);
 
@@ -176,6 +222,7 @@ export function BookingDialog({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (submitting.current || readOnly || blocked) return;
     setErrors({});
     setFormError(null);
     if (!isBlock && !sources.some((c) => c.id === form.channelId)) {
@@ -184,9 +231,12 @@ export function BookingDialog({
     }
     if (!isBlock && form.rateMode === 'per_night' && nightly === null) {
       setErrors({ nightlyRate: 'Nhập giá mỗi đêm' });
+      setFormError('Vui lòng nhập giá mỗi đêm.');
       return;
     }
+    const requestId = uncertain ?? crypto.randomUUID();
     const common = {
+      requestId,
       channelId: isBlock ? null : form.channelId || null,
       externalRef: isBlock ? null : form.externalRef,
       guestName: form.guestName,
@@ -200,11 +250,12 @@ export function BookingDialog({
       totalAmount: isBlock ? 0 : total,
       notes: form.notes,
     };
+    submitting.current = true;
     try {
       if (isEdit) {
         const data: BookingUpdate = {
           ...common,
-          version: booking!.version,
+          version: base!.version,
           ...(imported ? {} : { roomId: form.roomId, checkIn: form.checkIn, checkOut: form.checkOut }),
         };
         await save.mutateAsync({ id: bookingId!, data });
@@ -222,14 +273,28 @@ export function BookingDialog({
       }
       onClose();
     } catch (err) {
+      if (err instanceof ApiError && err.outcomeUnknown) {
+        setUncertain(requestId);
+        if (uncertain) void receipt.refetch();
+        return;
+      }
+      if (uncertain && err instanceof ApiError && err.status === 409) {
+        // Lần gửi đầu có thể vừa hoàn tất trong lúc người dùng nhấn lưu lại.
+        const result = await receipt.refetch();
+        if (!result.isSuccess || result.data.bookingId) return;
+      }
+      setUncertain(null);
+      if (err instanceof ApiError && [403, 404].includes(err.status)) {
+        void rooms.refetch();
+        if (isEdit) void detail.refetch();
+      }
       if (err instanceof ApiError && err.issues?.length) {
         setErrors(Object.fromEntries(err.issues.map((i) => [i.path, i.message])));
       }
-      // Người khác vừa sửa: tải lại bản mới nhất.
-      if (err instanceof ApiError && err.status === 409 && err.message.includes('người khác sửa')) {
-        await qc.invalidateQueries({ queryKey: [...keys.bookings, 'detail', bookingId] });
-      }
+      if (isEdit && err instanceof ApiError && err.status === 409) void detail.refetch();
       setFormError(errorMessage(err));
+    } finally {
+      submitting.current = false;
     }
   }
 
@@ -263,31 +328,71 @@ export function BookingDialog({
   }
 
   const title = isBlock ? 'Khóa phòng' : isEdit ? 'Chi tiết booking' : 'Tạo booking';
-  const canAct = isEdit && !readOnly && booking;
+  const canAct = isEdit && !readOnly && booking && !unavailable;
+  const close = () => {
+    if (!busy && !submitting.current) onClose();
+  };
+  async function editAfterCheck() {
+    const result = await confirm({
+      title: 'Tiếp tục sửa bản nháp?',
+      description: 'Nếu yêu cầu cũ vẫn đang xử lý, booking có thể đã được lưu. Hãy kiểm tra lịch trước khi tạo yêu cầu mới.',
+      confirmText: 'Tiếp tục sửa',
+    });
+    if (result === null) return;
+    const latest = await receipt.refetch();
+    if (latest.isSuccess && !latest.data.bookingId) {
+      setUncertain(null);
+      setFormError(null);
+    }
+  }
+
+  const warning = unavailable ? null
+    : uncertain ? (checking
+      ? receipt.isError ? 'Chưa xác minh được kết quả lưu. Kiểm tra lại trước khi gửi.' : 'Đang kiểm tra kết quả lưu…'
+      : 'Chưa tìm thấy lần lưu trên máy chủ. Bạn có thể thử lưu lại.')
+    : conflict ? 'Booking đã thay đổi. Bản nháp của bạn vẫn được giữ.'
+    : rooms.error || detail.error ? 'Không đồng bộ được dữ liệu. Hãy thử lại trước khi lưu.'
+    : missingRoom ? 'Phòng không còn trong danh sách. Vui lòng kiểm tra lại.'
+    : formError;
 
   return (
     <AppDialog
-      open={open}
-      onClose={onClose}
+      open
+      onClose={close}
       title={title}
       size="xl"
       footer={
         <>
+          {warning && (
+            <div className="max-h-[25dvh] w-full overflow-y-auto">
+              <FormError message={warning} />
+              {uncertain ? (
+                <>
+                  <Button variant="link" disabled={busy || receipt.isFetching} onClick={() => void receipt.refetch()}>Kiểm tra lại</Button>
+                  {!checking && <Button variant="link" disabled={busy} onClick={editAfterCheck}>Sửa bản nháp</Button>}
+                </>
+              ) : conflict ? (
+                <Button variant="link" onClick={reloadBooking}>Nạp bản mới</Button>
+              ) : (rooms.error || detail.error) && (
+                <Button variant="link" onClick={() => { void rooms.refetch(); if (isEdit) void detail.refetch(); }}>Thử lại</Button>
+              )}
+            </div>
+          )}
           {canAct && (
-            <Button variant="destructive" size="lg" onClick={onDelete} disabled={remove.isPending} className="mr-auto">
+            <Button variant="destructive" size="lg" onClick={onDelete} disabled={blocked || !!uncertain} className="mr-auto">
               <Trash2 /> Xóa
             </Button>
           )}
-          {deleted && user.role === 'owner' && (
-            <Button variant="outline" size="lg" onClick={onRestore} disabled={restore.isPending} className="mr-auto">
+          {deleted && !unavailable && user.role === 'owner' && (
+            <Button variant="outline" size="lg" onClick={onRestore} disabled={busy || conflict || !!detail.error} className="mr-auto">
               <RotateCcw /> Khôi phục
             </Button>
           )}
-          <Button variant="outline" size="lg" onClick={onClose}>
+          <Button variant="outline" size="lg" onClick={close} disabled={busy}>
             Đóng
           </Button>
-          {!readOnly && (
-            <Button type="submit" size="lg" form="booking-form" disabled={save.isPending || (!isBlock && !sources.length)}>
+          {!readOnly && !unavailable && (
+            <Button type="submit" size="lg" form="booking-form" disabled={blocked || (!isBlock && !sources.length)}>
               {save.isPending ? 'Đang lưu…' : 'Lưu'}
             </Button>
           )}
@@ -295,11 +400,15 @@ export function BookingDialog({
       }
     >
       {confirmElement}
-      {isEdit && (isLoading || !booking) ? (
+      {unavailable ? (
+        <div className="space-y-3">
+          <FormError message={denied ? 'Booking không còn tồn tại hoặc bạn không có quyền xem.' : errorMessage(detail.error)} />
+          <Button variant="outline" onClick={() => void detail.refetch()}>Thử lại</Button>
+        </div>
+      ) : isEdit && !base ? (
         <LoadingBlock />
       ) : (
         <form id="booking-form" onSubmit={onSubmit} className="min-w-0 space-y-5">
-          <FormError message={formError} />
           {deleted && booking && (
             <Alert variant="destructive">
               <AlertDescription>
@@ -308,7 +417,7 @@ export function BookingDialog({
               </AlertDescription>
             </Alert>
           )}
-          {!deleted && roomProperty?.readOnly && (
+          {!deleted && readOnly && (
             <Alert>
               <AlertDescription>Bạn chỉ có quyền xem tòa này.</AlertDescription>
             </Alert>
@@ -331,6 +440,7 @@ export function BookingDialog({
             <ToggleGroup
               type="single"
               variant="outline"
+              disabled={busy || !!uncertain}
               value={form.kind}
               onValueChange={(v) => v && set('kind', v as BookingKind)}
               aria-label="Loại đặt phòng"
@@ -344,7 +454,7 @@ export function BookingDialog({
             </ToggleGroup>
           )}
 
-          <fieldset disabled={readOnly} className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-4">
+          <fieldset disabled={readOnly || busy || !!uncertain} className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-4">
             <FormField label="Phòng" htmlFor="b-room" error={errors.roomId} className="col-span-2">
               <NativeSelect
                 id="b-room"
@@ -542,7 +652,7 @@ export function BookingDialog({
             </FormField>
           </fieldset>
 
-          {booking && booking.closures.length > 0 && !deleted && <ClosureChecklist booking={booking} disabled={readOnly} />}
+          {booking && booking.closures.length > 0 && !deleted && <ClosureChecklist booking={booking} disabled={readOnly || blocked || !!uncertain} />}
 
           {booking && (
             <div className="border-t pt-3 text-xs text-muted-foreground">

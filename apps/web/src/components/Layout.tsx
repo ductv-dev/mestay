@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
+import { AppUpdate } from '@/components/common/app-update';
+import { usePullToRefresh } from '@/components/common/sync-status';
 import { InstallAppButton } from '@/components/common/install-app';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -33,6 +35,7 @@ interface NavItem {
 export function Layout() {
   const user = useUser();
   const { logout } = useAuth();
+  const refresh = usePullToRefresh();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const nav: NavItem[] =
@@ -131,7 +134,9 @@ export function Layout() {
           </Button>
           {brand}
         </header>
-        <main className="min-w-0 flex-1 overflow-y-auto">
+        <AppUpdate />
+        <main {...refresh.handlers} className="min-w-0 flex-1 overflow-y-auto overscroll-y-contain">
+          {refresh.ready && <div className="py-2 text-center text-sm text-primary">Thả để làm mới</div>}
           <div className="mx-auto max-w-[1600px] px-3 py-4 pb-24 sm:px-6 sm:py-6 lg:px-8 lg:pb-6">
             <Outlet />
           </div>

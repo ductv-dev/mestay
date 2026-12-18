@@ -31,6 +31,7 @@ import {
   type BookingClosure,
   type BookingDetail,
   type BookingListQuery,
+  type BookingReceipt,
   type DeletedBooking,
   type bookingInputSchema,
   type bookingUpdateSchema,
@@ -281,7 +282,27 @@ export class BookingsService {
     };
   }
 
-  async create(user: TenantUser, input: CreateInput): Promise<BookingDetail> {
+  /** Chỉ người đã gửi yêu cầu và còn quyền xem booking mới tra được kết quả. */
+  async receipt(user: TenantUser, requestId: string): Promise<BookingReceipt> {
+    const scope = await this.access.propertyScope(user);
+    const [row] = await this.db
+      .select({ bookingId: bookings.id })
+      .from(auditLogs)
+      .innerJoin(bookings, eq(bookings.id, auditLogs.entityId))
+      .where(and(
+        eq(auditLogs.tenantId, user.tenantId),
+        eq(auditLogs.actorId, user.id),
+        eq(auditLogs.entityType, 'booking'),
+        eq(auditLogs.requestId, requestId),
+        eq(bookings.tenantId, user.tenantId),
+        this.access.propertyCondition(auditLogs.propertyId, scope),
+        this.access.propertyCondition(bookings.propertyId, scope),
+      ))
+      .limit(1);
+    return { bookingId: row?.bookingId ?? null };
+  }
+
+  async create(user: TenantUser, { requestId, ...input }: CreateInput): Promise<BookingDetail> {
     const room = await this.access.assertRoom(user, input.roomId, 'write');
     if (!room.isActive) throw new BadRequestException('Phòng đang ngừng hoạt động');
     if (input.channelId) await this.channels.assertUsable(user.tenantId, input.channelId);
@@ -305,6 +326,7 @@ export class BookingsService {
         await this.rebuildClosures(tx, row!);
         await this.audit.log(tx, user, {
           action: 'create',
+          requestId,
           entityType: 'booking',
           entityId: row!.id,
           propertyId: row!.propertyId,
@@ -319,7 +341,7 @@ export class BookingsService {
   }
 
   async update(user: TenantUser, id: string, input: UpdateInput): Promise<BookingDetail> {
-    const { version, ...patch } = input;
+    const { version, requestId, ...patch } = input;
     const current = await this.loadForWrite(user, id);
 
     const checkIn = patch.checkIn ?? current.checkIn;
@@ -388,12 +410,13 @@ export class BookingsService {
         if (!after) throw new ConflictException(STALE_VERSION);
 
         const changes = diffRecords(current, after);
-        if (!changes) return;
-        if (changes.roomId || changes.checkIn || changes.checkOut || changes.channelId) {
+        if (!changes && !requestId) return;
+        if (changes && (changes.roomId || changes.checkIn || changes.checkOut || changes.channelId)) {
           await this.rebuildClosures(tx, after);
         }
         await this.audit.log(tx, user, {
           action: 'update',
+          requestId,
           entityType: 'booking',
           entityId: id,
           propertyId: after.propertyId,

@@ -1,20 +1,23 @@
-import { endOfMonth, startOfMonth, todayIso } from '@mestay/shared';
+import { endOfMonth, startOfMonth } from '@mestay/shared';
 import { Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { BookingDialog } from '@/components/BookingDialog';
 import { BookingList } from '@/components/BookingList';
 import { ChannelIcon } from '@/components/common/channel-icon';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader } from '@/components/common/page';
+import { SyncStatus } from '@/components/common/sync-status';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { formatVND } from '@/lib/format';
 import { useBookings, useChannels, useProperties } from '@/lib/queries';
+import { useTodayIso } from '@/lib/sync';
 
 export function BookingsPage() {
-  const today = todayIso();
-  const [month, setMonth] = useState(today.slice(0, 7));
+  const [selectedMonth, setMonth] = useState('');
+  const today = useTodayIso();
+  const month = selectedMonth || today.slice(0, 7);
   const [propertyId, setPropertyId] = useState('');
   const [channelId, setChannelId] = useState('');
   const [q, setQ] = useState('');
@@ -22,7 +25,8 @@ export function BookingsPage() {
 
   const from = startOfMonth(`${month}-01`);
   const to = endOfMonth(from);
-  const { data = [], isLoading, error } = useBookings({ from, to, propertyId, channelId, q: q.trim() || undefined });
+  const sync = useBookings({ from, to, propertyId, channelId, q: q.trim() || undefined });
+  const { data = [], isLoading, error } = sync;
   const { data: properties = [] } = useProperties();
   const { data: channels = [] } = useChannels();
   const selectedChannel = channels.find((c) => c.id === channelId);
@@ -85,6 +89,7 @@ export function BookingsPage() {
         </div>
       </div>
 
+      <SyncStatus query={sync} />
       {error ? (
         <ErrorBlock error={error} />
       ) : isLoading ? (

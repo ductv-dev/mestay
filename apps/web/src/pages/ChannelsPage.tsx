@@ -8,7 +8,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { ChannelIcon } from '@/components/common/channel-icon';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { DataTable, ErrorBlock, LoadingBlock, PageHeader, Panel, PanelHeader, Pill } from '@/components/common/page';
@@ -22,12 +22,15 @@ import { keys, useChannels } from '@/lib/queries';
 export function ChannelsPage() {
   const qc = useQueryClient();
   const { data = [], isLoading, error } = useChannels();
-  const [enabled, setEnabled] = useState<Set<string>>(new Set());
-  useEffect(() => setEnabled(new Set(data.filter((c) => c.enabled).map((c) => c.id))), [data]);
+  const [draft, setDraft] = useState<Set<string> | null>(null);
+  const enabled = draft ?? new Set(data.filter((c) => c.enabled).map((c) => c.id));
   const save = useMutation({
     mutationFn: (ids: string[]) =>
       api<TenantChannel[]>('/channels/enabled', { method: 'PUT', body: { enabledChannelIds: ids } }),
-    onSuccess: (rows) => qc.setQueryData(keys.channels, rows),
+    onSuccess: (rows) => {
+      qc.setQueryData(keys.channels, rows);
+      setDraft(null);
+    },
   });
   const dirty = data.some((c) => c.enabled !== enabled.has(c.id));
 
@@ -46,9 +49,10 @@ export function ChannelsPage() {
               <label key={c.id} className="flex min-h-12 items-center gap-3 rounded-xl border border-border px-3 py-2 text-sm hover:bg-muted">
                 <Checkbox
                   checked={enabled.has(c.id)}
+                  disabled={save.isPending}
                   onCheckedChange={() =>
-                    setEnabled((s) => {
-                      const next = new Set(s);
+                    setDraft((previous) => {
+                      const next = new Set(previous ?? enabled);
                       if (next.has(c.id)) next.delete(c.id);
                       else next.add(c.id);
                       return next;
@@ -62,7 +66,7 @@ export function ChannelsPage() {
             ))}
           </div>
           <div className="flex justify-end border-t border-border px-4 py-3">
-            <Button disabled={!dirty || save.isPending} onClick={() => save.mutate([...enabled])}>
+            <Button data-unsaved={dirty} disabled={!dirty || save.isPending} onClick={() => save.mutate([...enabled])}>
               Lưu
             </Button>
           </div>

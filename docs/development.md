@@ -22,7 +22,7 @@ Tài khoản dev lấy từ các biến `SEED_*` trong `apps/api/.env`.
 pnpm typecheck && pnpm test && pnpm build
 ```
 
-CI (`.github/workflows/ci.yml`) chạy đúng ba lệnh này. Vitest kiểm tra ngày lưu trú, dữ liệu sửa nhân viên, iCal và việc chặn ghi khi mất mạng. Các test này không cần DB.
+CI (`.github/workflows/ci.yml`) chạy đúng ba lệnh này. Vitest kiểm tra ngày lưu trú, dữ liệu sửa nhân viên, iCal và mã lần lưu booking, giới hạn chờ API, lỗi mạng và việc chặn ghi khi mất mạng. Các test này không cần DB.
 
 ### Kiểm tra PWA
 
@@ -31,6 +31,10 @@ Service worker chỉ đăng ký trong bản build. Chạy `pnpm turbo run build 
 1. Trong DevTools → Application, kiểm tra manifest, các biểu tượng và `/sw.js` đã hoạt động.
 2. Khi đang nhập booking, bật Offline. Màn hình mất kết nối phải che cả biểu mẫu. Bật mạng lại và kiểm tra dữ liệu được tải lại, không có yêu cầu ghi tự gửi đi.
 3. Tải lại `/calendar` khi đang offline. Sau khi có mạng, app phải tự tải lại trang. Kiểm tra Cache Storage không chứa dữ liệu nghiệp vụ.
+4. Đổi tòa khi mạng chậm. Các ô của tòa cũ phải biến mất. Kiểm tra đồng bộ mỗi 20 giây, nút **Làm mới**, kéo xuống từ đầu trang và mặc định ngày đến sau nửa đêm theo giờ Việt Nam.
+5. Mở cùng booking ở hai máy. Sửa tên ở máy thứ nhất, lưu giá mới ở máy thứ hai. Khi quay về máy thứ nhất, bản nháp phải còn, nút lưu bị khóa và việc nạp bản mới cần xác nhận. Thu hồi quyền tòa và kiểm tra chi tiết cũ biến mất.
+6. Trên dữ liệu thử, ngắt phản hồi sau khi API ghi xong. Kiểm tra chỉ có một yêu cầu ghi và một lần đối chiếu qua `GET /bookings/requests/:requestId`. Nếu API trả HTML 502, thông báo tiếng Việt phải hiện trên nút lưu.
+7. Giả lập tệp JavaScript chính trả 503 và kiểm tra nút **Thử lại**. Đổi tên tệp trong `/version.json` của bản thử để kiểm tra thông báo cập nhật khi đang nhập liệu, trang phải giữ nguyên đến khi người dùng đồng ý tải lại.
 
 ## Quy ước
 
