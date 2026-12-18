@@ -2,12 +2,11 @@ import type { TenantInput, TenantSummary } from '@mestay/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { AppDialog } from '@/components/common/app-dialog';
+import { DataTable, ErrorBlock, LoadingBlock, PageHeader, Panel, Pill } from '@/components/common/page';
+import { FormError, FormField } from '@/components/common/form';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Dialog } from '@/components/ui/dialog';
-import { Field, FormError, Input } from '@/components/ui/form';
-import { ErrorBlock, LoadingBlock, PageHeader, Table } from '@/components/ui/misc';
 import { api, errorMessage } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { keys } from '@/lib/queries';
@@ -33,15 +32,15 @@ export function AdminTenantsPage() {
       ) : isLoading ? (
         <LoadingBlock />
       ) : (
-        <Card>
-          <Table>
+        <Panel>
+          <DataTable>
             <thead>
               <tr>
                 <th>Tên</th>
-                <th>Mã</th>
+                <th className="max-sm:hidden">Mã</th>
                 <th className="text-right">Tòa</th>
                 <th className="text-right">Phòng</th>
-                <th>Ngày tạo</th>
+                <th className="max-sm:hidden">Ngày tạo</th>
                 <th>Trạng thái</th>
               </tr>
             </thead>
@@ -49,16 +48,16 @@ export function AdminTenantsPage() {
               {data.map((t) => (
                 <tr key={t.id}>
                   <td className="font-medium">{t.name}</td>
-                  <td className="text-slate-500">{t.slug}</td>
+                  <td className="text-muted-foreground max-sm:hidden">{t.slug}</td>
                   <td className="text-right tabular-nums">{t.propertyCount}</td>
                   <td className="text-right tabular-nums">{t.roomCount}</td>
-                  <td className="text-slate-600">{formatDateTime(t.createdAt)}</td>
-                  <td>{t.isActive ? <Badge tone="green">Hoạt động</Badge> : <Badge tone="red">Tạm ngưng</Badge>}</td>
+                  <td className="text-muted-foreground max-sm:hidden">{formatDateTime(t.createdAt)}</td>
+                  <td>{t.isActive ? <Pill tone="green">Hoạt động</Pill> : <Pill tone="red">Tạm ngưng</Pill>}</td>
                 </tr>
               ))}
             </tbody>
-          </Table>
-        </Card>
+          </DataTable>
+        </Panel>
       )}
       <CreateTenantDialog open={open} onClose={() => setOpen(false)} />
     </>
@@ -86,13 +85,13 @@ function CreateTenantDialog({ open, onClose }: { open: boolean; onClose: () => v
   const setOwner = (patch: Partial<TenantInput['owner']>) => setForm((f) => ({ ...f, owner: { ...f.owner, ...patch } }));
 
   return (
-    <Dialog
+    <AppDialog
       open={open}
       onClose={onClose}
       title="Thêm khách hàng"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             Đóng
           </Button>
           <Button type="submit" form="tenant-form" disabled={create.isPending}>
@@ -104,24 +103,24 @@ function CreateTenantDialog({ open, onClose }: { open: boolean; onClose: () => v
       <form id="tenant-form" onSubmit={onSubmit} className="space-y-4">
         <FormError message={create.error ? errorMessage(create.error) : null} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Tên khách hàng">
+          <FormField label="Tên khách hàng">
             <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-          </Field>
-          <Field label="Mã (a-z, 0-9, -)">
+          </FormField>
+          <FormField label="Mã (a-z, 0-9, -)">
             <Input value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} required />
-          </Field>
+          </FormField>
         </div>
-        <div className="border-t border-slate-100 pt-4 text-sm font-medium text-slate-700">Tài khoản chủ đầu tư</div>
-        <Field label="Họ tên">
+        <div className="border-t border-border pt-4 text-sm font-medium text-slate-700">Tài khoản chủ đầu tư</div>
+        <FormField label="Họ tên">
           <Input value={form.owner.fullName} onChange={(e) => setOwner({ fullName: e.target.value })} required />
-        </Field>
-        <Field label="Email">
+        </FormField>
+        <FormField label="Email">
           <Input type="email" value={form.owner.email} onChange={(e) => setOwner({ email: e.target.value })} required />
-        </Field>
-        <Field label="Mật khẩu">
+        </FormField>
+        <FormField label="Mật khẩu">
           <Input type="password" autoComplete="new-password" value={form.owner.password} onChange={(e) => setOwner({ password: e.target.value })} required minLength={8} />
-        </Field>
+        </FormField>
       </form>
-    </Dialog>
+    </AppDialog>
   );
 }

@@ -51,3 +51,9 @@ API chính thức (Booking Connectivity Partner, Agoda YCS, Airbnb) cần đăng
 - **Gộp các migration cũ thành `0000_init` + `0001_constraints_and_seed`** vì chưa có dữ liệu thật. Database nào đã chạy migration cũ (kể cả production nếu đã tạo) phải tạo lại từ đầu. Từ nay chỉ thêm migration mới.
 - **Chưa làm trong đợt này**: lịch kiểu OmniHost, icon thương hiệu kênh, mẫu tin nhắn (đã có bảng `message_templates`), refresh token và thu hồi phiên (đã có bảng `auth_sessions`), rate limit chung, helmet, đổi mật khẩu, nhắc mở lại ngày trên kênh khác khi hủy booking, tự hết hạn giữ chỗ.
 
+### 2026-12-18: Bỏ trạng thái booking và tiền đã trả; giao diện shadcn, ưu tiên điện thoại
+- **Không có trạng thái booking** (giữ chỗ, đã nhận/trả phòng, không đến): NM Home không theo dõi. Hủy booking = xóa mềm kèm lý do; chủ đầu tư vẫn khôi phục được. Migration `0002` chuyển booking đã hủy/không đến cũ thành đã xóa.
+- **Không theo dõi đã thanh toán**: chỉ nhập số tiền (tổng hoặc theo đêm). Bỏ cột `paid_amount` và số "còn phải thu".
+- **Ô tiền chỉ nhận chữ số** (tự thêm dấu chấm hàng nghìn), bỏ cách gõ tắt `2tr5`/`850k` vì dễ nhầm.
+- **Giao diện chuyển sang shadcn/ui** và thiết kế lại cho điện thoại: lễ tân thao tác chủ yếu trên điện thoại.
+

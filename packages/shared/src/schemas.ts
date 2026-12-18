@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import {
   BOOKING_KINDS,
-  BOOKING_STATUSES,
   CHANNEL_ICON_KEYS,
   RATE_MODES,
   TENANT_ROLES,
@@ -165,7 +164,6 @@ const guestEmail = z
 const bookingFields = {
   roomId: z.uuid(),
   kind: z.enum(BOOKING_KINDS),
-  status: z.enum(BOOKING_STATUSES),
   /** Bắt buộc với đặt phòng (reservation). */
   channelId: z.uuid().nullish(),
   /** Mã đặt phòng trên kênh bán (OTA), dùng để đối soát và chống nhập trùng. */
@@ -174,7 +172,6 @@ const bookingFields = {
   checkOut: isoDateSchema,
   arrivalTime: timeSchema.nullish(),
   departureTime: timeSchema.nullish(),
-  holdUntil: z.iso.datetime({ offset: true }).nullish(),
   guestName: clearableText(120),
   guestPhone: clearableText(30),
   guestEmail,
@@ -187,7 +184,6 @@ const bookingFields = {
   rateMode: z.enum(RATE_MODES),
   nightlyRate: money.nullish(),
   totalAmount: money,
-  paidAmount: money,
   notes: clearableText(2000),
 };
 
@@ -200,12 +196,10 @@ export const bookingInputSchema = z
   .object({
     ...bookingFields,
     kind: bookingFields.kind.default('reservation'),
-    status: bookingFields.status.default('confirmed'),
     adults: bookingFields.adults.default(1),
     children: bookingFields.children.default(0),
     rateMode: bookingFields.rateMode.default('total'),
     totalAmount: money.default(0),
-    paidAmount: money.default(0),
   })
   .refine(validStay, stayMessage)
   .refine((b) => diffDays(b.checkIn, b.checkOut) <= MAX_STAY_NIGHTS, {
@@ -241,7 +235,7 @@ export const bookingUpdateSchema = z
   });
 export type BookingUpdate = z.input<typeof bookingUpdateSchema>;
 
-/** Hủy hoặc xóa booking: lý do không bắt buộc. */
+/** Xóa (hủy) booking: lý do không bắt buộc. */
 export const bookingReasonSchema = z.object({
   reason: clearableText(500),
 });
@@ -270,7 +264,6 @@ export const bookingListQuerySchema = z.object({
   from: isoDateSchema,
   to: isoDateSchema,
   propertyId: z.uuid().optional(),
-  status: z.enum(BOOKING_STATUSES).optional(),
   channelId: z.uuid().optional(),
   q: z.string().trim().max(100).optional(),
 });

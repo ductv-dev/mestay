@@ -3,7 +3,9 @@ import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Layout } from '@/components/Layout';
-import { LoadingBlock } from '@/components/ui/misc';
+import { LoadingBlock } from '@/components/common/page';
+import { Toaster } from '@/components/ui/sonner';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { AdminTenantsPage } from '@/pages/AdminTenantsPage';
 import { BookingsPage } from '@/pages/BookingsPage';
@@ -77,7 +79,10 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AuthProvider>
-          <App />
+          <TooltipProvider>
+            <App />
+            <Toaster theme="light" position="top-center" richColors />
+          </TooltipProvider>
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>

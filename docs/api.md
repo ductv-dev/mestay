@@ -24,14 +24,13 @@
 | POST | `/rooms/:id/ical-feeds` | owner, manager | `icalFeedInputSchema` (`channelId`, `url`) |
 | DELETE | `/ical-feeds/:id` | owner, manager | 204; booking đã kéo về vẫn giữ |
 | POST | `/rooms/:id/sync` | Tenant (edit) | Đồng bộ iCal phòng này ngay, trả kết quả từng feed |
-| GET | `/bookings` | Tenant | Query `bookingListQuerySchema` (`from`, `to`, `propertyId?`, `status?`, `channelId?`, `q?`); booking chưa xóa giao với `[from, to]`, tối đa 1000 |
+| GET | `/bookings` | Tenant | Query `bookingListQuerySchema` (`from`, `to`, `propertyId?`, `channelId?`, `q?`); booking chưa xóa giao với `[from, to]`, tối đa 1000 |
 | GET | `/bookings/deleted` | owner | Query `limit?` (≤ 200) → `DeletedBooking[]`, mới xóa trước |
 | GET | `/bookings/:id` | Tenant | `BookingDetail` (kèm danh sách kênh cần khóa lịch, phòng dùng chung mã). Owner xem được cả booking đã xóa |
 | GET | `/bookings/:id/history` | Tenant | `AuditLogEntry[]`, cũ trước |
 | POST | `/bookings` | Tenant (edit) | `bookingInputSchema` → `BookingDetail`; 409 nếu trùng lịch hoặc trùng mã đặt phòng |
 | PATCH | `/bookings/:id` | Tenant (edit) | `bookingUpdateSchema`, bắt buộc `version`; chuỗi rỗng = xóa giá trị, bỏ key = giữ nguyên; 409 nếu người khác vừa sửa |
-| POST | `/bookings/:id/cancel` | Tenant (edit) | `bookingReasonSchema` (`reason?`) |
-| DELETE | `/bookings/:id` | Tenant (edit) | Xóa mềm; body `bookingReasonSchema` không bắt buộc; 204 |
+| DELETE | `/bookings/:id` | Tenant (edit) | Xóa mềm (cũng là hủy booking); body `bookingReasonSchema` (`reason?`) không bắt buộc; 204 |
 | POST | `/bookings/:id/restore` | owner | Khôi phục booking đã xóa; 409 nếu phòng đã có booking khác |
 | PUT | `/bookings/:id/closures/:channelId` | Tenant (edit) | `bookingClosureSchema` (`closed`): đánh dấu đã khóa lịch trên kênh đó |
 | GET | `/calendar` | Tenant | Query `dateRangeQuerySchema` → `CalendarResponse` (tòa → phòng đang hoạt động, booking còn chiếm phòng, số kênh chưa khóa) |

@@ -76,16 +76,6 @@ export class BookingsController {
     return this.service.update(user, id, body);
   }
 
-  @Post(':id/cancel')
-  @HttpCode(200)
-  cancel(
-    @TenantUserParam() user: TenantUser,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodPipe(bookingReasonSchema)) body: z.output<typeof bookingReasonSchema>,
-  ) {
-    return this.service.cancel(user, id, body.reason);
-  }
-
   /** Xóa mềm. Lễ tân cũng xóa được; mọi lần xóa được ghi nhật ký. */
   @Delete(':id')
   @HttpCode(204)

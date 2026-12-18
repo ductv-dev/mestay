@@ -8,11 +8,12 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { DataTable, ErrorBlock, LoadingBlock, PageHeader, Panel, PanelHeader, Pill } from '@/components/common/page';
+import { FormError, FormField } from '@/components/common/form';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader } from '@/components/ui/card';
-import { Field, FormError, Input, Select } from '@/components/ui/form';
-import { ErrorBlock, LoadingBlock, PageHeader, Table } from '@/components/ui/misc';
+import { Checkbox } from '@/components/ui/checkbox';
 import { api, errorMessage } from '@/lib/api';
 import { keys, useChannels } from '@/lib/queries';
 
@@ -37,16 +38,14 @@ export function ChannelsPage() {
       ) : isLoading ? (
         <LoadingBlock />
       ) : (
-        <Card>
+        <Panel>
           <FormError message={save.error ? errorMessage(save.error) : null} />
           <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3">
             {data.map((c) => (
-              <label key={c.id} className="flex items-center gap-3 rounded-md border border-slate-200 px-3 py-2 text-sm hover:bg-slate-50">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-brand-700"
+              <label key={c.id} className="flex items-center gap-3 rounded-md border border-border px-3 py-2 text-sm hover:bg-muted">
+                <Checkbox
                   checked={enabled.has(c.id)}
-                  onChange={() =>
+                  onCheckedChange={() =>
                     setEnabled((s) => {
                       const next = new Set(s);
                       if (next.has(c.id)) next.delete(c.id);
@@ -57,16 +56,16 @@ export function ChannelsPage() {
                 />
                 <span className="size-3 rounded-full" style={{ backgroundColor: c.color }} />
                 <span className="font-medium">{c.name}</span>
-                {c.isOta && <Badge className="ml-auto">OTA</Badge>}
+                {c.isOta && <Pill className="ml-auto">OTA</Pill>}
               </label>
             ))}
           </div>
-          <div className="flex justify-end border-t border-slate-100 px-4 py-3">
+          <div className="flex justify-end border-t border-border px-4 py-3">
             <Button disabled={!dirty || save.isPending} onClick={() => save.mutate([...enabled])}>
               Lưu
             </Button>
           </div>
-        </Card>
+        </Panel>
       )}
     </>
   );
@@ -128,16 +127,16 @@ export function AdminChannelsPage() {
         <LoadingBlock />
       ) : (
         <div className="space-y-6">
-          <Card>
-            <Table>
+          <Panel>
+            <DataTable>
               <thead>
                 <tr>
                   <th>Kênh</th>
                   <th>Mã</th>
-                  <th>Icon</th>
+                  <th className="max-sm:hidden">Icon</th>
                   <th>Màu</th>
                   <th>OTA</th>
-                  <th>Thứ tự</th>
+                  <th className="max-sm:hidden">Thứ tự</th>
                   <th />
                 </tr>
               </thead>
@@ -146,7 +145,7 @@ export function AdminChannelsPage() {
                   <tr key={c.id} className={c.isActive ? '' : 'opacity-50'}>
                     <td className="font-medium">{c.name}</td>
                     <td className="font-mono text-xs">{c.code}</td>
-                    <td>{ICON_LABELS[c.iconKey] ?? c.iconKey}</td>
+                    <td className="max-sm:hidden">{ICON_LABELS[c.iconKey] ?? c.iconKey}</td>
                     <td>
                       <input
                         type="color"
@@ -157,7 +156,7 @@ export function AdminChannelsPage() {
                       />
                     </td>
                     <td>{c.isOta ? 'Có' : '—'}</td>
-                    <td>{c.sortOrder}</td>
+                    <td className="max-sm:hidden">{c.sortOrder}</td>
                     <td className="text-right">
                       <Button size="sm" variant="ghost" onClick={() => update.mutate({ id: c.id, body: { isActive: !c.isActive } })}>
                         {c.isActive ? 'Ẩn' : 'Hiện'}
@@ -166,38 +165,38 @@ export function AdminChannelsPage() {
                   </tr>
                 ))}
               </tbody>
-            </Table>
-          </Card>
+            </DataTable>
+          </Panel>
 
-          <Card>
-            <CardHeader title="Thêm kênh" />
+          <Panel>
+            <PanelHeader title="Thêm kênh" />
             <form onSubmit={onSubmit} className="grid gap-3 p-4 sm:grid-cols-3">
               <div className="sm:col-span-3">
                 <FormError message={create.error ? errorMessage(create.error) : null} />
               </div>
-              <Field label="Tên kênh">
+              <FormField label="Tên kênh">
                 <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-              </Field>
-              <Field label="Mã (a-z, 0-9)">
+              </FormField>
+              <FormField label="Mã (a-z, 0-9)">
                 <Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toLowerCase() })} required />
-              </Field>
-              <Field label="Icon">
-                <Select value={form.iconKey} onChange={(e) => setForm({ ...form, iconKey: e.target.value as ChannelIconKey })}>
+              </FormField>
+              <FormField label="Icon">
+                <NativeSelect value={form.iconKey} onChange={(e) => setForm({ ...form, iconKey: e.target.value as ChannelIconKey })}>
                   {CHANNEL_ICON_KEYS.map((k) => (
-                    <option key={k} value={k}>
+                    <NativeSelectOption key={k} value={k}>
                       {ICON_LABELS[k]}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </Select>
-              </Field>
-              <Field label="Màu">
+                </NativeSelect>
+              </FormField>
+              <FormField label="Màu">
                 <Input type="color" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value.toUpperCase() })} />
-              </Field>
-              <Field label="Thứ tự">
+              </FormField>
+              <FormField label="Thứ tự">
                 <Input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) })} />
-              </Field>
+              </FormField>
               <label className="flex items-center gap-2 self-end pb-2 text-sm">
-                <input type="checkbox" className="size-4 accent-brand-700" checked={form.isOta} onChange={(e) => setForm({ ...form, isOta: e.target.checked })} />
+                <Checkbox checked={form.isOta} onCheckedChange={(v) => setForm({ ...form, isOta: v === true })} />
                 Kênh OTA (có mã đặt phòng)
               </label>
               <div className="sm:col-span-3">
@@ -206,7 +205,7 @@ export function AdminChannelsPage() {
                 </Button>
               </div>
             </form>
-          </Card>
+          </Panel>
         </div>
       )}
     </>

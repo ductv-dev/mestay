@@ -11,10 +11,8 @@
 | Kênh đang đăng bán (của phòng) | Listing | `room_channel_listings` |
 | Khóa lịch trên kênh khác | Channel closure | `booking_channel_closures`, `closures` |
 | Trực tiếp | Direct | kênh `code = 'direct'` |
-| Giữ chỗ | Tentative / hold | `status = 'tentative'`, `holdUntil` |
-| Không đến | No-show | `status = 'no_show'` |
 | Nhập tổng tiền / giá mỗi đêm | Rate mode | `rateMode = 'total' \| 'per_night'`, `nightlyRate` |
-| Xóa mềm, khôi phục | Soft delete, restore | `deletedAt`, `/bookings/:id/restore` |
+| Xóa (hủy) booking, khôi phục | Soft delete, restore | `deletedAt`, `DELETE /bookings/:id`, `/bookings/:id/restore` |
 | Nhật ký thao tác | Audit log | `audit_logs`, `AuditService` |
 | Chỉ xem (tòa) | View-only access | `user_property_access.access = 'view'`, `readOnly` |
 | Mã đặt phòng trên kênh | OTA booking reference | `externalRef` |

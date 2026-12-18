@@ -12,7 +12,6 @@ import {
   isNull,
   lte,
   ne,
-  notInArray,
   or,
   properties,
   roomChannelListings,
@@ -26,7 +25,6 @@ import {
 } from '@mestay/db';
 import {
   diffDays,
-  RELEASED_STATUSES,
   todayIso,
   type AuditLogEntry,
   type Booking,
@@ -70,14 +68,12 @@ export const bookingColumns = {
   roomId: bookings.roomId,
   roomName: rooms.name,
   kind: bookings.kind,
-  status: bookings.status,
   channel: channelRefColumns,
   externalRef: bookings.externalRef,
   checkIn: bookings.checkIn,
   checkOut: bookings.checkOut,
   arrivalTime: bookings.arrivalTime,
   departureTime: bookings.departureTime,
-  holdUntil: bookings.holdUntil,
   guestName: bookings.guestName,
   guestPhone: bookings.guestPhone,
   guestEmail: bookings.guestEmail,
@@ -86,10 +82,7 @@ export const bookingColumns = {
   rateMode: bookings.rateMode,
   nightlyRate: bookings.nightlyRate,
   totalAmount: bookings.totalAmount,
-  paidAmount: bookings.paidAmount,
   notes: bookings.notes,
-  cancelReason: bookings.cancelReason,
-  cancelledAt: bookings.cancelledAt,
   deletedAt: bookings.deletedAt,
   deleteReason: bookings.deleteReason,
   createdByName: creator.fullName,
@@ -113,7 +106,6 @@ export function toBooking(r: BookingRow): Booking {
     roomId: r.roomId,
     roomName: r.roomName,
     kind: r.kind,
-    status: r.status,
     channel: toChannelRef(r.channel),
     externalRef: r.externalRef,
     checkIn: r.checkIn,
@@ -121,7 +113,6 @@ export function toBooking(r: BookingRow): Booking {
     nights: diffDays(r.checkIn, r.checkOut),
     arrivalTime: r.arrivalTime ? hhmm(r.arrivalTime) : null,
     departureTime: r.departureTime ? hhmm(r.departureTime) : null,
-    holdUntil: iso(r.holdUntil),
     guestName: r.guestName,
     guestPhone: r.guestPhone,
     guestEmail: r.guestEmail,
@@ -130,10 +121,7 @@ export function toBooking(r: BookingRow): Booking {
     rateMode: r.rateMode,
     nightlyRate: r.nightlyRate,
     totalAmount: r.totalAmount,
-    paidAmount: r.paidAmount,
     notes: r.notes,
-    cancelReason: r.cancelReason,
-    cancelledAt: iso(r.cancelledAt),
     deletedAt: iso(r.deletedAt),
     deleteReason: r.deleteReason,
     createdByName: r.createdByName,
@@ -145,9 +133,8 @@ export function toBooking(r: BookingRow): Booking {
   };
 }
 
-/** Booking còn chiếm phòng: chưa hủy, không phải no-show, chưa xóa. */
-export const occupying = (): SQL =>
-  and(notInArray(bookings.status, [...RELEASED_STATUSES]), isNull(bookings.deletedAt))!;
+/** Booking còn chiếm phòng: chưa bị xóa (xóa = hủy). */
+export const occupying = (): SQL => isNull(bookings.deletedAt);
 
 type CreateInput = z.output<typeof bookingInputSchema>;
 type UpdateInput = Partial<z.output<typeof bookingUpdateSchema>>;
@@ -230,7 +217,6 @@ export class BookingsService {
         // Lưu trú giao với khoảng [from, to]
         lte(bookings.checkIn, q.to),
         sql`${bookings.checkOut} > ${q.from}`,
-        q.status ? eq(bookings.status, q.status) : undefined,
         q.channelId ? eq(bookings.channelId, q.channelId) : undefined,
         search
           ? or(
@@ -278,7 +264,6 @@ export class BookingsService {
         eq(bookings.channelId, booking.channel.id),
         eq(bookings.externalRef, booking.externalRef),
         ne(bookings.id, id),
-        ne(bookings.status, 'cancelled'),
       ]);
       sameRefRooms = others.map((o) => `${o.roomName} (${o.propertyName})`);
     }
@@ -311,7 +296,6 @@ export class BookingsService {
             ...money,
             channelId: input.channelId ?? null,
             externalRef: input.channelId ? (input.externalRef ?? null) : null,
-            holdUntil: input.status === 'tentative' && input.holdUntil ? new Date(input.holdUntil) : null,
             tenantId: user.tenantId,
             propertyId: room.propertyId,
             createdById: user.id,
@@ -347,7 +331,7 @@ export class BookingsService {
       checkIn !== current.checkIn ||
       checkOut !== current.checkOut ||
       (patch.roomId !== undefined && patch.roomId !== current.roomId);
-    if (current.externalUid && movesStay && current.status !== 'cancelled') {
+    if (current.externalUid && movesStay) {
       throw new BadRequestException(
         'Booking đồng bộ từ OTA: đổi ngày trên kênh bán, hệ thống sẽ tự cập nhật. Muốn đổi phòng hãy tạo booking mới.',
       );
@@ -379,33 +363,15 @@ export class BookingsService {
       checkOut,
     );
 
-    const status = patch.status ?? current.status;
-    const statusFields =
-      status === 'cancelled' && current.status !== 'cancelled'
-        ? { cancelledAt: sql`now()`, cancelledById: user.id }
-        : status !== 'cancelled' && current.status === 'cancelled'
-          ? { cancelledAt: null, cancelledById: null, cancelReason: null }
-          : {};
-
-    const { holdUntil, ...rest } = patch;
     try {
       await this.db.transaction(async (tx) => {
         const [after] = await tx
           .update(bookings)
           .set({
-            ...rest,
+            ...patch,
             ...money,
-            ...statusFields,
             channelId,
-            externalRef: channelId ? rest.externalRef : null,
-            holdUntil:
-              status !== 'tentative'
-                ? null
-                : holdUntil === undefined
-                  ? undefined
-                  : holdUntil
-                    ? new Date(holdUntil)
-                    : null,
+            externalRef: channelId ? patch.externalRef : null,
             propertyId,
             updatedById: user.id,
             version: sql`${bookings.version} + 1`,
@@ -427,7 +393,7 @@ export class BookingsService {
           await this.rebuildClosures(tx, after);
         }
         await this.audit.log(tx, user, {
-          action: changes.status && after.status === 'cancelled' ? 'cancel' : 'update',
+          action: 'update',
           entityType: 'booking',
           entityId: id,
           propertyId: after.propertyId,
@@ -440,36 +406,7 @@ export class BookingsService {
     return this.detail(user, id);
   }
 
-  async cancel(user: TenantUser, id: string, reason: string | null | undefined): Promise<BookingDetail> {
-    const current = await this.loadForWrite(user, id);
-    if (current.status === 'cancelled') throw new BadRequestException('Booking đã hủy trước đó');
-    await this.db.transaction(async (tx) => {
-      await tx
-        .update(bookings)
-        .set({
-          status: 'cancelled',
-          cancelReason: reason ?? null,
-          cancelledAt: sql`now()`,
-          cancelledById: user.id,
-          updatedById: user.id,
-          version: sql`${bookings.version} + 1`,
-        })
-        .where(eq(bookings.id, id));
-      await this.audit.log(tx, user, {
-        action: 'cancel',
-        entityType: 'booking',
-        entityId: id,
-        propertyId: current.propertyId,
-        changes: {
-          status: [current.status, 'cancelled'],
-          ...(reason ? { cancelReason: [current.cancelReason, reason] } : {}),
-        },
-      });
-    });
-    return this.detail(user, id);
-  }
-
-  /** Xóa mềm: booking ẩn khỏi lịch và báo cáo, nhả phòng, chủ đầu tư khôi phục được. */
+  /** Xóa mềm (cũng là hủy booking): ẩn khỏi lịch và báo cáo, nhả phòng, chủ đầu tư khôi phục được. */
   async remove(user: TenantUser, id: string, reason: string | null | undefined) {
     const current = await this.loadForWrite(user, id);
     await this.db.transaction(async (tx) => {

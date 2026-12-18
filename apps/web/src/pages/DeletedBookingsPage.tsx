@@ -1,13 +1,14 @@
+import type { DeletedBooking } from '@mestay/shared';
 import { RotateCcw } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { BookingDialog } from '@/components/BookingDialog';
-import { ChannelBadge } from '@/components/ui/badge';
+import { BookingList } from '@/components/BookingList';
+import { EmptyState, ErrorBlock, LoadingBlock, PageHeader } from '@/components/common/page';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { FormError } from '@/components/ui/form';
-import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Table } from '@/components/ui/misc';
 import { errorMessage } from '@/lib/api';
-import { formatDate, formatDateTime, formatVND } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 import { useDeletedBookings, useRestoreBooking } from '@/lib/queries';
 
 /** Chủ đầu tư xem lại booking nhân viên đã xóa và khôi phục khi cần. */
@@ -16,71 +17,57 @@ export function DeletedBookingsPage() {
   const restore = useRestoreBooking();
   const [openId, setOpenId] = useState<string | null>(null);
 
+  const onRestore = (id: string) =>
+    restore.mutate(id, {
+      onSuccess: () => toast.success('Đã khôi phục booking'),
+      onError: (err) => toast.error(errorMessage(err)),
+    });
+
   return (
     <>
       <PageHeader
         title="Booking đã xóa"
         description="Booking bị xóa không còn trên lịch và báo cáo. Khôi phục được nếu phòng vẫn còn trống trong những ngày đó."
       />
-      <FormError message={restore.error ? errorMessage(restore.error) : null} />
       {error ? (
         <ErrorBlock error={error} />
       ) : isLoading ? (
         <LoadingBlock />
       ) : (
-        <Card className="mt-2">
+        <Card className="gap-0 py-0">
           {data.length === 0 ? (
             <EmptyState title="Chưa có booking nào bị xóa" />
           ) : (
-            <Table>
-              <thead>
-                <tr>
-                  <th>Đã xóa</th>
-                  <th>Đến → Đi</th>
-                  <th>Phòng</th>
-                  <th>Khách</th>
-                  <th>Kênh</th>
-                  <th className="text-right">Tổng tiền</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {data.map((b) => (
-                  <tr key={b.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setOpenId(b.id)}>
-                    <td>
-                      <div className="whitespace-nowrap">{formatDateTime(b.deletedAt)}</div>
-                      <div className="text-xs text-slate-500">
-                        {b.deletedByName}
-                        {b.deleteReason ? ` · ${b.deleteReason}` : ''}
-                      </div>
-                    </td>
-                    <td className="whitespace-nowrap">
-                      {formatDate(b.checkIn)} → {formatDate(b.checkOut)}
-                    </td>
-                    <td>
-                      <div className="font-medium">{b.roomName}</div>
-                      <div className="text-xs text-slate-500">{b.propertyName}</div>
-                    </td>
-                    <td>{b.kind === 'block' ? 'Khóa phòng' : b.guestName}</td>
-                    <td>{b.channel ? <ChannelBadge channel={b.channel} /> : '—'}</td>
-                    <td className="text-right tabular-nums">{b.kind === 'block' ? '—' : formatVND(b.totalAmount)}</td>
-                    <td className="text-right">
+            <BookingList
+              bookings={data}
+              onOpen={setOpenId}
+              extra={{
+                header: 'Đã xóa',
+                render: (b) => {
+                  const d = b as DeletedBooking;
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        Xóa lúc {formatDateTime(d.deletedAt)}
+                        {d.deletedByName ? ` bởi ${d.deletedByName}` : ''}
+                        {d.deleteReason ? ` · ${d.deleteReason}` : ''}
+                      </span>
                       <Button
                         size="sm"
-                        variant="secondary"
+                        variant="outline"
                         disabled={restore.isPending}
                         onClick={(e) => {
                           e.stopPropagation();
-                          restore.mutate(b.id);
+                          onRestore(d.id);
                         }}
                       >
-                        <RotateCcw className="size-3.5" /> Khôi phục
+                        <RotateCcw /> Khôi phục
                       </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
+                    </div>
+                  );
+                },
+              }}
+            />
           )}
         </Card>
       )}

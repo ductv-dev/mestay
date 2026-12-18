@@ -1,9 +1,9 @@
 /**
- * Tạo dữ liệu ban đầu cho môi trường dev:
+ * Tạo dữ liệu ban đầu:
  *  - 1 tài khoản quản trị hệ thống (super_admin)
  *  - Khách hàng đầu tiên NM Home + tài khoản chủ đầu tư
  *  - Bật các kênh bán mặc định cho NM Home
- *  - Vài tòa và phòng mẫu (chỉ khi NM Home chưa có tòa nào)
+ *  - Vài tòa và phòng mẫu: chỉ khi NM Home chưa có tòa nào và `wantsSampleData()` cho phép
  * Chạy lại nhiều lần không tạo trùng.
  */
 import bcrypt from 'bcryptjs';
@@ -24,6 +24,19 @@ function requireEnv(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`Thiếu biến môi trường ${name} (xem apps/api/.env.example)`);
   return v;
+}
+
+/**
+ * Có tạo tòa/phòng mẫu không. `SEED_SAMPLE_DATA=true|false` quyết định; không đặt thì chỉ tạo
+ * khi database ở máy local, để seed production (chạy từ máy local, đọc chung apps/api/.env)
+ * không bao giờ dính phòng giả.
+ */
+function wantsSampleData(databaseUrl: string): boolean {
+  const flag = process.env.SEED_SAMPLE_DATA?.trim().toLowerCase();
+  if (flag === 'true') return true;
+  if (flag === 'false') return false;
+  const host = new URL(databaseUrl).hostname.replace(/^\[|\]$/g, '');
+  return ['localhost', '127.0.0.1', '::1'].includes(host);
 }
 
 async function upsertUser(
@@ -57,7 +70,8 @@ async function upsertUser(
 }
 
 async function main() {
-  const { db, client } = createDb(requireEnv('DATABASE_URL'), { max: 1 });
+  const databaseUrl = requireEnv('DATABASE_URL');
+  const { db, client } = createDb(databaseUrl, { max: 1 });
   try {
     await upsertUser(db, {
       email: requireEnv('SEED_ADMIN_EMAIL'),
@@ -93,6 +107,10 @@ async function main() {
       .onConflictDoNothing();
     const otaIds = defaults.filter((c) => c.code !== 'direct').map((c) => c.id);
 
+    if (!wantsSampleData(databaseUrl)) {
+      console.log('[seed] Không tạo tòa mẫu (database không ở máy local hoặc SEED_SAMPLE_DATA=false)');
+      return;
+    }
     const hasProperty = await db.query.properties.findFirst({
       where: eq(properties.tenantId, tenantId),
     });

@@ -15,7 +15,7 @@ Không có loại phòng: mỗi phòng có số phòng và thông tin riêng (t�
 | `super_admin` | Không | — | Chỉ trang quản trị hệ thống: xem/tạo tenant kèm tài khoản owner. Không truy cập dữ liệu nghiệp vụ |
 | `owner` (chủ đầu tư) | Có | Tất cả tòa | Mọi thứ trong tenant: tạo/sửa tòa, quản lý nhân viên, chọn kênh bán, xem và khôi phục booking đã xóa |
 | `manager` (quản lý tòa) | Có | Tòa được gán | Thêm/sửa phòng, kênh phòng đang bán, link iCal; booking |
-| `staff` (lễ tân) | Có | Tòa được gán | Xem lịch, tạo/sửa/hủy/xóa booking, đánh dấu đã khóa lịch kênh khác, đánh dấu đã xử lý cảnh báo |
+| `staff` (lễ tân) | Có | Tòa được gán | Xem lịch, tạo/sửa/xóa booking, đánh dấu đã khóa lịch kênh khác, đánh dấu đã xử lý cảnh báo |
 
 Quyền trên từng tòa được gán (`user_property_access.access`):
 - `edit` (vận hành): làm được mọi việc của vai trò trên tòa đó.
@@ -42,26 +42,24 @@ Cài đặt:
 - `reservation`: khách thật; bắt buộc có tên khách và kênh bán.
 - `block`: khóa phòng (bảo trì, chủ dùng); không cần tên khách và kênh; tiền luôn 0; không tính doanh thu và không tính là phòng có khách.
 
-### Trạng thái
-- `tentative` (giữ chỗ): vẫn chiếm phòng; `hold_until` là hạn giữ (chưa tự hết hạn, nhân viên tự đổi).
-- `confirmed` → `checked_in` → `checked_out`.
-- `cancelled`: hủy bất kỳ lúc nào, kèm lý do (không bắt buộc); lưu `cancelled_at`, `cancelled_by_id`. Không chiếm phòng.
-- `no_show`: khách không đến. Không chiếm phòng, không tính doanh thu.
+### Không có trạng thái
+Booking **không có trạng thái** (giữ chỗ, đã nhận phòng, đã trả phòng…): booking tồn tại là chiếm phòng. Khách hủy hoặc không đến thì **xóa** booking (kèm lý do), phòng được mở lại.
 
 ### Tiền
 - Nhân viên chọn **nhập tổng tiền** (`rate_mode = 'total'`) hoặc **nhập giá mỗi đêm** (`per_night`). Với `per_night`, API tự tính `total_amount = nightly_rate × số đêm` (database cũng kiểm tra); đổi ngày thì tổng tự tính lại.
 - `total_amount` là **số tiền chủ thực nhận** (với OTA: sau phí kênh). Báo cáo doanh thu chỉ dùng cột này.
-- Ô nhập tiền hiểu cách gõ tắt: `2tr5` = 2.500.000, `850k` = 850.000, `1tr250` = 1.250.000, `2,5tr`, `1.500.000` (`parseMoneyInput` trong `shared/src/money.ts`).
+- Chỉ nhập số tiền, **không theo dõi đã thanh toán hay chưa**.
+- Ô nhập tiền chỉ nhận chữ số, tự thêm dấu chấm hàng nghìn khi gõ (gõ `2500000` hiện `2.500.000`).
 
-### Sửa, hủy, xóa, khôi phục
+### Sửa, xóa, khôi phục
 - Mọi thao tác ghi vào `audit_logs` trong cùng transaction: ai, lúc nào, trường nào đổi từ gì sang gì. Nhật ký không sửa/xóa được (trigger database). Xem trong chi tiết booking → "Xem lịch sử thay đổi".
 - **Chống sửa đè**: mỗi lần sửa gửi kèm `version` lúc mở form. Người khác đã sửa trước → 409 *"Booking vừa được người khác sửa…"*, giao diện tải lại bản mới nhất.
-- **Xóa là xóa mềm**: lễ tân cũng xóa được (kèm lý do). Booking đã xóa ẩn khỏi lịch, danh sách, báo cáo và nhả phòng.
+- **Xóa là xóa mềm** và cũng là cách hủy booking: lễ tân cũng xóa được (kèm lý do). Booking đã xóa ẩn khỏi lịch, danh sách, báo cáo và nhả phòng.
 - Chủ đầu tư xem booking đã xóa ở mục **Booking đã xóa** và **khôi phục** được. Khôi phục bị từ chối (409) nếu phòng đã có booking khác trong những ngày đó, hoặc mã đặt phòng đã được nhập lại.
 
 ### Mã đặt phòng
 - `externalRef` là mã đặt phòng của kênh (tự in hoa). Chỉ lưu khi booking có kênh.
-- Cùng `(tenant, kênh, mã, phòng)` không tồn tại hai booking chưa hủy và chưa xóa → 409 *"Mã đặt phòng này đã được nhập cho phòng này"*. Cùng mã ở phòng khác thì được (khách đặt nhiều phòng).
+- Cùng `(tenant, kênh, mã, phòng)` không tồn tại hai booking chưa xóa → 409 *"Mã đặt phòng này đã được nhập cho phòng này"*. Cùng mã ở phòng khác thì được (khách đặt nhiều phòng).
 
 ### Kênh bán
 - Danh mục kênh do super_admin quản lý (`/admin/channels`): tên, mã, icon (chọn từ bộ có sẵn ở giao diện), màu, có phải OTA không. Mã kênh không đổi sau khi tạo; ẩn kênh thay vì xóa.
@@ -75,7 +73,7 @@ Booking OTA đang được lễ tân nhập tay, nên sau khi nhận khách ở 
 - Đổi phòng, ngày hoặc kênh → danh sách tạo lại từ đầu (ngày mới phải khóa lại).
 - Lễ tân bấm từng kênh trong chi tiết booking khi đã khóa xong (ghi người và giờ khóa, có nhật ký).
 - Lịch hiện chấm vàng trên booking còn kênh chưa khóa; trang Tổng quan liệt kê các booking này.
-- Chưa có nhắc **mở lại** ngày trên kênh khác khi booking bị hủy hoặc xóa (`reopened_at` để dành).
+- Chưa có nhắc **mở lại** ngày trên kênh khác khi booking bị xóa (`reopened_at` để dành).
 
 ### Booking kéo về từ iCal (khi bật đồng bộ)
 - Có `externalUid` → `imported = true`.
@@ -85,20 +83,20 @@ Booking OTA đang được lễ tân nhập tay, nên sau khi nhận khách ở 
 ## Chống overbooking
 
 Ba lớp:
-1. **Database**: ràng buộc `bookings_no_overlap`; hai booking còn hiệu lực (chưa hủy, không phải no-show, chưa xóa) cùng phòng không giao nhau, kể cả khi tạo đồng thời. Vi phạm → 409 *"Phòng đã có booking trong khoảng ngày này"*.
+1. **Database**: ràng buộc `bookings_no_overlap`; hai booking chưa xóa cùng phòng không giao nhau, kể cả khi tạo đồng thời. Vi phạm → 409 *"Phòng đã có booking trong khoảng ngày này"*.
 2. **Quy trình** (hiện tại): lễ tân đóng ngày trên các OTA còn lại sau mỗi booking; MeStay nhắc qua [danh sách khóa lịch](#nhắc-khóa-lịch-trên-kênh-khác).
 3. **Đồng bộ iCal** (đang tắt): xem mục dưới.
 
 ## Doanh thu và báo cáo
 
 - **Doanh thu tính theo đêm**: `totalAmount` của mỗi booking chia đều cho số đêm; mỗi đêm cộng vào ngày của đêm đó. Booking 30/1 → 2/2 được chia vào cả tháng 1 và tháng 2.
-- Chỉ tính `kind = 'reservation'`, trạng thái khác `cancelled`/`no_show`, chưa xóa.
+- Chỉ tính `kind = 'reservation'` chưa xóa.
 - Doanh thu theo kênh dùng tên và màu kênh trong `sales_channels`.
 - **Đêm phòng sẵn có** = số phòng đang hoạt động (trong phạm vi) × số ngày của khoảng.
 - **Công suất (occupancy)** = đêm đã bán / đêm sẵn có.
 - **ADR** = doanh thu / đêm đã bán (làm tròn).
 - Booking OTA nhập tay phải nhập số tiền chủ thực nhận thì mới được tính. Chưa tự trừ hoa hồng OTA (`tenant_channels.commission_rate` để dành).
-- Tổng quan hôm nay: khách đến (`checkIn = hôm nay`), khách đi (`checkOut = hôm nay`), đang ở (`checkIn ≤ hôm nay < checkOut`), chỉ tính reservation còn hiệu lực. Thêm: **tiền còn phải thu** của khách đang ở, và **booking chưa khóa lịch trên kênh khác** (chưa đến ngày đi).
+- Tổng quan hôm nay: khách đến (`checkIn = hôm nay`), khách đi (`checkOut = hôm nay`), đang ở (`checkIn ≤ hôm nay < checkOut`), chỉ tính reservation chưa xóa. Thêm: **booking chưa khóa lịch trên kênh khác** (chưa đến ngày đi).
 
 ## Đăng nhập và bảo mật
 
@@ -120,7 +118,7 @@ Bật bằng `ICAL_SYNC_ENABLED=true` (API) và `VITE_ENABLE_ICAL_SYNC=true` (we
 
 **Nhập** (OTA → MeStay): mỗi `ICAL_SYNC_INTERVAL_MINUTES` phút (mặc định 5):
 - Chỉ xét sự kiện chưa kết thúc (`end > hôm nay`).
-- Sự kiện mới → tạo booking; đổi ngày → cập nhật; biến mất khỏi lịch → hủy booking (nếu chưa trả phòng).
+- Sự kiện mới → tạo booking; đổi ngày → cập nhật; biến mất khỏi lịch → xóa mềm booking với lý do *"Đã hủy trên <kênh>"* (nếu chưa qua ngày đi). Sự kiện xuất hiện lại thì booking được khôi phục (chỉ khi do đồng bộ tự xóa, không khôi phục booking nhân viên đã xóa).
 - Ghi vào lịch bị trùng phòng:
   - Sự kiện loại `block` mới → bỏ qua (thường là chính booking của mình bị OTA chặn lại rồi xuất ngược về).
   - Còn lại → ghi `sync_conflicts`, gửi Telegram **một lần**, tô đỏ trên lịch, hiện ở Tổng quan.

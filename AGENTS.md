@@ -20,7 +20,7 @@ File này là **điểm vào chung** cho mọi công cụ AI (Claude Code, Curso
 | API (`apps/api`) | NestJS 11 (CommonJS), JWT, zod |
 | Database (`packages/db`) | PostgreSQL 17, Drizzle ORM 0.45 + drizzle-kit, driver `postgres` (postgres.js) |
 | Dùng chung (`packages/shared`) | zod 4 schema, hằng số, kiểu dữ liệu API, hàm xử lý ngày |
-| Web (`apps/web`) | React 19, Vite 7, React Router 7, TanStack Query 5, Tailwind CSS 4, lucide-react |
+| Web (`apps/web`) | React 19, Vite 7, React Router 7, TanStack Query 5, Tailwind CSS 4, shadcn/ui (Radix), lucide-react, sonner |
 | Landing (`apps/landing`) | Astro 5 (HTML tĩnh, không JS phía client), Tailwind CSS 4 |
 | Test | Vitest 3 |
 | Hạ tầng | API + Postgres trên Railway (Singapore), web trên Cloudflare Pages, DNS Cloudflare |
@@ -56,7 +56,7 @@ Cần `apps/api/.env` (chép từ `.env.example`). Không commit file `.env`.
 ## Quy tắc bắt buộc
 
 1. **Mọi truy vấn nghiệp vụ phải lọc theo `tenantId`** của người dùng, và theo phạm vi tòa (`AccessService.propertyScope` / `propertyCondition`). Quản lý và lễ tân chỉ thấy các tòa được gán. Xem [docs/business-rules.md](docs/business-rules.md#phân-quyền).
-2. **Không bỏ ràng buộc chống trùng lịch** `bookings_no_overlap` (EXCLUDE USING gist). Lỗi `23P01` phải được đổi thành HTTP 409 qua `rethrowPgError`. Booking đã hủy, no-show, đã xóa không chiếm phòng: truy vấn tự viết dùng `occupying()`.
+2. **Không bỏ ràng buộc chống trùng lịch** `bookings_no_overlap` (EXCLUDE USING gist). Lỗi `23P01` phải được đổi thành HTTP 409 qua `rethrowPgError`. Booking không có trạng thái; hủy = xóa mềm, booking đã xóa không chiếm phòng: truy vấn tự viết dùng `occupying()`.
 3. **Ngày lưu trú là chuỗi `YYYY-MM-DD`**, khoảng `[checkIn, checkOut)`. Không dùng `Date` cho ngày lưu trú. "Hôm nay" tính theo `Asia/Ho_Chi_Minh` (`todayIso()`).
 4. **Tiền là số nguyên VND** (`numeric(14,0)`, đọc ra là `number`).
 5. **Validate bằng zod schema trong `@mestay/shared`**, dùng chung cho API (`ZodPipe`) và web. Thêm trường mới thì sửa cả `schemas.ts` và `types.ts`.
@@ -66,6 +66,7 @@ Cần `apps/api/.env` (chép từ `.env.example`). Không commit file `.env`.
 9. **Sửa `packages/shared` hoặc `packages/db` thì phải build lại** (`pnpm --filter @mestay/shared build`); API và web đọc từ `dist/`. `pnpm dev` đã tự watch.
 10. **Giao diện và thông báo lỗi bằng tiếng Việt**; tên biến, hàm, bảng bằng tiếng Anh; comment tiếng Việt.
 11. **Mọi thay đổi dữ liệu nghiệp vụ ghi nhật ký** qua `AuditService.log(tx, user, …)` trong cùng transaction. Booking không xóa hẳn (xóa mềm `deleted_at`); thao tác ghi kiểm tra quyền `'write'` để chặn người chỉ được xem tòa.
+12. **Giao diện dùng shadcn/ui và phải dùng được trên điện thoại** (lễ tân làm việc trên điện thoại). Component trong `components/ui/`, component dùng chung trong `components/common/`.
 
 Các lỗi dễ mắc khác: [docs/development.md](docs/development.md#lỗi-dễ-mắc).
 

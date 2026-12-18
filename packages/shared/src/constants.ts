@@ -11,22 +11,6 @@ export type TenantRole = (typeof TENANT_ROLES)[number];
 export const PROPERTY_ACCESS = ['edit', 'view'] as const;
 export type PropertyAccess = (typeof PROPERTY_ACCESS)[number];
 
-/**
- * Trạng thái booking.
- * tentative = giữ chỗ (vẫn chiếm phòng); cancelled, no_show và booking đã xóa không chiếm phòng.
- */
-export const BOOKING_STATUSES = [
-  'tentative',
-  'confirmed',
-  'checked_in',
-  'checked_out',
-  'cancelled',
-  'no_show',
-] as const;
-export type BookingStatus = (typeof BOOKING_STATUSES)[number];
-/** Trạng thái không chiếm phòng. */
-export const RELEASED_STATUSES = ['cancelled', 'no_show'] as const satisfies readonly BookingStatus[];
-
 /** reservation = khách đặt thật, block = khóa phòng (bảo trì, chủ dùng, OTA chặn ngày). */
 export const BOOKING_KINDS = ['reservation', 'block'] as const;
 export type BookingKind = (typeof BOOKING_KINDS)[number];
@@ -67,7 +51,6 @@ export const DEFAULT_TENANT_CHANNEL_CODES = ['airbnb', 'booking', 'agoda', 'dire
 export const AUDIT_ACTIONS = [
   'create',
   'update',
-  'cancel',
   'delete',
   'restore',
 ] as const;
@@ -80,15 +63,6 @@ export const ROLE_LABELS: Record<Role, string> = {
   staff: 'Lễ tân',
 };
 
-export const STATUS_LABELS: Record<BookingStatus, string> = {
-  tentative: 'Giữ chỗ',
-  confirmed: 'Đã xác nhận',
-  checked_in: 'Đang ở',
-  checked_out: 'Đã trả phòng',
-  cancelled: 'Đã hủy',
-  no_show: 'Không đến',
-};
-
 export const KIND_LABELS: Record<BookingKind, string> = {
   reservation: 'Đặt phòng',
   block: 'Khóa phòng',
@@ -97,7 +71,6 @@ export const KIND_LABELS: Record<BookingKind, string> = {
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   create: 'Tạo',
   update: 'Sửa',
-  cancel: 'Hủy',
   delete: 'Xóa',
   restore: 'Khôi phục',
 };

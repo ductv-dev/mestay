@@ -27,7 +27,7 @@ Kiểm tra lúc khởi động trong [`apps/api/src/config/env.ts`](../apps/api/
 | `ICAL_SYNC_ENABLED` | | `false` | Đang nhập tay |
 | `ICAL_SYNC_INTERVAL_MINUTES` | | 5 | |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | | | Cảnh báo trùng phòng |
-| `SEED_*` | Chỉ khi seed | | Không đặt trên production |
+| `SEED_*` | Chỉ khi seed | | Không đặt trên production. `SEED_SAMPLE_DATA` (true/false) ép tạo hoặc bỏ tòa mẫu; không đặt thì chỉ tạo khi database ở localhost |
 
 ## Biến môi trường web (lúc build)
 
@@ -46,7 +46,7 @@ Các bước lần đầu:
 1. Tạo project, thêm PostgreSQL, thêm service từ repo GitHub.
 2. Đặt biến môi trường (bảng trên).
 3. Gắn domain `api.mestay.io.vn`.
-4. Tạo tài khoản đầu tiên: chạy `pnpm db:seed` từ máy local với `DATABASE_URL` trỏ vào Railway và mật khẩu mạnh trong `SEED_*`.
+4. Tạo tài khoản đầu tiên: chạy `pnpm db:seed` từ máy local với `DATABASE_URL` là `DATABASE_PUBLIC_URL` của Postgres trên Railway và mật khẩu mạnh trong `SEED_*` (đặt trên dòng lệnh, ghi đè `apps/api/.env`). Database không ở localhost nên seed chỉ tạo tài khoản, NM Home và kênh bán, **không tạo tòa mẫu**.
 
 ## Cloudflare Pages (web)
 
