@@ -36,14 +36,14 @@ export class CalendarController {
     private readonly access: AccessService,
   ) {}
 
-  @Get()
-  async get(
-    @TenantUserParam() user: TenantUser,
-    @Query(new ZodPipe(dateRangeQuerySchema)) q: DateRangeQuery,
-  ): Promise<CalendarResponse> {
-    const filter = await this.access.resolvePropertyFilter(user, q.propertyId);
-    const readOnly = await this.access.readOnlyProperties(user);
+  /** Dùng cho biểu mẫu ngoài lịch, không cần truy vấn booking. */
+  @Get('rooms')
+  async roomOptions(@TenantUserParam() user: TenantUser): Promise<CalendarProperty[]> {
+    const { scope, readOnly } = await this.access.propertyAccess(user);
+    return this.activeRooms(user, scope, readOnly);
+  }
 
+  private async activeRooms(user: TenantUser, filter: string[] | null, readOnly: Set<string>) {
     const roomRows = await this.db
       .select({
         propertyId: properties.id,
@@ -58,6 +58,7 @@ export class CalendarController {
         and(
           eq(rooms.tenantId, user.tenantId),
           eq(rooms.isActive, true),
+          eq(properties.tenantId, user.tenantId),
           eq(properties.isActive, true),
           this.access.propertyCondition(properties.id, filter),
         ),
@@ -73,11 +74,25 @@ export class CalendarController {
       }
       p.rooms.push({ id: r.roomId, name: r.roomName, floor: r.floor });
     }
+    return [...propertyMap.values()];
+  }
+
+  @Get()
+  async get(
+    @TenantUserParam() user: TenantUser,
+    @Query(new ZodPipe(dateRangeQuerySchema)) q: DateRangeQuery,
+  ): Promise<CalendarResponse> {
+    const { scope: filter, readOnly } = await this.access.propertyAccess(user, q.propertyId);
+    const roomOptions = await this.activeRooms(user, filter, readOnly);
 
     const conflicted = this.db
       .select({ id: syncConflicts.conflictingBookingId })
       .from(syncConflicts)
-      .where(and(isNull(syncConflicts.resolvedAt), isNotNull(syncConflicts.conflictingBookingId)));
+      .where(and(
+        eq(syncConflicts.tenantId, user.tenantId),
+        isNull(syncConflicts.resolvedAt),
+        isNotNull(syncConflicts.conflictingBookingId),
+      ));
     // Viết tên bảng tường minh: drizzle bỏ tiền tố bảng trong subquery.
     const pendingClosures = sql<number>`(
       select count(*)::int from "booking_channel_closures" c
@@ -112,7 +127,7 @@ export class CalendarController {
     return {
       from: q.from,
       to: q.to,
-      properties: [...propertyMap.values()],
+      properties: roomOptions,
       bookings: bookingRows.map((b) => ({ ...b, channel: toChannelRef(b.channel) })),
     };
   }

@@ -48,8 +48,7 @@ export class PropertiesService {
   ) {}
 
   async list(user: TenantUser): Promise<PropertySummary[]> {
-    const scope = await this.access.propertyScope(user);
-    const readOnly = await this.access.readOnlyProperties(user);
+    const { scope, readOnly } = await this.access.propertyAccess(user);
     const rows = await this.db
       .select({
         id: properties.id,
@@ -61,7 +60,7 @@ export class PropertiesService {
         roomCount: count(rooms.id),
       })
       .from(properties)
-      .leftJoin(rooms, and(eq(rooms.propertyId, properties.id), eq(rooms.isActive, true)))
+      .leftJoin(rooms, and(eq(rooms.tenantId, user.tenantId), eq(rooms.propertyId, properties.id), eq(rooms.isActive, true)))
       .where(
         and(eq(properties.tenantId, user.tenantId), this.access.propertyCondition(properties.id, scope)),
       )

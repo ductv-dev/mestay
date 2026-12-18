@@ -35,16 +35,27 @@ export class AccessService {
     return grants ? [...grants.keys()] : null;
   }
 
-  /** Tập tòa chỉ được xem (để giao diện ẩn nút sửa). */
-  async readOnlyProperties(user: TenantUser): Promise<Set<string>> {
+  /** Lấy phạm vi và quyền chỉ xem trong cùng một lần đọc phân quyền. */
+  async propertyAccess(user: TenantUser, propertyId?: string) {
     const grants = await this.grants(user);
-    if (!grants) return new Set();
-    return new Set([...grants].filter(([, a]) => a === 'view').map(([id]) => id));
+    const scope = this.filterScope(grants ? [...grants.keys()] : null, propertyId);
+    const readOnly = new Set<string>();
+    grants?.forEach((access, id) => {
+      if (access === 'view') readOnly.add(id);
+    });
+    return { scope, readOnly };
+  }
+
+  async readOnlyProperties(user: TenantUser): Promise<Set<string>> {
+    return (await this.propertyAccess(user)).readOnly;
   }
 
   /** Danh sách tòa cần lọc: theo propertyId yêu cầu (nếu có) giao với phạm vi người dùng. */
   async resolvePropertyFilter(user: TenantUser, propertyId?: string): Promise<string[] | null> {
-    const scope = await this.propertyScope(user);
+    return this.filterScope(await this.propertyScope(user), propertyId);
+  }
+
+  private filterScope(scope: string[] | null, propertyId?: string) {
     if (propertyId) {
       if (scope && !scope.includes(propertyId)) throw new NotFoundException('Không tìm thấy tòa');
       return [propertyId];
