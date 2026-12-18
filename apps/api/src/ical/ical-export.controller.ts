@@ -4,7 +4,6 @@ import {
   eq,
   gte,
   isNull,
-  notInArray,
   properties,
   rooms,
   sql,
@@ -57,7 +56,6 @@ export class IcalExportController {
       .where(
         and(
           eq(bookings.roomId, room.id),
-          notInArray(bookings.status, ['cancelled', 'no_show']),
           isNull(bookings.deletedAt),
           gte(bookings.checkOut, addDays(todayIso(), -7)),
           excludeChannel,

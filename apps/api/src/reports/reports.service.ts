@@ -60,7 +60,6 @@ export class ReportsService {
         ) as gs
         where ${bookings.tenantId} = ${user.tenantId}
           and ${bookings.kind} = 'reservation'
-          and ${bookings.status} not in ('cancelled', 'no_show')
           and ${bookings.deletedAt} is null
           and ${bookings.checkIn} <= ${q.to}::date
           and ${bookings.checkOut} > ${q.from}::date
@@ -182,8 +181,6 @@ export class ReportsService {
       departures: departures.map(toBooking),
       inHouseCount: inHouse.length,
       pendingClosures: pendingClosures.map(toBooking),
-      // Khách đang ở (đã gồm khách đến hôm nay) còn nợ bao nhiêu.
-      outstandingAmount: inHouse.reduce((s, b) => s + Math.max(0, b.totalAmount - b.paidAmount), 0),
       activeRoomCount: roomCount?.value ?? 0,
       openConflicts: conflicts?.value ?? 0,
     };

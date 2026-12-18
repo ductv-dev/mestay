@@ -30,7 +30,7 @@ cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env
 pnpm db:up        # Postgres 17 tại localhost:5433
 pnpm db:migrate
-pnpm db:seed      # tài khoản + NM Home + 2 tòa mẫu (xem SEED_* trong apps/api/.env)
+pnpm db:seed      # tài khoản + NM Home + 2 tòa mẫu (tòa mẫu chỉ tạo khi DB ở localhost; xem SEED_* trong apps/api/.env)
 pnpm dev          # API http://localhost:3000/api · Web http://localhost:5173
 ```
 
@@ -89,7 +89,7 @@ Giới hạn của iCal (cần nói rõ với khách hàng):
    - `ICAL_SYNC_ENABLED=false` (đang nhập tay)
    - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (tùy chọn)
 4. Gắn custom domain `api.mestay.io.vn`.
-5. Tạo tài khoản đầu tiên: chạy `pnpm db:seed` từ máy local với `DATABASE_URL` trỏ vào Railway (đặt mật khẩu mạnh trong `SEED_*`).
+5. Tạo tài khoản đầu tiên: chạy `pnpm db:seed` từ máy local với `DATABASE_URL` trỏ vào Railway (đặt mật khẩu mạnh trong `SEED_*`). Seed không tạo tòa mẫu khi database không ở localhost.
 
 ### Web: Cloudflare Pages
 

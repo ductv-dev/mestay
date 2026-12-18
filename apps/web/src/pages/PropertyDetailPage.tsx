@@ -3,13 +3,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Pencil, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
-import { cleanExtraInfo, ExtraInfoEditor, InfoList } from '@/components/ExtraInfoEditor';
-import { Badge } from '@/components/ui/badge';
+import { cleanExtraInfo, ExtraInfoEditor } from '@/components/ExtraInfoEditor';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { AppDialog } from '@/components/common/app-dialog';
+import { DataTable, EmptyState, ErrorBlock, InfoList, LoadingBlock, PageHeader, Panel, PanelHeader, Pill } from '@/components/common/page';
+import { FormError, FormField } from '@/components/common/form';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader } from '@/components/ui/card';
-import { Dialog } from '@/components/ui/dialog';
-import { Field, FormError, Input, Textarea } from '@/components/ui/form';
-import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Table } from '@/components/ui/misc';
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
 import { formatVND } from '@/lib/format';
@@ -56,7 +56,7 @@ export function PropertyDetailPage() {
 
   return (
     <>
-      <Link to="/properties" className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
+      <Link to="/properties" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-slate-800">
         <ChevronLeft className="size-4" /> Tòa & phòng
       </Link>
       <PageHeader
@@ -64,7 +64,7 @@ export function PropertyDetailPage() {
         description={[data.address, data.city].filter(Boolean).join(', ')}
         actions={
           user.role === 'owner' && (
-            <Button variant="secondary" onClick={() => setEditing(true)}>
+            <Button variant="outline" onClick={() => setEditing(true)}>
               <Pencil className="size-4" /> Sửa thông tin tòa
             </Button>
           )
@@ -72,8 +72,8 @@ export function PropertyDetailPage() {
       />
 
       <div className="space-y-6">
-        <Card>
-          <CardHeader title="Thông tin tòa" description="Dùng để điền tin nhắn hướng dẫn nhận phòng cho khách." />
+        <Panel>
+          <PanelHeader title="Thông tin tòa" description="Dùng để điền tin nhắn hướng dẫn nhận phòng cho khách." />
           <InfoList
             items={[
               ['Tên biển hiệu', data.signName],
@@ -88,18 +88,18 @@ export function PropertyDetailPage() {
               ...data.extraInfo.map((i): [string, string] => [i.label, i.value]),
             ]}
           />
-        </Card>
+        </Panel>
 
-        <Card>
-          <CardHeader title={`Phòng (${data.roomCount})`} description="Bấm vào phòng để xem và sửa wifi, mã cửa, kênh đang bán." />
+        <Panel>
+          <PanelHeader title={`Phòng (${data.roomCount})`} description="Bấm vào phòng để xem và sửa wifi, mã cửa, kênh đang bán." />
           {canEditRooms && (
-            <form onSubmit={submitRoom} className="flex flex-wrap items-end gap-2 border-b border-slate-100 px-4 py-3">
-              <Field label="Số phòng" className="w-32">
+            <form onSubmit={submitRoom} className="flex flex-wrap items-end gap-2 border-b border-border px-4 py-3">
+              <FormField label="Số phòng" className="w-32">
                 <Input value={roomForm.name} onChange={(e) => setRoomForm({ ...roomForm, name: e.target.value })} placeholder="101" required />
-              </Field>
-              <Field label="Tầng" className="w-24">
+              </FormField>
+              <FormField label="Tầng" className="w-24">
                 <Input type="number" value={roomForm.floor} onChange={(e) => setRoomForm({ ...roomForm, floor: e.target.value })} />
-              </Field>
+              </FormField>
               <Button type="submit" disabled={addRoom.isPending}>
                 <Plus className="size-4" /> Thêm phòng
               </Button>
@@ -109,14 +109,14 @@ export function PropertyDetailPage() {
           {data.rooms.length === 0 ? (
             <EmptyState title="Chưa có phòng" />
           ) : (
-            <Table>
+            <DataTable>
               <thead>
                 <tr>
                   <th>Phòng</th>
-                  <th>Tầng</th>
-                  <th>Sức chứa</th>
+                  <th className="max-sm:hidden">Tầng</th>
+                  <th className="max-sm:hidden">Sức chứa</th>
                   <th className="text-right">Giá gốc</th>
-                  <th>Wifi</th>
+                  <th className="max-sm:hidden">Wifi</th>
                   <th>Trạng thái</th>
                   <th />
                 </tr>
@@ -125,15 +125,15 @@ export function PropertyDetailPage() {
                 {data.rooms.map((r) => (
                   <tr key={r.id}>
                     <td>
-                      <Link to={`/rooms/${r.id}`} className="font-medium text-brand-700 hover:underline">
+                      <Link to={`/rooms/${r.id}`} className="font-medium text-primary hover:underline">
                         {r.name}
                       </Link>
                     </td>
-                    <td className="text-slate-600">{r.floor ?? '—'}</td>
-                    <td className="text-slate-600">{r.capacity ? `${r.capacity} khách` : '—'}</td>
-                    <td className="text-right text-slate-600 tabular-nums">{r.basePrice ? formatVND(r.basePrice) : '—'}</td>
-                    <td className="text-slate-600">{r.wifiName ?? '—'}</td>
-                    <td>{r.isActive ? <Badge tone="green">Hoạt động</Badge> : <Badge tone="gray">Ngừng</Badge>}</td>
+                    <td className="text-muted-foreground max-sm:hidden">{r.floor ?? '—'}</td>
+                    <td className="text-muted-foreground max-sm:hidden">{r.capacity ? `${r.capacity} khách` : '—'}</td>
+                    <td className="text-right text-muted-foreground tabular-nums">{r.basePrice ? formatVND(r.basePrice) : '—'}</td>
+                    <td className="text-muted-foreground max-sm:hidden">{r.wifiName ?? '—'}</td>
+                    <td>{r.isActive ? <Pill tone="green">Hoạt động</Pill> : <Pill tone="gray">Ngừng</Pill>}</td>
                     <td className="text-right">
                       {canEditRooms && (
                         <Button size="sm" variant="ghost" onClick={() => toggleRoom.mutate({ id: r.id, isActive: !r.isActive })}>
@@ -144,9 +144,9 @@ export function PropertyDetailPage() {
                   </tr>
                 ))}
               </tbody>
-            </Table>
+            </DataTable>
           )}
-        </Card>
+        </Panel>
       </div>
       {editing && <PropertyEditDialog property={data} onClose={() => setEditing(false)} onSaved={refresh} />}
     </>
@@ -191,14 +191,14 @@ function PropertyEditDialog({
   });
 
   return (
-    <Dialog
+    <AppDialog
       open
       onClose={onClose}
       title="Sửa thông tin tòa"
-      className="max-w-2xl"
+      size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             Đóng
           </Button>
           <Button type="submit" form="property-form" disabled={save.isPending}>
@@ -217,48 +217,48 @@ function PropertyEditDialog({
       >
         <FormError message={save.error ? errorMessage(save.error) : null} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Tên tòa">
+          <FormField label="Tên tòa">
             <Input {...field('name')} required />
-          </Field>
-          <Field label="Tên biển hiệu">
+          </FormField>
+          <FormField label="Tên biển hiệu">
             <Input {...field('signName')} />
-          </Field>
-          <Field label="Địa chỉ" className="sm:col-span-2">
+          </FormField>
+          <FormField label="Địa chỉ" className="sm:col-span-2">
             <Input {...field('address')} />
-          </Field>
-          <Field label="Thành phố">
+          </FormField>
+          <FormField label="Thành phố">
             <Input {...field('city')} />
-          </Field>
-          <Field label="Điện thoại">
+          </FormField>
+          <FormField label="Điện thoại">
             <Input {...field('phone')} inputMode="tel" />
-          </Field>
-          <Field label="Link bản đồ" className="sm:col-span-2">
+          </FormField>
+          <FormField label="Link bản đồ" className="sm:col-span-2">
             <Input type="url" {...field('mapUrl')} placeholder="https://maps.app.goo.gl/…" />
-          </Field>
-          <Field label="Giờ nhận phòng">
+          </FormField>
+          <FormField label="Giờ nhận phòng">
             <Input type="time" {...field('checkInTime')} required />
-          </Field>
-          <Field label="Giờ trả phòng">
+          </FormField>
+          <FormField label="Giờ trả phòng">
             <Input type="time" {...field('checkOutTime')} required />
-          </Field>
-          <Field label="Mã cổng">
+          </FormField>
+          <FormField label="Mã cổng">
             <Input {...field('gateCode')} />
-          </Field>
-          <Field label="Gửi xe">
+          </FormField>
+          <FormField label="Gửi xe">
             <Input {...field('parkingNote')} />
-          </Field>
-          <Field label="Wifi sảnh">
+          </FormField>
+          <FormField label="Wifi sảnh">
             <Input {...field('lobbyWifiName')} />
-          </Field>
-          <Field label="Mật khẩu wifi sảnh">
+          </FormField>
+          <FormField label="Mật khẩu wifi sảnh">
             <Input {...field('lobbyWifiPassword')} />
-          </Field>
-          <Field label="Ghi chú" className="sm:col-span-2">
+          </FormField>
+          <FormField label="Ghi chú" className="sm:col-span-2">
             <Textarea rows={2} {...field('notes')} />
-          </Field>
+          </FormField>
         </div>
         <ExtraInfoEditor value={extraInfo} onChange={setExtraInfo} />
       </form>
-    </Dialog>
+    </AppDialog>
   );
 }

@@ -1,7 +1,6 @@
 import type {
   AuditAction,
   BookingKind,
-  BookingStatus,
   ChannelIconKey,
   IcalFeedStatus,
   PropertyAccess,
@@ -147,7 +146,6 @@ export interface Booking {
   roomId: string;
   roomName: string;
   kind: BookingKind;
-  status: BookingStatus;
   channel: ChannelRef | null;
   externalRef: string | null;
   checkIn: string;
@@ -155,7 +153,6 @@ export interface Booking {
   nights: number;
   arrivalTime: string | null;
   departureTime: string | null;
-  holdUntil: string | null;
   guestName: string | null;
   guestPhone: string | null;
   guestEmail: string | null;
@@ -164,10 +161,7 @@ export interface Booking {
   rateMode: RateMode;
   nightlyRate: number | null;
   totalAmount: number;
-  paidAmount: number;
   notes: string | null;
-  cancelReason: string | null;
-  cancelledAt: string | null;
   deletedAt: string | null;
   deleteReason: string | null;
   createdByName: string | null;
@@ -217,7 +211,6 @@ export interface CalendarBooking {
   id: string;
   roomId: string;
   kind: BookingKind;
-  status: BookingStatus;
   channel: ChannelRef | null;
   checkIn: string;
   checkOut: string;
@@ -274,8 +267,6 @@ export interface TodaySummary {
   openConflicts: number;
   /** Booking còn kênh chưa khóa lịch (sắp tới hoặc đang ở). */
   pendingClosures: Booking[];
-  /** Tiền còn phải thu của khách đang ở và khách đến hôm nay. */
-  outstandingAmount: number;
 }
 
 export interface SyncConflict {

@@ -5,7 +5,6 @@ import {
   icalFeeds,
   isNull,
   lt,
-  ne,
   notInArray,
   PG_EXCLUSION_VIOLATION,
   pgErrorCode,
@@ -206,7 +205,8 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
         const changed =
           existing.checkIn !== event.start ||
           existing.checkOut !== event.end ||
-          existing.status === 'cancelled' ||
+          // Booking do đồng bộ tự xóa trước đó (sự kiện biến mất rồi xuất hiện lại) thì khôi phục.
+          (existing.deletedAt !== null && existing.deletedById === null) ||
           existing.externalSummary !== event.summary;
         if (!changed) return;
         await this.db
@@ -215,8 +215,7 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
             checkIn: event.start,
             checkOut: event.end,
             externalSummary: event.summary,
-            status: existing.status === 'cancelled' ? 'confirmed' : existing.status,
-            cancelledAt: null,
+            ...(existing.deletedById === null ? { deletedAt: null, deleteReason: null } : {}),
           })
           .where(eq(bookings.id, existing.id));
         result.updated++;
@@ -227,7 +226,6 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
           roomId: feed.roomId,
           kind,
           channelId: feed.channelId,
-          status: 'confirmed',
           checkIn: event.start,
           checkOut: event.end,
           externalUid: event.uid,
@@ -271,7 +269,6 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
       .where(
         and(
           eq(bookings.roomId, feed.roomId),
-          notInArray(bookings.status, ['cancelled', 'no_show']),
           isNull(bookings.deletedAt),
           lt(bookings.checkIn, event.end),
           sql`${bookings.checkOut} > ${event.start}`,
@@ -311,18 +308,18 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
     );
   }
 
-  /** Sự kiện không còn trong lịch OTA → booking đã bị hủy trên kênh đó. */
+  /** Sự kiện không còn trong lịch OTA → booking đã bị hủy trên kênh đó: xóa mềm (người xóa để trống = hệ thống). */
   private async cancelRemoved(feed: FeedRow, events: IcsEvent[], today: string): Promise<number> {
     const uids = events.map((e) => e.uid);
     const conditions = [
       eq(bookings.icalFeedId, feed.id),
-      ne(bookings.status, 'cancelled'),
+      isNull(bookings.deletedAt),
       gte(bookings.checkOut, addDays(today, 1)),
     ];
     if (uids.length) conditions.push(notInArray(bookings.externalUid, uids));
     const cancelled = await this.db
       .update(bookings)
-      .set({ status: 'cancelled', cancelledAt: sql`now()` })
+      .set({ deletedAt: sql`now()`, deleteReason: `Đã hủy trên ${feed.channelName}` })
       .where(and(...conditions))
       .returning({ id: bookings.id });
 

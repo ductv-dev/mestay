@@ -89,7 +89,6 @@ export class CalendarController {
         id: bookings.id,
         roomId: bookings.roomId,
         kind: bookings.kind,
-        status: bookings.status,
         channel: channelRefColumns,
         checkIn: bookings.checkIn,
         checkOut: bookings.checkOut,

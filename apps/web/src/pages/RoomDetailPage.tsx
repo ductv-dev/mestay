@@ -3,14 +3,16 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft, Copy, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
-import { cleanExtraInfo, ExtraInfoEditor, InfoList } from '@/components/ExtraInfoEditor';
-import { Badge, ChannelBadge } from '@/components/ui/badge';
+import { cleanExtraInfo, ExtraInfoEditor } from '@/components/ExtraInfoEditor';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { ChannelBadge } from '@/components/common/channel-badge';
+import { AppDialog } from '@/components/common/app-dialog';
+import { DataTable, EmptyState, ErrorBlock, InfoList, LoadingBlock, PageHeader, Panel, PanelHeader, Pill } from '@/components/common/page';
+import { FormError, FormField, MoneyInput, moneyText, moneyValue } from '@/components/common/form';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader } from '@/components/ui/card';
-import { Dialog } from '@/components/ui/dialog';
-import { Field, FormError, Input, Select, Textarea } from '@/components/ui/form';
-import { MoneyInput, moneyText, moneyValue } from '@/components/ui/money-input';
-import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Table } from '@/components/ui/misc';
+import { Checkbox } from '@/components/ui/checkbox';
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
 import { ICAL_SYNC_ENABLED } from '@/lib/features';
@@ -89,7 +91,7 @@ export function RoomDetailPage() {
 
   return (
     <>
-      <Link to={`/properties/${data.propertyId}`} className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
+      <Link to={`/properties/${data.propertyId}`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-slate-800">
         <ChevronLeft className="size-4" /> {data.propertyName}
       </Link>
       <PageHeader
@@ -98,12 +100,12 @@ export function RoomDetailPage() {
         actions={
           <>
             {canEdit && (
-              <Button variant="secondary" onClick={() => setEditing(true)}>
+              <Button variant="outline" onClick={() => setEditing(true)}>
                 <Pencil className="size-4" /> Sửa thông tin phòng
               </Button>
             )}
             {ICAL_SYNC_ENABLED && (
-              <Button variant="secondary" onClick={() => sync.mutate()} disabled={sync.isPending || data.feeds.length === 0}>
+              <Button variant="outline" onClick={() => sync.mutate()} disabled={sync.isPending || data.feeds.length === 0}>
                 <RefreshCw className={`size-4 ${sync.isPending ? 'animate-spin' : ''}`} /> Đồng bộ ngay
               </Button>
             )}
@@ -112,7 +114,7 @@ export function RoomDetailPage() {
       />
 
       {results && (
-        <div className="mb-4 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm">
+        <div className="mb-4 rounded-md border border-border bg-white px-4 py-3 text-sm">
           {results.map((r) => {
             const feed = data.feeds.find((f) => f.id === r.feedId);
             return (
@@ -128,8 +130,8 @@ export function RoomDetailPage() {
       )}
 
       <div className="space-y-6">
-        <Card>
-          <CardHeader title="Thông tin phòng" />
+        <Panel>
+          <PanelHeader title="Thông tin phòng" />
           <InfoList
             items={[
               ['Tầng', data.floor],
@@ -144,14 +146,14 @@ export function RoomDetailPage() {
               ...data.extraInfo.map((i): [string, string] => [i.label, i.value]),
             ]}
           />
-        </Card>
+        </Panel>
 
         <ListingsCard room={data} canEdit={canEdit} onSaved={refresh} />
 
         {ICAL_SYNC_ENABLED && (
           <>
-            <Card>
-              <CardHeader
+            <Panel>
+              <PanelHeader
                 title="Xuất lịch MeStay sang các kênh"
                 description="Dán link tương ứng vào mục Nhập lịch (Import calendar) của từng kênh. Kênh sẽ tự chặn những ngày phòng đã có khách."
               />
@@ -165,27 +167,27 @@ export function RoomDetailPage() {
                   />
                 ))}
               </div>
-            </Card>
+            </Panel>
 
-            <Card>
-              <CardHeader
+            <Panel>
+              <PanelHeader
                 title="Nhập lịch từ các kênh vào MeStay"
                 description="Dán link Xuất lịch (Export calendar) của từng kênh. Hệ thống tự kéo về vài phút một lần và báo động nếu trùng phòng."
               />
               {canEdit && (
-                <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-2 border-b border-slate-100 px-4 py-3">
-                  <Field label="Kênh" className="w-40">
-                    <Select value={feedChannelId} onChange={(e) => setForm({ ...form, channelId: e.target.value })}>
+                <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-2 border-b border-border px-4 py-3">
+                  <FormField label="Kênh" className="w-40">
+                    <NativeSelect value={feedChannelId} onChange={(e) => setForm({ ...form, channelId: e.target.value })}>
                       {otaChannels.map((c) => (
-                        <option key={c.id} value={c.id}>
+                        <NativeSelectOption key={c.id} value={c.id}>
                           {c.name}
-                        </option>
+                        </NativeSelectOption>
                       ))}
-                    </Select>
-                  </Field>
-                  <Field label="Link iCal (.ics)" className="min-w-64 flex-1">
+                    </NativeSelect>
+                  </FormField>
+                  <FormField label="Link iCal (.ics)" className="min-w-64 flex-1">
                     <Input type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://…" required />
-                  </Field>
+                  </FormField>
                   <Button type="submit" disabled={addFeed.isPending}>
                     Thêm
                   </Button>
@@ -197,7 +199,7 @@ export function RoomDetailPage() {
               {data.feeds.length === 0 ? (
                 <EmptyState title="Chưa kết nối kênh nào" />
               ) : (
-                <Table>
+                <DataTable>
                   <thead>
                     <tr>
                       <th>Kênh</th>
@@ -213,16 +215,16 @@ export function RoomDetailPage() {
                         <td>
                           <ChannelBadge channel={f.channel} />
                         </td>
-                        <td className="max-w-xs truncate text-slate-500" title={f.url}>
+                        <td className="max-w-xs truncate text-muted-foreground" title={f.url}>
                           {f.url}
                         </td>
-                        <td className="whitespace-nowrap text-slate-600">{formatDateTime(f.lastSyncedAt)}</td>
+                        <td className="whitespace-nowrap text-muted-foreground">{formatDateTime(f.lastSyncedAt)}</td>
                         <td>
-                          {f.lastStatus === 'ok' && <Badge tone="green">Ổn định</Badge>}
-                          {f.lastStatus === 'never' && <Badge>Chưa đồng bộ</Badge>}
+                          {f.lastStatus === 'ok' && <Pill tone="green">Ổn định</Pill>}
+                          {f.lastStatus === 'never' && <Pill>Chưa đồng bộ</Pill>}
                           {f.lastStatus === 'error' && (
                             <span title={f.lastError ?? ''}>
-                              <Badge tone="red">Lỗi</Badge>
+                              <Pill tone="red">Lỗi</Pill>
                               <div className="mt-1 max-w-xs truncate text-xs text-red-600">{f.lastError}</div>
                             </span>
                           )}
@@ -242,9 +244,9 @@ export function RoomDetailPage() {
                       </tr>
                     ))}
                   </tbody>
-                </Table>
+                </DataTable>
               )}
-            </Card>
+            </Panel>
           </>
         )}
       </div>
@@ -272,14 +274,14 @@ function ListingsCard({ room, canEdit, onSaved }: { room: RoomDetail; canEdit: b
   }
 
   return (
-    <Card>
-      <CardHeader
+    <Panel>
+      <PanelHeader
         title="Kênh đang đăng bán"
         description="Khi phòng có booking từ một kênh, MeStay nhắc lễ tân khóa ngày trên các kênh còn lại trong danh sách này."
         actions={
           canEdit &&
           !editing && (
-            <Button size="sm" variant="secondary" onClick={startEdit}>
+            <Button size="sm" variant="outline" onClick={startEdit}>
               <Pencil className="size-3.5" /> Sửa
             </Button>
           )
@@ -293,7 +295,7 @@ function ListingsCard({ room, canEdit, onSaved }: { room: RoomDetail; canEdit: b
             {room.listings.map((l) =>
               l.listingRef?.startsWith('http') ? (
                 <a key={l.channel.id} href={l.listingRef} target="_blank" rel="noreferrer noopener">
-                  <ChannelBadge channel={l.channel} className="hover:ring-brand-400" />
+                  <ChannelBadge channel={l.channel} className="hover:border-primary" />
                 </a>
               ) : (
                 <ChannelBadge key={l.channel.id} channel={l.channel} />
@@ -311,11 +313,9 @@ function ListingsCard({ room, canEdit, onSaved }: { room: RoomDetail; canEdit: b
               return (
                 <div key={c.id} className="flex items-center gap-3">
                   <label className="flex w-40 items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      className="size-4 accent-brand-700"
-                      checked={checked}
-                      onChange={() =>
+                    <Checkbox
+                  checked={checked}
+                  onCheckedChange={() =>
                         setSelected((s) => {
                           const next = { ...s };
                           if (checked) delete next[c.id];
@@ -349,13 +349,13 @@ function ListingsCard({ room, canEdit, onSaved }: { room: RoomDetail; canEdit: b
             >
               Lưu
             </Button>
-            <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>
+            <Button size="sm" variant="outline" onClick={() => setEditing(false)}>
               Hủy
             </Button>
           </div>
         </div>
       )}
-    </Card>
+    </Panel>
   );
 }
 
@@ -405,14 +405,14 @@ function RoomEditDialog({ room, onClose, onSaved }: { room: RoomDetail; onClose:
   }
 
   return (
-    <Dialog
+    <AppDialog
       open
       onClose={onClose}
       title={`Sửa phòng ${room.name}`}
-      className="max-w-2xl"
+      size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             Đóng
           </Button>
           <Button type="submit" form="room-form" disabled={save.isPending}>
@@ -424,40 +424,40 @@ function RoomEditDialog({ room, onClose, onSaved }: { room: RoomDetail; onClose:
       <form id="room-form" className="space-y-4" onSubmit={onSubmit}>
         <FormError message={save.error ? errorMessage(save.error) : null} />
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Số phòng">
+          <FormField label="Số phòng">
             <Input {...field('name')} required />
-          </Field>
-          <Field label="Tầng">
+          </FormField>
+          <FormField label="Tầng">
             <Input type="number" {...field('floor')} />
-          </Field>
-          <Field label="Sức chứa (khách)">
+          </FormField>
+          <FormField label="Sức chứa (khách)">
             <Input type="number" min={1} {...field('capacity')} />
-          </Field>
-          <Field label="Giá gốc / đêm">
+          </FormField>
+          <FormField label="Giá gốc / đêm">
             <MoneyInput value={form.basePrice} onChange={(v) => setForm((f) => ({ ...f, basePrice: v }))} />
-          </Field>
-          <Field label="Tên wifi">
+          </FormField>
+          <FormField label="Tên wifi">
             <Input {...field('wifiName')} />
-          </Field>
-          <Field label="Mật khẩu wifi">
+          </FormField>
+          <FormField label="Mật khẩu wifi">
             <Input {...field('wifiPassword')} />
-          </Field>
-          <Field label="Mã cửa / hộp khóa">
+          </FormField>
+          <FormField label="Mã cửa / hộp khóa">
             <Input {...field('doorCode')} />
-          </Field>
-          <Field label="Máy giặt ở tầng">
+          </FormField>
+          <FormField label="Máy giặt ở tầng">
             <Input type="number" {...field('washerFloor')} />
-          </Field>
-          <Field label="Máy sấy ở tầng">
+          </FormField>
+          <FormField label="Máy sấy ở tầng">
             <Input type="number" {...field('dryerFloor')} />
-          </Field>
-          <Field label="Ghi chú" className="sm:col-span-3">
+          </FormField>
+          <FormField label="Ghi chú" className="sm:col-span-3">
             <Textarea rows={2} {...field('notes')} />
-          </Field>
+          </FormField>
         </div>
         <ExtraInfoEditor value={extraInfo} onChange={setExtraInfo} />
       </form>
-    </Dialog>
+    </AppDialog>
   );
 }
 
@@ -472,10 +472,10 @@ function ExportRow({ label, url, hint }: { label: string; url: string; hint: str
     <div className="flex flex-wrap items-center gap-3 px-4 py-3">
       <div className="w-28 shrink-0 text-sm font-medium">{label}</div>
       <div className="min-w-0 flex-1">
-        <code className="block truncate rounded bg-slate-100 px-2 py-1 text-xs text-slate-700">{url}</code>
-        <div className="mt-1 text-xs text-slate-500">{hint}</div>
+        <code className="block truncate rounded bg-muted px-2 py-1 text-xs text-slate-700">{url}</code>
+        <div className="mt-1 text-xs text-muted-foreground">{hint}</div>
       </div>
-      <Button size="sm" variant="secondary" onClick={copy}>
+      <Button size="sm" variant="outline" onClick={copy}>
         {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} {copied ? 'Đã chép' : 'Chép link'}
       </Button>
     </div>

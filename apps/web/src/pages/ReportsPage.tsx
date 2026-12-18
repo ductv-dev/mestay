@@ -1,8 +1,10 @@
 import { endOfMonth, startOfMonth, todayIso, type RevenueBreakdown } from '@mestay/shared';
 import { useState } from 'react';
-import { Card, CardHeader, StatCard } from '@/components/ui/card';
-import { Input, Select } from '@/components/ui/form';
-import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Spinner, Table } from '@/components/ui/misc';
+import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Spinner, StatCard } from '@/components/common/page';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatNumber, formatPercent, formatShortDate, formatVND, isWeekend } from '@/lib/format';
 import { useProperties, useRevenue } from '@/lib/queries';
 
@@ -21,15 +23,15 @@ export function ReportsPage() {
         description="Doanh thu tính theo đêm lưu trú: tiền mỗi booking chia đều cho số đêm. Booking từ OTA cần nhập số tiền để được tính."
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Input type="month" className="w-auto" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
-        <Select className="w-auto" value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
-          <option value="">Tất cả tòa</option>
+        <Input type="month" className="w-auto" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} aria-label="Tháng" />
+        <NativeSelect className="min-w-0 flex-1 sm:flex-none" value={propertyId} onChange={(e) => setPropertyId(e.target.value)} aria-label="Tòa">
+          <NativeSelectOption value="">Tất cả tòa</NativeSelectOption>
           {properties.map((p) => (
-            <option key={p.id} value={p.id}>
+            <NativeSelectOption key={p.id} value={p.id}>
               {p.name}
-            </option>
+            </NativeSelectOption>
           ))}
-        </Select>
+        </NativeSelect>
         {isFetching && <Spinner />}
       </div>
 
@@ -38,20 +40,22 @@ export function ReportsPage() {
       ) : isLoading || !data ? (
         <LoadingBlock />
       ) : (
-        <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="space-y-4 sm:space-y-6">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <StatCard label="Doanh thu" value={formatVND(data.totalRevenue)} />
             <StatCard label="Đêm phòng đã bán" value={formatNumber(data.roomNightsSold)} hint={`trên ${formatNumber(data.roomNightsAvailable)} đêm phòng`} />
             <StatCard label="Công suất phòng" value={formatPercent(data.occupancy)} />
-            <StatCard label="Giá trung bình / đêm (ADR)" value={formatVND(data.adr)} />
+            <StatCard label="Giá TB / đêm (ADR)" value={formatVND(data.adr)} />
           </div>
 
-          <Card>
-            <CardHeader title="Doanh thu theo ngày" />
+          <Card className="gap-0 py-0">
+            <CardHeader className="border-b py-3">
+              <CardTitle>Doanh thu theo ngày</CardTitle>
+            </CardHeader>
             <DailyChart days={data.days} from={data.from} to={data.to} />
           </Card>
 
-          <div className="grid gap-6 xl:grid-cols-2">
+          <div className="grid gap-4 sm:gap-6 xl:grid-cols-2">
             <Breakdown title="Theo kênh" rows={data.byChannel} total={data.totalRevenue} />
             <Breakdown title="Theo tòa" rows={data.byProperty} total={data.totalRevenue} />
           </div>
@@ -75,21 +79,21 @@ function DailyChart({ days, from, to }: { days: { date: string; revenue: number;
 
   return (
     <div className="px-4 pt-4 pb-3">
-      <div className="flex h-48 items-end gap-[3px]">
+      <div className="flex h-40 items-end gap-px sm:h-48 sm:gap-[3px]">
         {all.map((date) => {
           const d = byDate.get(date);
           const h = d ? Math.max((d.revenue / max) * 100, 1.5) : 0;
           return (
             <div key={date} className="group relative flex h-full flex-1 items-end" title={`${formatShortDate(date)}: ${formatVND(d?.revenue ?? 0)} · ${d?.roomNights ?? 0} đêm phòng`}>
-              <div className="w-full rounded-t-sm bg-brand-600 transition-colors group-hover:bg-brand-800" style={{ height: `${h}%` }} />
+              <div className="w-full rounded-t-sm bg-primary transition-colors group-hover:bg-primary/70" style={{ height: `${h}%` }} />
             </div>
           );
         })}
       </div>
-      <div className="mt-1.5 flex gap-[3px] text-[10px] text-slate-500">
+      <div className="mt-1.5 flex gap-px text-[10px] text-muted-foreground sm:gap-[3px]">
         {all.map((date, i) => (
-          <div key={date} className={`flex-1 text-center ${isWeekend(date) ? 'font-medium text-slate-700' : ''}`}>
-            {i % 2 === 0 ? date.slice(8) : ''}
+          <div key={date} className={`flex-1 text-center ${isWeekend(date) ? 'font-medium text-foreground' : ''}`}>
+            {i % 3 === 0 ? date.slice(8) : ''}
           </div>
         ))}
       </div>
@@ -99,43 +103,50 @@ function DailyChart({ days, from, to }: { days: { date: string; revenue: number;
 
 function Breakdown({ title, rows, total }: { title: string; rows: RevenueBreakdown[]; total: number }) {
   return (
-    <Card>
-      <CardHeader title={title} />
+    <Card className="gap-0 py-0">
+      <CardHeader className="border-b py-3">
+        <CardTitle>{title}</CardTitle>
+      </CardHeader>
       {rows.length === 0 ? (
         <EmptyState title="Chưa có dữ liệu" />
       ) : (
         <Table>
-          <thead>
-            <tr>
-              <th />
-              <th className="text-right">Đêm phòng</th>
-              <th className="text-right">Doanh thu</th>
-              <th className="w-40">Tỷ trọng</th>
-            </tr>
-          </thead>
-          <tbody>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-4" />
+              <TableHead className="text-right">Đêm</TableHead>
+              <TableHead className="text-right">Doanh thu</TableHead>
+              <TableHead className="hidden w-40 pr-4 sm:table-cell">Tỷ trọng</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((r) => (
-              <tr key={r.key}>
-                <td className="font-medium">
+              <TableRow key={r.key}>
+                <TableCell className="pl-4 font-medium whitespace-normal">
                   {r.color && <span className="mr-2 inline-block size-2 rounded-full" style={{ backgroundColor: r.color }} />}
                   {r.label}
-                </td>
-                <td className="text-right tabular-nums">{formatNumber(r.roomNights)}</td>
-                <td className="text-right tabular-nums">{formatVND(r.revenue)}</td>
-                <td>
+                  <div className="text-xs font-normal text-muted-foreground sm:hidden">
+                    {formatPercent(total ? r.revenue / total : 0)}
+                  </div>
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{formatNumber(r.roomNights)}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatVND(r.revenue)}</TableCell>
+                <TableCell className="hidden pr-4 sm:table-cell">
                   <div className="flex items-center gap-2">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                       <div
-                        className="h-full rounded-full bg-brand-600"
+                        className="h-full rounded-full bg-primary"
                         style={{ width: `${total ? (r.revenue / total) * 100 : 0}%`, ...(r.color ? { backgroundColor: r.color } : {}) }}
                       />
                     </div>
-                    <span className="w-12 text-right text-xs text-slate-500 tabular-nums">{formatPercent(total ? r.revenue / total : 0)}</span>
+                    <span className="w-12 text-right text-xs text-muted-foreground tabular-nums">
+                      {formatPercent(total ? r.revenue / total : 0)}
+                    </span>
                   </div>
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
+          </TableBody>
         </Table>
       )}
     </Card>

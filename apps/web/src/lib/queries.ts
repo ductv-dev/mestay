@@ -73,7 +73,6 @@ export const useBookings = (query: {
   from: string;
   to: string;
   propertyId?: string;
-  status?: string;
   channelId?: string;
   q?: string;
 }) =>
@@ -143,15 +142,6 @@ export function useSaveBooking() {
       args.id
         ? api<BookingDetail>(`/bookings/${args.id}`, { method: 'PATCH', body: args.data })
         : api<BookingDetail>('/bookings', { method: 'POST', body: args.data }),
-    onSuccess: invalidate,
-  });
-}
-
-export function useCancelBooking() {
-  const invalidate = useInvalidateBookingViews();
-  return useMutation({
-    mutationFn: (args: { id: string; reason?: string }) =>
-      api<BookingDetail>(`/bookings/${args.id}/cancel`, { method: 'POST', body: { reason: args.reason } }),
     onSuccess: invalidate,
   });
 }

@@ -3,12 +3,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Building2, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { AppDialog } from '@/components/common/app-dialog';
+import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Panel, Pill } from '@/components/common/page';
+import { FormError, FormField } from '@/components/common/form';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Dialog } from '@/components/ui/dialog';
-import { Field, FormError, Input } from '@/components/ui/form';
-import { EmptyState, ErrorBlock, LoadingBlock, PageHeader } from '@/components/ui/misc';
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
 import { keys, useProperties } from '@/lib/queries';
@@ -37,30 +36,30 @@ export function PropertiesPage() {
       ) : isLoading ? (
         <LoadingBlock />
       ) : data.length === 0 ? (
-        <Card>
+        <Panel>
           <EmptyState title="Chưa có tòa nào" description="Thêm tòa đầu tiên để bắt đầu quản lý phòng." />
-        </Card>
+        </Panel>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {data.map((p) => (
             <Link key={p.id} to={`/properties/${p.id}`}>
-              <Card className="h-full p-5 transition-shadow hover:shadow-md">
+              <Panel className="h-full p-5 transition-shadow hover:shadow-md">
                 <div className="flex items-start gap-3">
-                  <div className="rounded-md bg-brand-50 p-2 text-brand-700">
+                  <div className="rounded-md bg-primary/10 p-2 text-primary">
                     <Building2 className="size-5" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <h3 className="truncate font-semibold">{p.name}</h3>
-                      {!p.isActive && <Badge tone="red">Ngừng</Badge>}
+                      {!p.isActive && <Pill tone="red">Ngừng</Pill>}
                     </div>
-                    <p className="mt-0.5 truncate text-sm text-slate-500">{[p.address, p.city].filter(Boolean).join(', ')}</p>
+                    <p className="mt-0.5 truncate text-sm text-muted-foreground">{[p.address, p.city].filter(Boolean).join(', ')}</p>
                     <p className="mt-3 text-sm">
                       <b>{p.roomCount}</b> phòng
                     </p>
                   </div>
                 </div>
-              </Card>
+              </Panel>
             </Link>
           ))}
         </div>
@@ -89,13 +88,13 @@ function CreatePropertyDialog({ open, onClose }: { open: boolean; onClose: () =>
   }
 
   return (
-    <Dialog
+    <AppDialog
       open={open}
       onClose={onClose}
       title="Thêm tòa"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             Đóng
           </Button>
           <Button type="submit" form="property-form" disabled={create.isPending}>
@@ -106,16 +105,16 @@ function CreatePropertyDialog({ open, onClose }: { open: boolean; onClose: () =>
     >
       <form id="property-form" onSubmit={onSubmit} className="space-y-4">
         <FormError message={create.error ? errorMessage(create.error) : null} />
-        <Field label="Tên tòa">
+        <FormField label="Tên tòa">
           <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required autoFocus />
-        </Field>
-        <Field label="Địa chỉ">
+        </FormField>
+        <FormField label="Địa chỉ">
           <Input value={form.address ?? ''} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-        </Field>
-        <Field label="Thành phố">
+        </FormField>
+        <FormField label="Thành phố">
           <Input value={form.city ?? ''} onChange={(e) => setForm({ ...form, city: e.target.value })} />
-        </Field>
+        </FormField>
       </form>
-    </Dialog>
+    </AppDialog>
   );
 }

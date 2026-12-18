@@ -1,6 +1,5 @@
 import {
   BOOKING_KINDS,
-  BOOKING_STATUSES,
   ICAL_FEED_STATUSES,
   PROPERTY_ACCESS,
   RATE_MODES,
@@ -37,7 +36,6 @@ import {
 
 export const roleEnum = pgEnum('user_role', ROLES);
 export const propertyAccessEnum = pgEnum('property_access', PROPERTY_ACCESS);
-export const bookingStatusEnum = pgEnum('booking_status', BOOKING_STATUSES);
 export const bookingKindEnum = pgEnum('booking_kind', BOOKING_KINDS);
 export const rateModeEnum = pgEnum('rate_mode', RATE_MODES);
 export const icalFeedStatusEnum = pgEnum('ical_feed_status', ICAL_FEED_STATUSES);
@@ -336,7 +334,6 @@ export const bookings = pgTable(
       .notNull()
       .references(() => rooms.id, { onDelete: 'cascade' }),
     kind: bookingKindEnum('kind').notNull().default('reservation'),
-    status: bookingStatusEnum('status').notNull().default('confirmed'),
     /** Bắt buộc với reservation. */
     channelId: uuid('channel_id').references(() => salesChannels.id),
     /** Mã đặt phòng trên kênh bán (vd: HMABC123 của Airbnb), nhập tay. */
@@ -347,8 +344,6 @@ export const bookings = pgTable(
     checkOut: date('check_out', { mode: 'string' }).notNull(),
     arrivalTime: time('arrival_time'),
     departureTime: time('departure_time'),
-    /** Hạn giữ chỗ (chỉ với tentative). */
-    holdUntil: ts('hold_until'),
     guestName: text('guest_name'),
     guestPhone: text('guest_phone'),
     guestEmail: text('guest_email'),
@@ -360,12 +355,11 @@ export const bookings = pgTable(
     nightlyRate: money('nightly_rate'),
     /** Số tiền chủ thực nhận. Nguồn duy nhất cho báo cáo doanh thu. */
     totalAmount: money('total_amount').notNull().default(0),
-    paidAmount: money('paid_amount').notNull().default(0),
     notes: text('notes'),
-    cancelReason: text('cancel_reason'),
-    cancelledAt: ts('cancelled_at'),
-    cancelledById: uuid('cancelled_by_id').references(() => users.id),
-    /** Xóa mềm: booking ẩn khỏi lịch, danh sách, báo cáo nhưng vẫn lưu và khôi phục được. */
+    /**
+     * Xóa mềm (cũng là hủy booking): booking ẩn khỏi lịch, danh sách, báo cáo và nhả phòng,
+     * nhưng vẫn lưu và chủ đầu tư khôi phục được.
+     */
     deletedAt: ts('deleted_at'),
     deletedById: uuid('deleted_by_id').references(() => users.id),
     deleteReason: text('delete_reason'),
@@ -389,12 +383,12 @@ export const bookings = pgTable(
     uniqueIndex('bookings_external_ref_unique')
       .on(t.tenantId, t.channelId, t.externalRef, t.roomId)
       .where(
-        sql`${t.externalRef} is not null and ${t.status} <> 'cancelled' and ${t.deletedAt} is null`,
+        sql`${t.externalRef} is not null and ${t.deletedAt} is null`,
       ),
     check('bookings_dates_check', sql`${t.checkOut} > ${t.checkIn}`),
     check(
       'bookings_amounts_check',
-      sql`${t.totalAmount} >= 0 and ${t.paidAmount} >= 0 and (${t.nightlyRate} is null or ${t.nightlyRate} >= 0)`,
+      sql`${t.totalAmount} >= 0 and (${t.nightlyRate} is null or ${t.nightlyRate} >= 0)`,
     ),
     check('bookings_guests_check', sql`${t.adults} >= 0 and ${t.children} >= 0`),
     check(
@@ -404,6 +398,7 @@ export const bookings = pgTable(
     check('bookings_channel_check', sql`${t.kind} <> 'reservation' or ${t.channelId} is not null`),
     // Ràng buộc chống overbooking (EXCLUDE USING gist) và dữ liệu kênh bán ban đầu nằm trong
     // migration tự viết, vì drizzle-kit chưa hỗ trợ: xem drizzle/0001_constraints_and_seed.sql
+    // và drizzle/0002_remove_booking_status.sql
   ],
 );
 

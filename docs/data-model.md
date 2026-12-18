@@ -68,23 +68,20 @@ Một booking là **một phòng**. Khách đặt nhiều phòng = nhiều booki
 |---|---|
 | `room_id`, `property_id` | `property_id` lưu thừa để lọc theo tòa nhanh; luôn bằng tòa của phòng |
 | `kind` | `reservation` (khách thật) hoặc `block` (khóa phòng: bảo trì, chủ dùng) |
-| `status` | `tentative` (giữ chỗ), `confirmed`, `checked_in`, `checked_out`, `cancelled`, `no_show` |
 | `channel_id` | FK `sales_channels`. Bắt buộc với `reservation`, null với `block` |
 | `external_ref` | Mã đặt phòng trên kênh, nhập tay, chữ in hoa |
 | `check_in`, `check_out` | `date`; ngày đến, ngày đi; khoảng `[check_in, check_out)` |
 | `arrival_time`, `departure_time` | Giờ đến/đi dự kiến (`time`) |
-| `hold_until` | Hạn giữ chỗ (chỉ với `tentative`) |
 | `guest_name`, `guest_phone`, `guest_email`, `adults`, `children` | Thông tin khách |
 | `rate_mode`, `nightly_rate` | Cách nhân viên nhập tiền: `total` hoặc `per_night` (kèm giá mỗi đêm) |
-| `total_amount`, `paid_amount` | `numeric(14,0)` VND. `total_amount` là **số tiền chủ thực nhận** |
-| `cancel_reason`, `cancelled_at`, `cancelled_by_id` | Hủy |
-| `deleted_at`, `deleted_by_id`, `delete_reason` | Xóa mềm |
+| `total_amount` | `numeric(14,0)` VND, **số tiền chủ thực nhận**. Không lưu đã thanh toán bao nhiêu |
+| `deleted_at`, `deleted_by_id`, `delete_reason` | Xóa mềm, cũng là hủy booking. `deleted_by_id` trống = đồng bộ iCal tự xóa |
 | `created_by_id`, `updated_by_id`, `version` | Người tạo/sửa; `version` tăng mỗi lần sửa |
 | `external_uid`, `external_summary`, `ical_feed_id` | Chỉ có với booking kéo về từ iCal |
 
 Ràng buộc quan trọng:
-- **`bookings_no_overlap`** (migration [0001](../packages/db/drizzle/0001_constraints_and_seed.sql), viết tay): `EXCLUDE USING gist (room_id WITH =, daterange(check_in, check_out, '[)') WITH &&) WHERE status NOT IN ('cancelled','no_show') AND deleted_at IS NULL`. Cần extension `btree_gist`. Giữ chỗ (`tentative`) vẫn chiếm phòng.
-- **`bookings_external_ref_unique`**: unique `(tenant_id, channel_id, external_ref, room_id)` khi `external_ref is not null`, chưa hủy và chưa xóa.
+- **`bookings_no_overlap`** (migration [0001](../packages/db/drizzle/0001_constraints_and_seed.sql), viết tay): `EXCLUDE USING gist (room_id WITH =, daterange(check_in, check_out, '[)') WITH &&) WHERE deleted_at IS NULL` (từ migration [0002](../packages/db/drizzle/0002_remove_booking_status.sql)). Cần extension `btree_gist`.
+- **`bookings_external_ref_unique`**: unique `(tenant_id, channel_id, external_ref, room_id)` khi `external_ref is not null` và chưa xóa.
 - **`bookings_rate_check`**: khi `rate_mode = 'per_night'` thì `total_amount = nightly_rate × số đêm`.
 - **`bookings_channel_check`**: `reservation` phải có `channel_id`.
 - **`bookings_feed_uid_unique`**: unique `(ical_feed_id, external_uid)`.
@@ -127,6 +124,6 @@ Sự kiện iCal từ OTA không ghi được vì phòng đã có booking: `room
 4. Thứ Drizzle không biểu diễn được (EXCLUDE, trigger, extension, dữ liệu ban đầu) thì tạo migration rỗng: `pnpm --filter @mestay/db exec drizzle-kit generate --custom --name <tên>` rồi viết SQL tay.
 5. `pnpm db:migrate`. Production chạy tự động trước mỗi lần deploy (pre-deploy command của Railway).
 
-Hiện có hai migration: `0000_init` (sinh tự động) và `0001_constraints_and_seed` (viết tay: chống trùng lịch, trigger nhật ký, 15 kênh bán). Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
+Hiện có ba migration: `0000_init` (sinh tự động), `0001_constraints_and_seed` (viết tay: chống trùng lịch, trigger nhật ký, 15 kênh bán) và `0002_remove_booking_status` (bỏ trạng thái và tiền đã trả; booking đã hủy/không đến được chuyển thành đã xóa). Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
 
 **Từ khi có dữ liệu thật trên production: không sửa migration đã chạy**; luôn thêm migration mới.

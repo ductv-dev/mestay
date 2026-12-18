@@ -15,6 +15,13 @@
       "when": 1797560074729,
       "tag": "0001_constraints_and_seed",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797563665306,
+      "tag": "0002_remove_booking_status",
+      "breakpoints": true
     }
   ]
 }

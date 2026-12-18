@@ -40,12 +40,14 @@ CI (`.github/workflows/ci.yml`) chạy đúng ba lệnh này. Test hiện có: `
 - Kiểu response khai báo trong `packages/shared/src/types.ts`, service trả đúng kiểu đó.
 
 **Web (React)**
-- Mỗi màn hình một file trong `pages/`; component dùng lại trong `components/`; component cơ bản trong `components/ui/`.
+- Mỗi màn hình một file trong `pages/`; component dùng lại trong `components/`; component shadcn trong `components/ui/` (thêm bằng `pnpm dlx shadcn@latest add <tên>` trong `apps/web`); component dùng chung của MeStay trong `components/common/`.
 - Gọi API qua `api<T>()` trong `lib/api.ts`; query/mutation đặt trong `lib/queries.ts` với query key trong `keys`.
 - Form tự quản lý state bằng `useState` (chưa dùng thư viện form). Lỗi trả về từ API có `issues[].path` để hiện dưới từng ô.
-- Tiền hiển thị bằng `formatVND`, nhập bằng `parseMoney` + `formatNumber`. Ngày hiển thị bằng `formatDate` (`dd/MM/yyyy`).
+- Tiền hiển thị bằng `formatVND`, nhập bằng `MoneyInput` (`moneyValue`/`moneyText` để đổi qua lại số). Ngày hiển thị bằng `formatDate` (`dd/MM/yyyy`).
+- Chọn từ danh sách dùng `NativeSelect` (menu chọn gốc của điện thoại dễ bấm hơn). Hỏi xác nhận dùng `useConfirm`, không dùng `window.confirm/prompt`.
+- Mọi màn hình phải dùng được trên điện thoại (khoảng 375px): kiểm tra bằng chế độ mobile của trình duyệt trước khi báo xong.
 - Import theo alias `@/` (trỏ tới `apps/web/src`).
-- Style bằng Tailwind; gộp class bằng `cn()`.
+- Style bằng Tailwind và biến màu của shadcn (`bg-primary`, `text-muted-foreground`…); gộp class bằng `cn()` trong `@/lib/utils`.
 
 ## Cách làm các việc thường gặp
 
@@ -68,6 +70,7 @@ Tạo file trong `pages/`, thêm `<Route>` trong `main.tsx`, thêm mục menu tr
 
 ## Lỗi dễ mắc
 
+- **Bật `clean` của tsup ở chế độ watch**: `pnpm dev` khởi động API cùng lúc với `tsup --watch`; nếu tsup xóa `dist/` lúc bắt đầu, API báo hàng loạt lỗi TS7016 *"Could not find a declaration file for module '@mestay/shared'"*. Vì vậy `tsup.config.ts` đặt `clean: !options.watch`.
 - **Quên build lại `shared`/`db`** sau khi sửa → API/web vẫn dùng bản cũ trong `dist/`, typecheck báo thiếu trường.
 - **Import `drizzle-orm` trực tiếp trong API**: API không khai báo package này; dùng re-export từ `@mestay/db`.
 - **SQL thô trong `select()` một bảng**: Drizzle bỏ tiền tố tên bảng của cột, nên `${table.col}` trong subquery có thể trỏ nhầm bảng. Trong subquery hãy viết tên bảng và alias tường minh (xem `admin.controller.ts`).
@@ -76,7 +79,7 @@ Tạo file trong `pages/`, thêm `<Route>` trong `main.tsx`, thêm mục menu tr
 - **Trả `Date` ra API**: phải `.toISOString()`; kiểu trong `shared` là `string`.
 - **Dùng `new Date()` để tính ngày lưu trú**: lệch múi giờ. Dùng `addDays`, `diffDays`, `todayIso` trong `shared/src/dates.ts`.
 - **Truyền object mới mỗi lần render vào prop `defaults` của `BookingDialog`**: form bị reset liên tục; giữ nó trong state.
-- **Đổi `ROLES`, `BOOKING_STATUSES`, `RATE_MODES`… trong `shared/constants.ts`**: đây cũng là enum Postgres, phải sinh migration. Thêm kênh bán thì không cần: kênh là dữ liệu trong `sales_channels`.
+- **Đổi `ROLES`, `BOOKING_KINDS`, `RATE_MODES`… trong `shared/constants.ts`**: đây cũng là enum Postgres, phải sinh migration. Thêm kênh bán thì không cần: kênh là dữ liệu trong `sales_channels`.
 - **Thay đổi dữ liệu nghiệp vụ mà không ghi nhật ký**: booking, phòng, tòa, nhân viên, kênh đều phải gọi `AuditService.log(tx, user, …)` trong cùng transaction.
 - **Quên lọc `deleted_at`**: truy vấn booking tự viết phải dùng `occupying()` (còn chiếm phòng) hoặc `isNull(bookings.deletedAt)`. `BookingsService.query` đã tự ẩn booking đã xóa.
 - **Ghi dữ liệu chỉ kiểm tra quyền đọc**: thao tác ghi phải gọi `assertRoom/assertProperty(…, 'write')` để chặn người chỉ được xem tòa.
