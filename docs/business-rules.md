@@ -67,7 +67,7 @@ Booking **không có trạng thái** (giữ chỗ, đã nhận phòng, đã tr�
 ### Kênh bán
 - Danh mục kênh do super_admin quản lý (`/admin/channels`): tên, mã, icon (chọn từ bộ có sẵn ở giao diện), màu, có phải OTA không. Mã kênh không đổi sau khi tạo; ẩn kênh thay vì xóa.
 - Chủ đầu tư chọn kênh đang dùng ở mục **Kênh bán**. Booking mới chỉ chọn được kênh đã bật; booking cũ giữ kênh dù kênh sau đó bị tắt.
-- Màu kênh dùng cho thanh booking trên lịch và báo cáo.
+- Màu kênh dùng cho báo cáo và biểu tượng của các nguồn không có logo riêng. Trên lịch, logo nhận diện nguồn đặt phòng. Thanh booking chuyển sang xám từ ngày sau ngày trả phòng theo giờ Việt Nam.
 
 ### Nhắc khóa lịch trên kênh khác
 Booking OTA đang được lễ tân nhập tay, nên sau khi nhận khách ở một kênh, lễ tân phải tự đóng ngày trên các kênh còn lại. MeStay nhắc việc này:
@@ -124,7 +124,7 @@ Bật bằng `ICAL_SYNC_ENABLED=true` (API) và `VITE_ENABLE_ICAL_SYNC=true` (we
 - Sự kiện mới → tạo booking; đổi ngày → cập nhật; biến mất khỏi lịch → xóa mềm booking với lý do *"Đã hủy trên <kênh>"* (nếu chưa qua ngày đi). Sự kiện xuất hiện lại thì booking được khôi phục (chỉ khi do đồng bộ tự xóa, không khôi phục booking nhân viên đã xóa).
 - Ghi vào lịch bị trùng phòng:
   - Sự kiện loại `block` mới → bỏ qua (thường là chính booking của mình bị OTA chặn lại rồi xuất ngược về).
-  - Còn lại → ghi `sync_conflicts`, gửi Telegram **một lần**, tô đỏ trên lịch, hiện ở Tổng quan.
+  - Còn lại → ghi `sync_conflicts`, gửi Telegram **một lần**, viền đỏ trên lịch, hiện ở Tổng quan.
 - Cảnh báo tự đóng khi sự kiện ghi được vào lịch hoặc biến mất khỏi lịch OTA; lễ tân cũng có thể bấm "Đã xử lý".
 - Phân loại `reservation`/`block` theo `SUMMARY` nằm trong `apps/api/src/ical/classify.ts`. **Chưa kiểm tra với lịch thật** của từng kênh.
 - Link iCal trỏ vào mạng nội bộ bị chặn (`url-guard.ts`, chống SSRF cơ bản).

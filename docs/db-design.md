@@ -128,7 +128,7 @@ Ràng buộc: `role = 'super_admin'` khi và chỉ khi `tenant_id is null`.
 | code | text, duy nhất | `airbnb`, `booking`, `agoda`, `direct`… Không đổi sau khi tạo |
 | name | text | Tên hiển thị |
 | icon_key | text | Mã icon có sẵn ở giao diện |
-| color | text | Mã màu `#RRGGBB` cho thanh booking trên lịch |
+| color | text | Mã màu `#RRGGBB` cho báo cáo và biểu tượng kênh không có logo riêng |
 | is_ota | boolean | Kênh OTA thì hiện ô mã đặt phòng và nhắc khóa lịch |
 | sort_order | int | |
 | is_active | boolean | Ẩn kênh, không xóa |

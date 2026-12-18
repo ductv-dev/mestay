@@ -126,7 +126,7 @@
 
 | Mã | Yêu cầu | Ưu tiên | Hiện trạng |
 |---|---|---|---|
-| F-80 | **Lịch tổng quan (ưu tiên số một)**: mọi phòng của mọi tòa trên một dòng thời gian, lọc theo tòa, nhìn rõ phòng trống/đã đặt theo màu kênh; xem tốt trên điện thoại | P1 | Có, đã bổ sung logo kênh trên thanh booking |
+| F-80 | **Lịch tổng quan (ưu tiên số một)**: mọi phòng của mọi tòa trên một dòng thời gian, lọc theo tòa, nhìn rõ phòng trống và phòng đã đặt, nhận diện kênh qua logo, xem tốt trên điện thoại | P1 | Có, thanh booking dùng tông xanh ngọc và xám, giữ màu logo kênh |
 | F-82 | Lễ tân xem lịch các tòa được giao để tránh nhận trùng; có xem được lịch tòa khác (chỉ xem) hay không: xem Q16 | P1 | Một phần |
 | F-81 | Tổng quan hôm nay: khách đến, khách đi, phòng đang có khách, tiền còn phải thu | P1 | Một phần (chưa có tiền còn phải thu) |
 | F-90 | Doanh thu theo đêm, theo tòa, theo kênh; công suất phòng; giá trung bình mỗi đêm (ADR) | P1 | Có |

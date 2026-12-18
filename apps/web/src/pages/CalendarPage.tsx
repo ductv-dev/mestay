@@ -1,16 +1,18 @@
-import { addDays, diffDays, eachDay, todayIso, type CalendarBooking } from '@mestay/shared';
-import { ChevronLeft, ChevronRight, LockKeyhole, Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { addDays, diffDays, isValidIsoDate, type CalendarBooking } from '@mestay/shared';
+import { CalendarDays, ChevronLeft, ChevronRight, LockKeyhole, Plus } from 'lucide-react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { BookingDialog, type BookingDefaults } from '@/components/BookingDialog';
 import { ChannelIcon } from '@/components/common/channel-icon';
-import { EmptyState, ErrorBlock, LoadingBlock, PageHeader } from '@/components/common/page';
+import { EmptyState, ErrorBlock, LoadingBlock } from '@/components/common/page';
 import { SyncStatus } from '@/components/common/sync-status';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { formatShortDate, isWeekend, weekday } from '@/lib/format';
-import { useCalendar, useChannels, useProperties } from '@/lib/queries';
+import { bookingPhase, calendarRange } from '@/lib/calendar';
+import { formatDate, formatShortDate, isWeekend, weekday } from '@/lib/format';
+import { useCalendar, useProperties } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
 import { useIsMobile } from '@/lib/use-mobile';
 import { cn } from '@/lib/utils';
@@ -18,20 +20,32 @@ import { cn } from '@/lib/utils';
 export function CalendarPage() {
   const today = useTodayIso();
   const isMobile = useIsMobile();
-  // Điện thoại: ô nhỏ hơn, cột tên phòng hẹp hơn.
-  const cell = isMobile ? 56 : 64;
-  const roomCol = isMobile ? 68 : 152;
   const [selectedFrom, setFrom] = useState('');
-  const from = selectedFrom || addDays(today, -1);
-  const [days, setDays] = useState(() => (window.matchMedia('(max-width: 767px)').matches ? 14 : 21));
+  const from = selectedFrom || today;
+  const [days, setDays] = useState(isMobile ? 14 : 21);
   const [propertyId, setPropertyId] = useState('');
-  const to = addDays(from, days - 1);
-  const sync = useCalendar(from, to, propertyId || undefined);
+  const { dates, queryFrom, to } = useMemo(() => calendarRange(from, days), [from, days]);
+  const sync = useCalendar(queryFrom, to, propertyId || undefined);
   const { data, isLoading, error } = sync;
   const { data: properties = [] } = useProperties();
   const [dialog, setDialog] = useState<{ bookingId?: string; defaults?: BookingDefaults } | null>(null);
 
-  const dates = useMemo(() => eachDay(from, to), [from, to]);
+  // Khi đủ rộng, chia đều phần trống cho các cột ngày. Màn hình hẹp vẫn cuộn ngang.
+  const viewport = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(0);
+  const observeViewport = useCallback((node: HTMLDivElement | null) => {
+    viewport.current = node;
+    if (!node) return;
+    const observer = new ResizeObserver(() => setWidth(node.clientWidth));
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      viewport.current = null;
+    };
+  }, []);
+  const roomCol = isMobile ? 68 : 152;
+  const cell = Math.max(isMobile ? 56 : 64, (width - roomCol) / days);
+
   const byRoom = useMemo(() => {
     const map = new Map<string, CalendarBooking[]>();
     for (const b of data?.bookings ?? []) {
@@ -44,40 +58,54 @@ export function CalendarPage() {
 
   const step = isMobile ? 3 : 7;
 
-  return (
-    <>
-      <PageHeader
-        title="Lịch phòng"
-        description={isMobile ? undefined : 'Tất cả booking từ mọi kênh trên một màn hình. Bấm ô trống để tạo booking.'}
-        actions={
-          isMobile ? undefined : (
-            <Button size="lg" onClick={() => setDialog({ defaults: { checkIn: todayIso() } })}>
-              <Plus /> Tạo booking
-            </Button>
-          )
-        }
-      />
+  function changeStart(date: string) {
+    if (date && !isValidIsoDate(date)) return;
+    setFrom(date);
+    if (viewport.current) viewport.current.scrollLeft = 0;
+  }
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <ButtonGroup>
-          <Button variant="outline" size="icon-lg" onClick={() => setFrom(addDays(from, -step))} aria-label="Lùi">
-            <ChevronLeft />
-          </Button>
-          <Button variant="outline" size="lg" onClick={() => setFrom('')}>
+  return (
+    <div className="flex h-full flex-col gap-2 lg:gap-3">
+      <div className="flex shrink-0 items-center gap-2">
+        <h1 className="mr-auto shrink-0 text-lg font-semibold tracking-tight sm:text-xl">Lịch phòng</h1>
+        <SyncStatus query={sync} compact />
+        <Button
+          size={isMobile ? 'icon-lg' : 'lg'}
+          className="max-md:size-11"
+          onClick={() => setDialog({ defaults: { checkIn: from } })}
+          aria-label="Tạo booking"
+        >
+          <Plus className="max-md:size-5" /> {!isMobile && 'Tạo booking'}
+        </Button>
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex w-full items-center gap-2 min-[560px]:w-auto">
+          <ButtonGroup className="min-w-0 flex-1 [&>button]:max-md:size-11">
+            <Button variant="outline" size="icon-lg" onClick={() => changeStart(addDays(from, -step))} aria-label="Lùi">
+              <ChevronLeft />
+            </Button>
+            <label className="relative flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 border bg-card text-sm font-medium focus-within:ring-2 focus-within:ring-ring md:h-9 min-[560px]:min-w-32 md:min-w-36">
+              <CalendarDays className="size-4 shrink-0 text-primary" aria-hidden />
+              {formatDate(from)}
+              <Input
+                type="date"
+                aria-label="Ngày bắt đầu"
+                className="absolute inset-0 h-full cursor-pointer border-0 opacity-0 focus-visible:bg-card focus-visible:opacity-100 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:size-full [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
+                value={from}
+                onChange={(e) => changeStart(e.target.value)}
+              />
+            </label>
+            <Button variant="outline" size="icon-lg" onClick={() => changeStart(addDays(from, step))} aria-label="Tới">
+              <ChevronRight />
+            </Button>
+          </ButtonGroup>
+          <Button variant="outline" size="lg" className="max-md:h-11" onClick={() => changeStart('')}>
             Hôm nay
           </Button>
-          <Button variant="outline" size="icon-lg" onClick={() => setFrom(addDays(from, step))} aria-label="Tới">
-            <ChevronRight />
-          </Button>
-        </ButtonGroup>
-        <NativeSelect value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Số ngày">
-          <NativeSelectOption value={7}>7 ngày</NativeSelectOption>
-          <NativeSelectOption value={14}>14 ngày</NativeSelectOption>
-          <NativeSelectOption value={21}>21 ngày</NativeSelectOption>
-          <NativeSelectOption value={31}>31 ngày</NativeSelectOption>
-        </NativeSelect>
+        </div>
         <NativeSelect
-          className="w-full sm:w-auto"
+          className="flex-1 md:max-w-72 [&>select]:bg-card md:[&>select]:h-9"
           value={propertyId}
           onChange={(e) => setPropertyId(e.target.value)}
           aria-label="Tòa"
@@ -89,9 +117,18 @@ export function CalendarPage() {
             </NativeSelectOption>
           ))}
         </NativeSelect>
+        <NativeSelect
+          className="shrink-0 [&>select]:bg-card md:[&>select]:h-9"
+          value={days}
+          onChange={(e) => setDays(Number(e.target.value))}
+          aria-label="Số ngày"
+        >
+          <NativeSelectOption value={7}>7 ngày</NativeSelectOption>
+          <NativeSelectOption value={14}>14 ngày</NativeSelectOption>
+          <NativeSelectOption value={21}>21 ngày</NativeSelectOption>
+          <NativeSelectOption value={31}>31 ngày</NativeSelectOption>
+        </NativeSelect>
       </div>
-      <SyncStatus query={sync} />
-      <Legend />
 
       {error ? (
         <ErrorBlock error={error} />
@@ -102,24 +139,32 @@ export function CalendarPage() {
           <EmptyState title="Chưa có phòng nào" description="Vào mục Tòa & phòng để thêm tòa và phòng." />
         </Card>
       ) : (
-        <Card className="gap-0 py-0">
+        <Card className="min-h-0 flex-1 gap-0 py-0">
           {/* Cuộn cả hai chiều trong khung để hàng ngày và cột phòng luôn dính. */}
-          <div className="max-h-[calc(100dvh-13rem)] overflow-auto overscroll-contain lg:max-h-[calc(100dvh-12rem)]">
+          <div
+            ref={observeViewport}
+            role="region"
+            aria-label="Lịch phòng theo ngày"
+            tabIndex={0}
+            data-no-pull
+            className="min-h-0 flex-1 overflow-auto overscroll-contain"
+          >
             <div style={{ width: roomCol + dates.length * cell }}>
               {/* Hàng tiêu đề ngày */}
               <div className="sticky top-0 z-20 flex border-b bg-card">
-                <div className="sticky left-0 z-30 shrink-0 border-r bg-card" style={{ width: roomCol }} />
+                <div className="sticky left-0 z-30 flex shrink-0 items-center justify-center border-r bg-card text-xs font-medium text-muted-foreground" style={{ width: roomCol }}>
+                  Phòng
+                </div>
                 {dates.map((d) => (
                   <div
                     key={d}
                     className={cn(
                       'shrink-0 border-r border-border/60 py-1.5 text-center text-xs leading-tight',
-                      isWeekend(d) && 'bg-muted',
-                      d === today && 'bg-primary/10 font-semibold text-primary',
+                      d === today ? 'bg-primary/10 font-semibold text-primary' : isWeekend(d) && 'bg-muted',
                     )}
                     style={{ width: cell }}
                   >
-                    <div className="text-muted-foreground">{weekday(d)}</div>
+                    <div className={d === today ? undefined : 'text-muted-foreground'}>{weekday(d)}</div>
                     <div>{formatShortDate(d)}</div>
                   </div>
                 ))}
@@ -152,8 +197,7 @@ export function CalendarPage() {
                           onClick={() => setDialog({ defaults: { roomId: room.id, checkIn: d } })}
                           className={cn(
                             'shrink-0 border-r border-border/60 hover:bg-primary/10 disabled:hover:bg-transparent',
-                            isWeekend(d) && 'bg-muted/60',
-                            d === today && 'bg-primary/5',
+                            d === today ? 'bg-primary/5' : isWeekend(d) && 'bg-muted/40',
                           )}
                           style={{ width: cell }}
                         />
@@ -162,6 +206,7 @@ export function CalendarPage() {
                         <BookingBar
                           key={b.id}
                           booking={b}
+                          today={today}
                           from={from}
                           days={dates.length}
                           cell={cell}
@@ -178,28 +223,27 @@ export function CalendarPage() {
         </Card>
       )}
 
-      {/* Điện thoại: nút tạo booking nổi phía trên thanh điều hướng */}
-      <Button
-        size="icon-lg"
-        className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full shadow-lg md:hidden [&_svg:not([class*='size-'])]:size-6"
-        onClick={() => setDialog({ defaults: { checkIn: todayIso() } })}
-        aria-label="Tạo booking"
-      >
-        <Plus />
-      </Button>
-
       <BookingDialog
         open={!!dialog}
         bookingId={dialog?.bookingId ?? null}
         defaults={dialog?.defaults}
         onClose={() => setDialog(null)}
       />
-    </>
+    </div>
   );
 }
 
+// Pha màu trên nền thẻ đặc để đường kẻ ngày không hiện xuyên qua booking.
+const barStyles = {
+  upcoming: 'bg-[color-mix(in_srgb,var(--primary)_6%,var(--card))] text-primary font-medium ring-1 ring-inset ring-primary/35',
+  current: 'bg-[color-mix(in_srgb,var(--primary)_16%,var(--card))] text-teal-950 dark:text-foreground font-semibold ring-1 ring-inset ring-primary/20 shadow-[inset_3px_0_0_var(--primary)]',
+  past: 'bg-muted text-foreground/60 font-medium ring-1 ring-inset ring-border',
+  block: 'border border-border bg-[repeating-linear-gradient(45deg,var(--muted),var(--muted)_5px,var(--card)_5px,var(--card)_10px)] text-foreground/60 font-medium',
+};
+
 function BookingBar({
   booking,
+  today,
   from,
   days,
   cell,
@@ -207,6 +251,7 @@ function BookingBar({
   onClick,
 }: {
   booking: CalendarBooking;
+  today: string;
   from: string;
   days: number;
   cell: number;
@@ -217,80 +262,53 @@ function BookingBar({
   const start = Math.max(diffDays(from, booking.checkIn) + 0.5, 0);
   const end = Math.min(diffDays(from, booking.checkOut) + 0.5, days);
   if (end <= 0 || start >= days) return null;
-  const isBlock = booking.kind === 'block';
-  const channelName = booking.channel?.name ?? 'Khóa phòng';
-  const label = isBlock ? 'Khóa phòng' : (booking.guestName ?? channelName);
-  const color = booking.channel?.color ?? '#64748b';
-  const compact = end - start <= 1;
+  const phase = bookingPhase(booking, today);
+  const channel = phase === 'block' ? null : booking.channel;
+  const label = phase === 'block' ? 'Khóa phòng' : booking.guestName || channel?.name || 'Đặt phòng';
+  const width = (end - start) * cell - 2;
+  const compact = width < 96;
+  const description = [
+    label,
+    channel?.name,
+    `${booking.checkIn} → ${booking.checkOut}`,
+    phase === 'past' && 'Đã qua ngày trả phòng',
+    phase === 'current' && booking.checkOut === today && 'Trả phòng hôm nay',
+    booking.pendingClosures > 0 && `Chưa khóa lịch trên ${booking.pendingClosures} kênh`,
+    booking.hasConflict && 'Trùng lịch',
+  ].filter(Boolean).join(' · ');
 
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={`${label}, ${channelName}, ${booking.checkIn} → ${booking.checkOut}`}
-      title={[
-        label,
-        channelName,
-        `${booking.checkIn} → ${booking.checkOut}`,
-        booking.pendingClosures ? `Chưa khóa lịch trên ${booking.pendingClosures} kênh` : null,
-      ]
-        .filter(Boolean)
-        .join(' · ')}
+      aria-label={description}
+      title={description}
       className={cn(
-        'absolute top-1.5 bottom-1.5 z-[5] flex items-center overflow-clip rounded-xl border text-left text-xs font-semibold shadow-sm',
-        isBlock
-          ? 'border-slate-400 bg-[repeating-linear-gradient(45deg,#e2e8f0,#e2e8f0_6px,#f1f5f9_6px,#f1f5f9_12px)] text-slate-600'
-          : 'border-black/10 text-white',
-        booking.hasConflict && 'ring-2 ring-red-500 ring-offset-1',
+        'absolute top-1.5 bottom-1.5 z-[5] flex items-center overflow-clip rounded-md text-left text-[13px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary',
+        barStyles[phase],
+        booking.hasConflict && 'shadow-none ring-2 ring-inset ring-red-500',
       )}
-      style={{
-        left: offset + start * cell + 1,
-        width: (end - start) * cell - 2,
-        ...(isBlock ? {} : { backgroundColor: color }),
-      }}
+      style={{ left: offset + start * cell + 1, width }}
     >
       <span
         className={cn(
           'sticky flex min-w-0 items-center',
-          compact ? 'w-full flex-col px-0.5 text-[11px]' : 'gap-1.5 px-1.5',
+          compact ? 'w-full flex-col gap-0.5 px-0.5 text-xs leading-4' : 'gap-1.5 px-2 max-md:max-w-[calc(100vw-6rem)]',
         )}
         style={{ left: offset }}
       >
-        <span className="relative shrink-0">
-          {booking.channel
-            ? <ChannelIcon channel={booking.channel} size={15} mono />
-            : <LockKeyhole size={14} aria-hidden />}
+        <span className={cn(
+          'relative grid shrink-0 place-items-center',
+          channel && 'size-5 rounded-[5px] bg-white',
+        )}>
+          {channel && <ChannelIcon channel={channel} size={15} />}
+          {phase === 'block' && <LockKeyhole size={14} aria-hidden />}
           {booking.pendingClosures > 0 && (
-            <span className="absolute -top-1 -right-1 size-2 rounded-full bg-amber-400 ring-1 ring-white" aria-label="Chưa khóa lịch kênh khác" />
+            <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-amber-500 ring-1 ring-white" />
           )}
         </span>
-        <span className="max-w-full truncate">{label}</span>
+        {width >= 40 && <span className="min-w-0 max-w-full truncate">{label}</span>}
       </span>
     </button>
-  );
-}
-
-function Legend() {
-  const { data: channels = [] } = useChannels();
-  return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      {channels
-        .filter((c) => c.enabled)
-        .map((c) => (
-          <span key={c.id} className="flex items-center gap-1.5">
-            <ChannelIcon channel={c} size={16} />
-            {c.name}
-          </span>
-        ))}
-      <span className="flex items-center gap-1.5">
-        <LockKeyhole size={14} /> Khóa phòng
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="size-2 rounded-full bg-amber-400" /> Chưa khóa kênh khác
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="size-3 rounded-sm ring-2 ring-red-500" /> Trùng lịch
-      </span>
-    </div>
   );
 }

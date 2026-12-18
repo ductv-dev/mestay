@@ -6,18 +6,25 @@ import { cn } from '@/lib/utils';
 
 const time = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', timeStyle: 'medium' });
 
-export function SyncStatus({ query }: {
+export function SyncStatus({ query, compact = false }: {
   query: Pick<UseQueryResult, 'dataUpdatedAt' | 'isFetching' | 'isError' | 'refetch'>;
+  compact?: boolean;
 }) {
   const { dataUpdatedAt, isFetching, isError } = query;
   return (
-    <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+    <div className={cn('flex items-center text-xs text-muted-foreground', !compact && 'mb-2 justify-between gap-2')}>
       <span className={cn(isError && 'text-destructive')}>
         {isError && 'Lỗi đồng bộ. '}
-        {dataUpdatedAt ? 'Đồng bộ lúc ' + time.format(dataUpdatedAt) : isFetching && 'Đang đồng bộ…'}
+        {dataUpdatedAt ? (
+          <>
+            <span className={compact ? 'max-md:sr-only' : undefined}>Đồng bộ lúc </span>
+            {time.format(dataUpdatedAt)}
+          </>
+        ) : isFetching && 'Đang đồng bộ…'}
       </span>
-      <Button variant="ghost" className="min-h-11 text-primary" disabled={isFetching} onClick={() => void query.refetch()}>
-        <RefreshCw className={cn(isFetching && 'animate-spin')} /> Làm mới
+      <Button variant="ghost" className="min-h-11 min-w-11 text-primary" disabled={isFetching} onClick={() => void query.refetch()}>
+        <RefreshCw className={cn(isFetching && 'animate-spin')} />
+        <span className={compact ? 'max-md:sr-only' : undefined}>Làm mới</span>
       </Button>
     </div>
   );
@@ -37,7 +44,7 @@ export function usePullToRefresh() {
   function onTouchStart(e: TouchEvent<HTMLElement>) {
     cancel();
     if (e.touches.length !== 1 || !(e.target instanceof HTMLElement)) return;
-    if (e.target.closest('input,textarea,select,[role=dialog]')) return;
+    if (e.target.closest('input,textarea,select,[role=dialog],[data-no-pull]')) return;
     for (let node: HTMLElement | null = e.target; node; node = node.parentElement) {
       if (node.scrollTop > 0) return;
       if (node === e.currentTarget) break;

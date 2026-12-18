@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useMatch } from 'react-router';
 import { AppUpdate } from '@/components/common/app-update';
 import { usePullToRefresh } from '@/components/common/sync-status';
 import { InstallAppButton } from '@/components/common/install-app';
@@ -36,6 +36,7 @@ export function Layout() {
   const user = useUser();
   const { logout } = useAuth();
   const refresh = usePullToRefresh();
+  const isCalendar = !!useMatch('/calendar');
   const [menuOpen, setMenuOpen] = useState(false);
 
   const nav: NavItem[] =
@@ -107,7 +108,7 @@ export function Layout() {
   const tabs = nav.filter((n) => n.mobileTab);
 
   return (
-    <div className="flex h-full">
+    <div className={cn('flex', isCalendar ? 'h-dvh' : 'h-full')}>
       {/* Máy tính: thanh bên cố định */}
       <aside className="hidden w-60 shrink-0 flex-col border-r bg-card lg:flex">
         <div className="flex h-14 items-center px-5">{brand}</div>
@@ -128,7 +129,10 @@ export function Layout() {
       </Sheet>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-card/95 px-2 backdrop-blur lg:hidden">
+        <header className={cn(
+          'sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-card/95 px-2 backdrop-blur lg:hidden',
+          isCalendar && 'landscape:[@media(max-height:480px)]:hidden',
+        )}>
           <Button variant="ghost" size="icon-lg" onClick={() => setMenuOpen(true)} aria-label="Mở menu">
             <Menu />
           </Button>
@@ -137,13 +141,19 @@ export function Layout() {
         <AppUpdate />
         <main {...refresh.handlers} className="min-w-0 flex-1 overflow-y-auto overscroll-y-contain">
           {refresh.ready && <div className="py-2 text-center text-sm text-primary">Thả để làm mới</div>}
-          <div className="mx-auto max-w-[1600px] px-3 py-4 pb-24 sm:px-6 sm:py-6 lg:px-8 lg:pb-6">
+          <div className={cn(
+            'mx-auto max-w-[1600px] px-3 sm:px-6 lg:px-8',
+            isCalendar ? 'h-full py-2 lg:py-4' : 'py-4 pb-24 sm:py-6 lg:pb-6',
+          )}>
             <Outlet />
           </div>
         </main>
 
         {/* Điện thoại: thanh điều hướng dưới đáy cho các màn hay dùng */}
-        <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+        <nav className={cn(
+          'z-30 flex shrink-0 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden',
+          !isCalendar && 'fixed inset-x-0 bottom-0',
+        )}>
           {tabs.map((item) => (
             <NavLink
               key={item.to}
