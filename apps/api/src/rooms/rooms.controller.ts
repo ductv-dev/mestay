@@ -1,5 +1,6 @@
 import {
   icalFeedInputSchema,
+  roomDeleteSchema,
   roomInputSchema,
   roomListingsInputSchema,
   roomUpdateSchema,
@@ -48,6 +49,23 @@ export class RoomsController {
     @Body(new ZodPipe(roomUpdateSchema)) body: z.output<typeof roomUpdateSchema>,
   ) {
     return this.service.update(user, id, body);
+  }
+
+  @Get('rooms/:id/deletion')
+  @Roles('owner')
+  checkDeletion(@TenantUserParam() user: TenantUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.checkDeletion(user, id);
+  }
+
+  @Delete('rooms/:id')
+  @Roles('owner')
+  @HttpCode(204)
+  remove(
+    @TenantUserParam() user: TenantUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(roomDeleteSchema)) body: z.output<typeof roomDeleteSchema>,
+  ) {
+    return this.service.remove(user, id, body.mode);
   }
 
   @Put('rooms/:id/listings')

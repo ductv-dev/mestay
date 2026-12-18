@@ -499,6 +499,11 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
                 required
               >
                 <NativeSelectOption value="">— Chọn phòng —</NativeSelectOption>
+                {missingRoom && booking?.roomId === form.roomId && (
+                  <NativeSelectOption value={booking.roomId} disabled>
+                    {booking.propertyName} · {booking.roomName} (đã ngừng hoặc xóa)
+                  </NativeSelectOption>
+                )}
                 {roomOptions.map((p) => (
                   <NativeSelectOptGroup key={p.id} label={p.name}>
                     {p.rooms.map((r) => (

@@ -1,4 +1,4 @@
-import { and, asc, count, eq, properties, rooms, type Database } from '@mestay/db';
+import { and, asc, count, eq, isNull, properties, rooms, type Database } from '@mestay/db';
 import type {
   PropertyDetail,
   PropertySummary,
@@ -75,7 +75,7 @@ export class PropertiesService {
     const roomRows = await this.db
       .select()
       .from(rooms)
-      .where(eq(rooms.propertyId, id))
+      .where(and(eq(rooms.tenantId, user.tenantId), eq(rooms.propertyId, id), isNull(rooms.deletedAt)))
       .orderBy(asc(rooms.sortOrder), asc(rooms.name));
     return {
       id: p.id,

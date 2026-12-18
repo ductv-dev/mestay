@@ -108,6 +108,11 @@ export const roomInputSchema = z.object({
 });
 export type RoomInput = z.input<typeof roomInputSchema>;
 
+export const roomDeleteSchema = z.object({
+  mode: z.enum(['archive', 'permanent'], { error: 'Vui lòng xác nhận cách xóa phòng' }),
+}).strict();
+export type RoomDeleteInput = z.infer<typeof roomDeleteSchema>;
+
 export const roomUpdateSchema = z.object({ ...roomFields, isActive: z.boolean() }).partial();
 export type RoomUpdate = z.input<typeof roomUpdateSchema>;
 

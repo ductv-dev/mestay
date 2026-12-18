@@ -22,7 +22,7 @@ Tài khoản dev lấy từ các biến `SEED_*` trong `apps/api/.env`.
 pnpm typecheck && pnpm test && pnpm build
 ```
 
-CI (`.github/workflows/ci.yml`) chạy đúng ba lệnh này. Vitest kiểm tra ngày lưu trú, dữ liệu sửa nhân viên, iCal và mã lần lưu booking, giới hạn chờ API, lỗi mạng và việc chặn ghi khi mất mạng. Các test này không cần DB.
+CI (`.github/workflows/ci.yml`) chạy đúng ba lệnh này. Vitest kiểm tra ngày lưu trú, dữ liệu sửa nhân viên, quyền và giao dịch xóa phòng, iCal và mã lần lưu booking, giới hạn chờ API, lỗi mạng và việc chặn ghi khi mất mạng. Các test này không cần DB.
 
 ### Kiểm tra PWA
 

@@ -51,12 +51,13 @@ Mọi bảng nghiệp vụ có `tenant_id` (xóa tenant thì xóa dây chuyền)
 `id, tenant_id, name, sign_name, address, city (mặc định 'Đà Nẵng'), map_url, phone, check_in_time (14:00), check_out_time (12:00), gate_code, lobby_wifi_name, lobby_wifi_password, parking_note, notes, extra_info, sort_order, is_active`. Unique `(tenant_id, name)`.
 
 ### `rooms`
-`id, tenant_id, property_id, name, floor, capacity, base_price, wifi_name, wifi_password, door_code, washer_floor, dryer_floor, notes, extra_info, sort_order, is_active, ical_export_token`.
+`id, tenant_id, property_id, name, floor, capacity, base_price, wifi_name, wifi_password, door_code, washer_floor, dryer_floor, notes, extra_info, sort_order, is_active, deleted_at, ical_export_token`.
 - Không có loại phòng: NM Home chỉ dùng số phòng (104, 105…), thông tin nằm trên từng phòng.
-- Unique `(property_id, name)`.
+- Unique `(property_id, name)` khi `deleted_at IS NULL`. Phòng bị xóa mềm phải có `is_active=false`.
 - `extra_info` (cả ở `properties`): `jsonb` dạng `[{ label, value }]` cho thông tin tự do.
 - `ical_export_token`: chuỗi hex 64 ký tự ngẫu nhiên, nằm trong link iCal xuất cho OTA.
-- Không xóa phòng; ngừng hoạt động bằng `is_active=false` (phòng ngừng không hiện trên lịch, không tính công suất, không tạo booking mới được).
+- Ngừng hoạt động đặt `is_active=false` và vẫn mở lại được. Xóa phòng có lịch sử đặt thêm `deleted_at`. Chỉ phòng chưa có lịch sử mới xóa hẳn. Khóa ngoại từ booking sang phòng dùng `ON DELETE NO ACTION`.
+- Khi xóa, API khóa dòng phòng bằng `FOR UPDATE` trước khi kiểm tra booking. Trigger `bookings_room_not_deleted` lấy khóa `FOR KEY SHARE` trên phòng cùng tòa và tenant khi ghi lịch hoặc khôi phục, tránh nhận thêm booking vào phòng vừa xóa.
 
 ### `room_channel_listings`
 `room_id, channel_id, listing_ref, is_active`: phòng đang đăng bán trên kênh nào. Unique `(room_id, channel_id)`. Dùng để nhắc khóa lịch trên các kênh khác khi có booking.
@@ -125,6 +126,6 @@ Sự kiện iCal từ OTA không ghi được vì phòng đã có booking: `room
 4. Thứ Drizzle không biểu diễn được (EXCLUDE, trigger, extension, dữ liệu ban đầu) thì tạo migration rỗng: `pnpm --filter @mestay/db exec drizzle-kit generate --custom --name <tên>` rồi viết SQL tay.
 5. `pnpm db:migrate`. Production chạy tự động trước mỗi lần deploy (pre-deploy command của Railway).
 
-Hiện có bốn migration gồm `0000_init` (sinh tự động), `0001_constraints_and_seed` (viết tay: chống trùng lịch, trigger nhật ký, 15 kênh bán), `0002_remove_booking_status` (bỏ trạng thái và tiền đã trả; booking đã hủy/không đến được chuyển thành đã xóa) và `0003_booking_request_id` (mã lần lưu booking). Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
+Hiện có sáu migration gồm `0000_init` (sinh tự động), `0001_constraints_and_seed` (viết tay: chống trùng lịch, trigger nhật ký, 15 kênh bán), `0002_remove_booking_status` (bỏ trạng thái và tiền đã trả; booking đã hủy/không đến được chuyển thành đã xóa), `0003_booking_request_id` (mã lần lưu booking), `0004_room_deletion` (xóa phòng) và `0005_guard_deleted_rooms` (bảo vệ khi ghi lịch đồng thời). Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
 
 **Từ khi có dữ liệu thật trên production: không sửa migration đã chạy**; luôn thêm migration mới.

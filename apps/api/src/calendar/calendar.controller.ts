@@ -112,6 +112,7 @@ export class CalendarController {
         pendingClosures,
       })
       .from(bookings)
+      .innerJoin(rooms, and(eq(rooms.id, bookings.roomId), eq(rooms.tenantId, user.tenantId), isNull(rooms.deletedAt)))
       .leftJoin(salesChannels, eq(salesChannels.id, bookings.channelId))
       .where(
         and(

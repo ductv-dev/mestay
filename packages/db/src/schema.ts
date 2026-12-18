@@ -255,6 +255,7 @@ export const rooms = pgTable(
     extraInfo: extraInfo(),
     sortOrder: integer('sort_order').notNull().default(0),
     isActive: boolean('is_active').notNull().default(true),
+    deletedAt: ts('deleted_at'),
     /** Token bí mật trong link iCal xuất cho OTA. Đổi token = vô hiệu link cũ. */
     icalExportToken: text('ical_export_token')
       .notNull()
@@ -263,7 +264,8 @@ export const rooms = pgTable(
     ...timestamps,
   },
   (t) => [
-    uniqueIndex('rooms_property_name_unique').on(t.propertyId, t.name),
+    uniqueIndex('rooms_live_property_name_unique').on(t.propertyId, t.name).where(sql`${t.deletedAt} is null`),
+    check('rooms_deleted_inactive', sql`${t.deletedAt} is null or not ${t.isActive}`),
     index('rooms_tenant_idx').on(t.tenantId),
     check('rooms_base_price_check', sql`${t.basePrice} is null or ${t.basePrice} >= 0`),
   ],
@@ -332,7 +334,7 @@ export const bookings = pgTable(
       .references(() => properties.id, { onDelete: 'cascade' }),
     roomId: uuid('room_id')
       .notNull()
-      .references(() => rooms.id, { onDelete: 'cascade' }),
+      .references(() => rooms.id, { onDelete: 'no action' }),
     kind: bookingKindEnum('kind').notNull().default('reservation'),
     /** Bắt buộc với reservation. */
     channelId: uuid('channel_id').references(() => salesChannels.id),

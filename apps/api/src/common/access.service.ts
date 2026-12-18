@@ -1,4 +1,4 @@
-import { and, eq, inArray, properties, rooms, userPropertyAccess, type Database } from '@mestay/db';
+import { and, eq, inArray, isNull, properties, rooms, userPropertyAccess, type Database } from '@mestay/db';
 import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { DB } from '../db/db.module';
 import type { TenantUser } from './request-user';
@@ -83,7 +83,7 @@ export class AccessService {
 
   async assertRoom(user: TenantUser, roomId: string, mode: AccessMode = 'read') {
     const room = await this.db.query.rooms.findFirst({
-      where: and(eq(rooms.id, roomId), eq(rooms.tenantId, user.tenantId)),
+      where: and(eq(rooms.id, roomId), eq(rooms.tenantId, user.tenantId), isNull(rooms.deletedAt)),
     });
     if (!room) throw new NotFoundException('Không tìm thấy phòng');
     const grants = await this.grants(user);

@@ -1,3 +1,4 @@
+import type { RoomDeleteInput } from './schemas';
 import type {
   AuditAction,
   BookingKind,
@@ -122,6 +123,11 @@ export interface IcalFeed {
 export interface RoomListing {
   channel: ChannelRef;
   listingRef: string | null;
+}
+
+export interface RoomDeletionCheck {
+  mode: RoomDeleteInput['mode'] | 'blocked';
+  bookings: Pick<Booking, 'id' | 'kind' | 'guestName' | 'checkIn' | 'checkOut'>[];
 }
 
 export interface RoomDetail extends Room {

@@ -52,6 +52,7 @@ export class ConflictsController {
       .where(
         and(
           eq(syncConflicts.tenantId, user.tenantId),
+          isNull(rooms.deletedAt),
           isNull(syncConflicts.resolvedAt),
           this.access.propertyCondition(rooms.propertyId, scope),
         ),

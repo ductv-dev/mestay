@@ -20,6 +20,8 @@
 | GET | `/rooms/:id` | Tenant | `RoomDetail` (thông tin phòng, kênh đang bán, link iCal xuất, feed) |
 | POST | `/rooms` | owner, manager | `roomInputSchema` |
 | PATCH | `/rooms/:id` | owner, manager | `roomUpdateSchema` (thông tin phòng, ngừng/mở lại) |
+| GET | `/rooms/:id/deletion` | owner | `RoomDeletionCheck` trả `mode` và `bookings`. Khi `blocked`, danh sách gồm khách đang ở, lịch đặt và lịch khóa chưa kết thúc. |
+| DELETE | `/rooms/:id` | owner | Body `roomDeleteSchema` xác nhận `mode` là `permanent` hoặc `archive`. Thành công trả 204. Nếu còn lịch hoặc cách xóa đã thay đổi, trả 409 và cần kiểm tra lại. |
 | PUT | `/rooms/:id/listings` | owner, manager | `roomListingsInputSchema`: thay toàn bộ danh sách kênh phòng đang bán |
 | POST | `/rooms/:id/ical-feeds` | owner, manager | `icalFeedInputSchema` (`channelId`, `url`) |
 | DELETE | `/ical-feeds/:id` | owner, manager | 204; booking đã kéo về vẫn giữ |

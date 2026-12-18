@@ -130,7 +130,7 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
   /** Đồng bộ các feed của một phòng (nút "Đồng bộ ngay" trên giao diện). */
   async syncRoom(roomId: string): Promise<FeedSyncResult[]> {
     const feeds = await this.feedQuery().where(
-      and(eq(icalFeeds.roomId, roomId), eq(icalFeeds.isActive, true)),
+      and(eq(icalFeeds.roomId, roomId), eq(icalFeeds.isActive, true), isNull(rooms.deletedAt)),
     );
     return Promise.all(feeds.map((f) => this.syncFeedRow(f)));
   }

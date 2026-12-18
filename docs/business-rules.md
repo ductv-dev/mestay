@@ -30,6 +30,15 @@ Cài đặt:
 
 Chủ đầu tư vào **Nhân viên → Sửa và phân tòa** để sửa họ tên, email đăng nhập, chuyển giữa vai trò quản lý tòa và lễ tân, hoặc thay đổi quyền từng tòa. Chọn **Không** để thu hồi quyền tại tòa đó. **Chỉ xem** vẫn cho phép xem báo cáo doanh thu của tòa. Thao tác này giữ nguyên mật khẩu và trạng thái khóa tài khoản.
 
+## Xóa phòng
+
+Chủ đầu tư vào **Tòa & phòng → chọn tòa → chọn phòng → Xóa phòng**. Nếu chỉ tạm ngừng nhận khách, chọn **Ngừng** trong danh sách phòng để có thể mở lại.
+
+- Phòng còn booking hoặc lịch khóa chưa xóa có `checkOut > todayIso()` thì chưa thể xóa. Chủ đầu tư có thể mở từng mục trong hộp xác nhận để xử lý. Ngày trả phòng là hôm nay được tính là đã kết thúc.
+- Phòng chưa từng có booking được xóa vĩnh viễn cùng các liên kết kênh và feed iCal của phòng.
+- Phòng từng có booking, kể cả booking đã hủy hoặc đã chuyển phòng, được xóa mềm. Phòng biến mất khỏi danh sách phòng và lịch, tên phòng được dùng lại. Lịch sử booking và doanh thu vẫn được giữ. Không thể mở lại, tạo hay khôi phục booking vào phòng đã xóa.
+- Máy chủ kiểm tra lại khi xác nhận. Nếu cách xóa thay đổi hoặc có lịch mới, yêu cầu bị từ chối. Nhật ký ghi người thực hiện, phòng, tòa và cách xóa trong cùng giao dịch.
+
 ## Booking
 
 ### Ngày
@@ -58,7 +67,7 @@ Booking **không có trạng thái** (giữ chỗ, đã nhận phòng, đã tr�
 - Mọi thao tác ghi vào `audit_logs` trong cùng transaction: ai, lúc nào, trường nào đổi từ gì sang gì. Nhật ký không sửa/xóa được (trigger database). Xem trong chi tiết booking → "Xem lịch sử thay đổi".
 - **Chống sửa đè**: mỗi lần sửa gửi kèm `version` lúc mở form. Người khác đã sửa trước → 409 *"Booking vừa được người khác sửa…"*, giao diện tải lại bản mới nhất.
 - **Xóa là xóa mềm** và cũng là cách hủy booking: lễ tân cũng xóa được (kèm lý do). Booking đã xóa ẩn khỏi lịch, danh sách, báo cáo và nhả phòng.
-- Chủ đầu tư xem booking đã xóa ở mục **Booking đã xóa** và **khôi phục** được. Khôi phục bị từ chối (409) nếu phòng đã có booking khác trong những ngày đó, hoặc mã đặt phòng đã được nhập lại.
+- Chủ đầu tư xem booking đã xóa ở mục **Booking đã xóa** và **khôi phục** được. Khôi phục bị từ chối (409) nếu phòng đã có booking khác trong những ngày đó, mã đặt phòng đã được nhập lại hoặc phòng đã bị xóa.
 
 ### Mã đặt phòng
 - `externalRef` là mã đặt phòng của kênh (tự in hoa). Chỉ lưu khi booking có kênh.

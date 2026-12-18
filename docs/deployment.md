@@ -58,6 +58,8 @@ Các bước lần đầu:
 
 Triển khai API với migration `0003_booking_request_id` trước khi phát hành web có tính năng tra cứu lần lưu. Bản web dùng cache danh sách phòng cần API có `GET /api/calendar/rooms` trước khi phát hành. Đảm bảo `/version.json` và trang HTML cùng bản build, tránh đặt quy tắc cache dài hạn cho hai tệp này.
 
+Tính năng xóa phòng cần hai migration `0004_room_deletion` và `0005_guard_deleted_rooms`. Chạy migration trước API mới rồi phát hành web để ứng dụng kiểm tra cách xóa trước khi gửi xác nhận.
+
 ### Cài MeStay trên điện thoại
 
 Mở `https://app.mestay.io.vn` khi có mạng. Nút **Cài MeStay** nằm ở trang đăng nhập và trong menu **Thêm** sau khi đăng nhập.

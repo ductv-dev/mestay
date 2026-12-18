@@ -33,11 +33,11 @@ export class IcalExportController {
     if (!/^[a-f0-9]{32,64}$/.test(token)) throw new NotFoundException();
 
     const [room] = await this.db
-      .select({ id: rooms.id, name: rooms.name, propertyName: properties.name })
+      .select({ id: rooms.id, tenantId: rooms.tenantId, name: rooms.name, propertyName: properties.name })
       .from(rooms)
       .innerJoin(properties, eq(properties.id, rooms.propertyId))
       .innerJoin(tenants, eq(tenants.id, rooms.tenantId))
-      .where(and(eq(rooms.icalExportToken, token), eq(tenants.isActive, true)))
+      .where(and(eq(rooms.icalExportToken, token), isNull(rooms.deletedAt), eq(tenants.isActive, true)))
       .limit(1);
     if (!room) throw new NotFoundException();
 
@@ -55,6 +55,7 @@ export class IcalExportController {
       .from(bookings)
       .where(
         and(
+          eq(bookings.tenantId, room.tenantId),
           eq(bookings.roomId, room.id),
           isNull(bookings.deletedAt),
           gte(bookings.checkOut, addDays(todayIso(), -7)),

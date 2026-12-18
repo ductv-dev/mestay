@@ -1,24 +1,34 @@
 import {
   and,
   asc,
+  auditLogs,
+  bookings,
   eq,
+  gt,
   icalFeeds,
+  isNull,
   properties,
   roomChannelListings,
   rooms,
   salesChannels,
+  sql,
   type Database,
+  type DbExecutor,
 } from '@mestay/db';
+import { todayIso } from '@mestay/shared';
 import type {
   IcalFeed,
+  RoomDeleteInput,
+  RoomDeletionCheck,
   RoomDetail,
   icalFeedInputSchema,
   roomInputSchema,
   roomListingsInputSchema,
   roomUpdateSchema,
 } from '@mestay/shared';
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { z } from 'zod';
+import { occupying } from '../bookings/bookings.service';
 import { AccessService } from '../common/access.service';
 import { AuditService, diffRecords, snapshotOf } from '../common/audit.service';
 import { rethrowPgError } from '../common/pg-errors';
@@ -99,8 +109,11 @@ export class RoomsService {
     const before = await this.access.assertRoom(user, id, 'write');
     try {
       await this.db.transaction(async (tx) => {
-        const [after] = await tx.update(rooms).set(input).where(eq(rooms.id, id)).returning();
-        const changes = diffRecords(before, after!);
+        const [after] = await tx.update(rooms).set(input)
+          .where(and(eq(rooms.id, id), eq(rooms.tenantId, user.tenantId), isNull(rooms.deletedAt)))
+          .returning();
+        if (!after) throw new NotFoundException('Không tìm thấy phòng');
+        const changes = diffRecords(before, after);
         if (changes) {
           await this.audit.log(tx, user, {
             action: 'update',
@@ -115,6 +128,77 @@ export class RoomsService {
       rethrowPgError(e, { unique: DUPLICATE_NAME });
     }
     return this.get(user, id);
+  }
+
+  async checkDeletion(user: TenantUser, id: string) {
+    const room = await this.access.assertRoom(user, id, 'write');
+    return this.deletionPlan(this.db, user, room);
+  }
+
+  private async deletionPlan(
+    db: Database | DbExecutor,
+    user: TenantUser,
+    room: typeof rooms.$inferSelect,
+  ): Promise<RoomDeletionCheck> {
+    const inRoom = and(
+      eq(bookings.tenantId, user.tenantId),
+      eq(bookings.propertyId, room.propertyId),
+      eq(bookings.roomId, room.id),
+    );
+    const blockers = await db
+      .select({
+        id: bookings.id, kind: bookings.kind, guestName: bookings.guestName,
+        checkIn: bookings.checkIn, checkOut: bookings.checkOut,
+      })
+      .from(bookings)
+      .where(and(inRoom, occupying(), gt(bookings.checkOut, todayIso())))
+      .orderBy(asc(bookings.checkIn));
+    if (blockers.length) return { mode: 'blocked', bookings: blockers };
+
+    // Tính cả booking đã hủy và booking từng được chuyển sang phòng khác.
+    const [history] = await db.select({ id: bookings.id }).from(bookings).where(inRoom).limit(1);
+    if (history) return { mode: 'archive', bookings: [] };
+    const scope = await this.access.propertyScope(user);
+    const [moved] = await db.select({ id: auditLogs.id }).from(auditLogs).where(and(
+      eq(auditLogs.tenantId, user.tenantId),
+      this.access.propertyCondition(auditLogs.propertyId, scope),
+      eq(auditLogs.entityType, 'booking'),
+      eq(auditLogs.action, 'update'),
+      sql`${auditLogs.changes}->'roomId'->>0 = ${room.id}`,
+    )).limit(1);
+    return { mode: moved ? 'archive' : 'permanent', bookings: [] };
+  }
+
+  async remove(user: TenantUser, id: string, mode: RoomDeleteInput['mode']) {
+    const current = await this.access.assertRoom(user, id, 'write');
+    await this.db.transaction(async (tx) => {
+      const target = and(
+        eq(rooms.id, id), eq(rooms.tenantId, user.tenantId),
+        eq(rooms.propertyId, current.propertyId), isNull(rooms.deletedAt),
+      );
+      // Khóa trước khi kiểm tra lại để không bỏ sót booking phát sinh lúc xác nhận.
+      const [room] = await tx.select().from(rooms).where(target).for('update');
+      if (!room) throw new NotFoundException('Không tìm thấy phòng');
+      const plan = await this.deletionPlan(tx, user, room);
+      if (plan.mode === 'blocked') {
+        throw new ConflictException('Phòng còn booking hoặc lịch khóa đang diễn ra hay sắp tới.');
+      }
+      if (mode !== plan.mode) {
+        throw new ConflictException('Lịch sử phòng vừa thay đổi. Vui lòng kiểm tra và xác nhận lại.');
+      }
+      if (mode === 'archive') {
+        await tx.update(rooms).set({ isActive: false, deletedAt: sql`now()` }).where(target);
+      } else {
+        await tx.delete(rooms).where(target);
+      }
+      await this.audit.log(tx, user, {
+        entityType: 'room',
+        entityId: id,
+        propertyId: room.propertyId,
+        action: 'delete',
+        snapshot: { id: room.id, name: room.name, propertyId: room.propertyId, mode },
+      });
+    });
   }
 
   /** Đặt lại danh sách kênh phòng đang bán (dùng để nhắc khóa lịch). */

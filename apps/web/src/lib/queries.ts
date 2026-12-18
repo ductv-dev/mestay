@@ -31,6 +31,7 @@ export const keys = {
   rooms: ['rooms'] as const,
   room: (id: string) => ['rooms', id] as const,
   roomListings: (id: string) => ['rooms', id, 'listings'] as const,
+  roomDeletion: (id: string) => ['rooms', id, 'deletion'] as const,
   bookings: ['bookings'] as const,
   bookingLists: ['bookings', 'list'] as const,
   booking: (id: string | null) => ['bookings', 'detail', id] as const,

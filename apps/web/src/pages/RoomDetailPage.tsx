@@ -4,6 +4,7 @@ import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft, Copy, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
+import { DeleteRoom } from '@/components/DeleteRoom';
 import { cleanExtraInfo, ExtraInfoEditor } from '@/components/ExtraInfoEditor';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -260,6 +261,7 @@ export function RoomDetailPage() {
             </Panel>
           </>
         )}
+        {user.role === 'owner' && <DeleteRoom key={data.id} room={data} disabled={roomBusy} />}
       </div>
       {editing && <RoomEditDialog room={data} onClose={() => setEditing(false)} onSaved={refresh} />}
     </>

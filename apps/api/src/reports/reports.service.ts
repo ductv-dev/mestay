@@ -170,6 +170,7 @@ export class ReportsService {
       .where(
         and(
           eq(syncConflicts.tenantId, user.tenantId),
+          isNull(rooms.deletedAt),
           isNull(syncConflicts.resolvedAt),
           this.access.propertyCondition(rooms.propertyId, filter),
         ),
