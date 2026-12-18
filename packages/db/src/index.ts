@@ -22,3 +22,6 @@ export {
   sql,
   type SQL,
 } from 'drizzle-orm';
+export { alias } from 'drizzle-orm/pg-core';
+/** Transaction hoặc database: dùng cho hàm chạy được trong cả hai. */
+export type DbExecutor = Parameters<Parameters<import('./client').Database['transaction']>[0]>[0];

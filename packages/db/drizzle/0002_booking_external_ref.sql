@@ -1,2 +1,0 @@
-ALTER TABLE "bookings" ADD COLUMN "external_ref" text;--> statement-breakpoint
-CREATE UNIQUE INDEX "bookings_external_ref_unique" ON "bookings" USING btree ("tenant_id","source","external_ref") WHERE "bookings"."external_ref" is not null and "bookings"."status" <> 'cancelled';

@@ -5,6 +5,10 @@ export interface RequestUser {
   id: string;
   tenantId: string | null;
   role: Role;
+  fullName: string;
+  /** IP và trình duyệt của request, ghi vào nhật ký. */
+  ip: string | null;
+  userAgent: string | null;
 }
 
 /** Người dùng thuộc một khách hàng (tenant). super_admin không thuộc tenant nào. */

@@ -37,3 +37,17 @@ API chính thức (Booking Connectivity Partner, Agoda YCS, Airbnb) cần đăng
 - Trang giới thiệu tách khỏi app: app là SPA cần đăng nhập, không hợp SEO; Astro xuất HTML tĩnh, tải nhanh, không JS phía client.
 - Deploy độc lập trên Cloudflare Pages nên có thể mở trước khi app sẵn sàng. Nút "Đăng nhập" chỉ hiện khi đặt `PUBLIC_APP_URL`.
 - Dùng Astro 5 (không phải 7, bản mới nhất lúc đó), cùng lý do giữ phiên bản ổn định như các app khác.
+
+### 2026-12-18: Chốt từ góp ý yêu cầu lần 1 (chi tiết ở [requirements.md](requirements.md))
+- **Bỏ loại phòng**: NM Home chỉ dùng số phòng; sức chứa, giá mặc định, wifi, mã khóa… nằm trên từng phòng.
+- **Kênh bán là danh mục dùng chung** do quản trị hệ thống cấu hình; giao diện có sẵn bộ icon, database chỉ lưu mã icon.
+- **Booking không bao giờ bị xóa hẳn**: lưu người nhập, mọi thay đổi (ai, lúc nào, cũ → mới); nhân viên bấm xóa thì chỉ ẩn, vẫn xem lại và khôi phục được.
+- **Bảo mật backend là yêu cầu P1**: giới hạn tần suất truy cập, khóa tài khoản khi đăng nhập sai nhiều lần, thu hồi phiên, API đặt sau Cloudflare.
+- **App là PWA**, không cho ghi dữ liệu khi offline để tránh trùng phòng.
+- Giao diện lịch tham khảo dự án OmniHost của nhóm.
+
+### 2026-12-18: Áp dụng thiết kế database v2, gộp lại migration
+- Code theo [db-design.md](db-design.md): bỏ loại phòng, kênh bán thành bảng, xóa mềm và khôi phục booking, nhật ký chỉ-được-thêm, `version` chống sửa đè, nhập tiền theo tổng hoặc theo đêm, nhắc khóa lịch trên kênh khác, quyền chỉ xem tòa, khóa đăng nhập.
+- **Gộp các migration cũ thành `0000_init` + `0001_constraints_and_seed`** vì chưa có dữ liệu thật. Database nào đã chạy migration cũ (kể cả production nếu đã tạo) phải tạo lại từ đầu. Từ nay chỉ thêm migration mới.
+- **Chưa làm trong đợt này**: lịch kiểu OmniHost, icon thương hiệu kênh, mẫu tin nhắn (đã có bảng `message_templates`), refresh token và thu hồi phiên (đã có bảng `auth_sessions`), rate limit chung, helmet, đổi mật khẩu, nhắc mở lại ngày trên kênh khác khi hủy booking, tự hết hạn giữ chỗ.
+

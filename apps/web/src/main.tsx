@@ -8,7 +8,9 @@ import { AuthProvider, useAuth } from '@/lib/auth';
 import { AdminTenantsPage } from '@/pages/AdminTenantsPage';
 import { BookingsPage } from '@/pages/BookingsPage';
 import { CalendarPage } from '@/pages/CalendarPage';
+import { AdminChannelsPage, ChannelsPage } from '@/pages/ChannelsPage';
 import { DashboardPage } from '@/pages/DashboardPage';
+import { DeletedBookingsPage } from '@/pages/DeletedBookingsPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { PropertiesPage } from '@/pages/PropertiesPage';
 import { PropertyDetailPage } from '@/pages/PropertyDetailPage';
@@ -46,6 +48,8 @@ function App() {
         <Route index element={<DashboardPage />} />
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="bookings" element={<BookingsPage />} />
+        <Route path="bookings/deleted" element={<DeletedBookingsPage />} />
+        <Route path="channels" element={<ChannelsPage />} />
         <Route path="properties" element={<PropertiesPage />} />
         <Route path="properties/:id" element={<PropertyDetailPage />} />
         <Route path="rooms/:id" element={<RoomDetailPage />} />
@@ -61,6 +65,7 @@ function App() {
         }
       >
         <Route path="tenants" element={<AdminTenantsPage />} />
+        <Route path="channels" element={<AdminChannelsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

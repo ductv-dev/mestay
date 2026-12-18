@@ -11,6 +11,7 @@ import {
   pgErrorCode,
   properties,
   rooms,
+  salesChannels,
   sql,
   syncConflicts,
   tenants,
@@ -18,7 +19,7 @@ import {
   type Database,
   type SqlClient,
 } from '@mestay/db';
-import { addDays, SOURCE_LABELS, todayIso, type Channel } from '@mestay/shared';
+import { addDays, todayIso } from '@mestay/shared';
 import {
   Inject,
   Injectable,
@@ -43,7 +44,9 @@ interface FeedRow {
   tenantId: string;
   roomId: string;
   propertyId: string;
-  channel: Channel;
+  channelId: string;
+  channelCode: string;
+  channelName: string;
   url: string;
   roomName: string;
   propertyName: string;
@@ -140,7 +143,9 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
         tenantId: icalFeeds.tenantId,
         roomId: icalFeeds.roomId,
         propertyId: rooms.propertyId,
-        channel: icalFeeds.channel,
+        channelId: icalFeeds.channelId,
+        channelCode: salesChannels.code,
+        channelName: salesChannels.name,
         url: icalFeeds.url,
         roomName: rooms.name,
         propertyName: properties.name,
@@ -149,6 +154,7 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
       .innerJoin(rooms, eq(rooms.id, icalFeeds.roomId))
       .innerJoin(properties, eq(properties.id, rooms.propertyId))
       .innerJoin(tenants, eq(tenants.id, icalFeeds.tenantId))
+      .innerJoin(salesChannels, eq(salesChannels.id, icalFeeds.channelId))
       .$dynamic();
   }
 
@@ -190,7 +196,7 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
   }
 
   private async upsertEvent(feed: FeedRow, event: IcsEvent, result: FeedSyncResult) {
-    const kind = classifyEvent(feed.channel, event.summary);
+    const kind = classifyEvent(feed.channelCode, event.summary);
     const existing = await this.db.query.bookings.findFirst({
       where: and(eq(bookings.icalFeedId, feed.id), eq(bookings.externalUid, event.uid)),
     });
@@ -220,7 +226,7 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
           propertyId: feed.propertyId,
           roomId: feed.roomId,
           kind,
-          source: feed.channel,
+          channelId: feed.channelId,
           status: 'confirmed',
           checkIn: event.start,
           checkOut: event.end,
@@ -253,12 +259,20 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
 
   private async recordConflict(feed: FeedRow, event: IcsEvent) {
     const [other] = await this.db
-      .select()
+      .select({
+        id: bookings.id,
+        guestName: bookings.guestName,
+        checkIn: bookings.checkIn,
+        checkOut: bookings.checkOut,
+        channelName: salesChannels.name,
+      })
       .from(bookings)
+      .leftJoin(salesChannels, eq(salesChannels.id, bookings.channelId))
       .where(
         and(
           eq(bookings.roomId, feed.roomId),
-          ne(bookings.status, 'cancelled'),
+          notInArray(bookings.status, ['cancelled', 'no_show']),
+          isNull(bookings.deletedAt),
           lt(bookings.checkIn, event.end),
           sql`${bookings.checkOut} > ${event.start}`,
           // Loại trừ chính booking của sự kiện này (nếu đã có từ lần đồng bộ trước).
@@ -285,12 +299,12 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
     // Chỉ gửi cảnh báo lần đầu phát hiện.
     if (inserted.length === 0) return;
     const otherText = other
-      ? `${SOURCE_LABELS[other.source]}${other.guestName ? ` - ${other.guestName}` : ''} (${other.checkIn} → ${other.checkOut})`
+      ? `${other.channelName ?? 'Khóa phòng'}${other.guestName ? ` - ${other.guestName}` : ''} (${other.checkIn} → ${other.checkOut})`
       : 'một booking khác';
     await this.notifier.alert(
       [
         `⚠️ TRÙNG PHÒNG - ${feed.propertyName} / phòng ${feed.roomName}`,
-        `${SOURCE_LABELS[feed.channel]}: ${event.start} → ${event.end}${event.summary ? ` (${event.summary})` : ''}`,
+        `${feed.channelName}: ${event.start} → ${event.end}${event.summary ? ` (${event.summary})` : ''}`,
         `Trùng với: ${otherText}`,
         'Vui lòng xử lý ngay (đổi phòng hoặc liên hệ kênh bán).',
       ].join('\n'),

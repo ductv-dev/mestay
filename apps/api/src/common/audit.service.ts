@@ -1,0 +1,72 @@
+import { auditLogs, type AuditChanges, type DbExecutor } from '@mestay/db';
+import type { AuditAction } from '@mestay/shared';
+import { Injectable } from '@nestjs/common';
+import type { RequestUser } from './request-user';
+
+export type AuditEntity = 'booking' | 'room' | 'property' | 'user' | 'tenant' | 'sales_channel';
+
+export interface AuditEntry {
+  action: AuditAction | 'set_listings' | 'close_channel' | 'reopen_channel' | 'set_channels';
+  entityType: AuditEntity;
+  entityId: string;
+  propertyId?: string | null;
+  changes?: AuditChanges | null;
+  snapshot?: Record<string, unknown> | null;
+}
+
+/** Các trường không đưa vào nhật ký (kỹ thuật hoặc tự đổi theo trường khác). */
+const IGNORED_FIELDS = new Set(['updatedAt', 'createdAt', 'version', 'updatedById']);
+
+/** So sánh hai bản ghi, trả về các trường đã đổi: { field: [cũ, mới] }. null nếu không đổi gì. */
+export function diffRecords(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): AuditChanges | null {
+  const changes: AuditChanges = {};
+  for (const key of Object.keys(after)) {
+    if (IGNORED_FIELDS.has(key) || !(key in before)) continue;
+    const a = normalize(before[key]);
+    const b = normalize(after[key]);
+    if (JSON.stringify(a) !== JSON.stringify(b)) changes[key] = [a, b];
+  }
+  return Object.keys(changes).length ? changes : null;
+}
+
+function normalize(v: unknown): unknown {
+  if (v instanceof Date) return v.toISOString();
+  return v === undefined ? null : v;
+}
+
+/** Bỏ các trường kỹ thuật khỏi bản chụp. */
+export function snapshotOf(row: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (k === 'icalExportToken') continue;
+    out[k] = normalize(v);
+  }
+  return out;
+}
+
+/**
+ * Ghi nhật ký thao tác. Gọi trong cùng transaction với thay đổi dữ liệu,
+ * để không có thay đổi nào thiếu nhật ký (và ngược lại).
+ */
+@Injectable()
+export class AuditService {
+  async log(tx: DbExecutor, user: RequestUser, entry: AuditEntry) {
+    await tx.insert(auditLogs).values({
+      tenantId: user.tenantId,
+      actorId: user.id,
+      actorName: user.fullName,
+      actorRole: user.role,
+      action: entry.action,
+      entityType: entry.entityType,
+      entityId: entry.entityId,
+      propertyId: entry.propertyId ?? null,
+      changes: entry.changes ?? null,
+      snapshot: entry.snapshot ?? null,
+      ip: user.ip,
+      userAgent: user.userAgent?.slice(0, 500) ?? null,
+    });
+  }
+}

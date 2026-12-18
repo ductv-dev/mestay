@@ -1,4 +1,4 @@
-import type { BookingKind, Channel } from '@mestay/shared';
+import type { BookingKind } from '@mestay/shared';
 
 /**
  * Đoán sự kiện iCal là khách đặt thật hay chỉ là ngày bị chặn.
@@ -11,9 +11,9 @@ import type { BookingKind, Channel } from '@mestay/shared';
  * (thường là chính booking của mình bị OTA phản hồi lại), "reservation" thì báo động.
  * Cần kiểm tra lại với lịch thật của từng kênh rồi tinh chỉnh tại đây.
  */
-export function classifyEvent(channel: Channel, summary: string | null): BookingKind {
+export function classifyEvent(channelCode: string, summary: string | null): BookingKind {
   const s = (summary ?? '').toLowerCase();
-  if (channel === 'airbnb') {
+  if (channelCode === 'airbnb') {
     if (s.includes('reserved')) return 'reservation';
     if (s.includes('not available') || s.includes('blocked')) return 'block';
     return 'reservation';

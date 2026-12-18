@@ -6,16 +6,22 @@ import {
   isNotNull,
   isNull,
   lte,
-  ne,
   properties,
   rooms,
-  roomTypes,
+  salesChannels,
   sql,
   syncConflicts,
   type Database,
 } from '@mestay/db';
-import { dateRangeQuerySchema, type CalendarProperty, type CalendarResponse, type DateRangeQuery } from '@mestay/shared';
+import {
+  dateRangeQuerySchema,
+  type CalendarProperty,
+  type CalendarResponse,
+  type DateRangeQuery,
+} from '@mestay/shared';
 import { Controller, Get, Inject, Query } from '@nestjs/common';
+import { occupying } from '../bookings/bookings.service';
+import { channelRefColumns, toChannelRef } from '../channels/channels.service';
 import { AccessService } from '../common/access.service';
 import { TenantUserParam } from '../common/decorators';
 import type { TenantUser } from '../common/request-user';
@@ -36,6 +42,7 @@ export class CalendarController {
     @Query(new ZodPipe(dateRangeQuerySchema)) q: DateRangeQuery,
   ): Promise<CalendarResponse> {
     const filter = await this.access.resolvePropertyFilter(user, q.propertyId);
+    const readOnly = await this.access.readOnlyProperties(user);
 
     const roomRows = await this.db
       .select({
@@ -43,11 +50,10 @@ export class CalendarController {
         propertyName: properties.name,
         roomId: rooms.id,
         roomName: rooms.name,
-        roomTypeName: roomTypes.name,
+        floor: rooms.floor,
       })
       .from(rooms)
       .innerJoin(properties, eq(properties.id, rooms.propertyId))
-      .leftJoin(roomTypes, eq(roomTypes.id, rooms.roomTypeId))
       .where(
         and(
           eq(rooms.tenantId, user.tenantId),
@@ -56,40 +62,47 @@ export class CalendarController {
           this.access.propertyCondition(properties.id, filter),
         ),
       )
-      .orderBy(asc(properties.name), asc(rooms.sortOrder), asc(rooms.name));
+      .orderBy(asc(properties.sortOrder), asc(properties.name), asc(rooms.sortOrder), asc(rooms.name));
 
     const propertyMap = new Map<string, CalendarProperty>();
     for (const r of roomRows) {
       let p = propertyMap.get(r.propertyId);
       if (!p) {
-        p = { id: r.propertyId, name: r.propertyName, rooms: [] };
+        p = { id: r.propertyId, name: r.propertyName, readOnly: readOnly.has(r.propertyId), rooms: [] };
         propertyMap.set(r.propertyId, p);
       }
-      p.rooms.push({ id: r.roomId, name: r.roomName, roomTypeName: r.roomTypeName });
+      p.rooms.push({ id: r.roomId, name: r.roomName, floor: r.floor });
     }
 
     const conflicted = this.db
       .select({ id: syncConflicts.conflictingBookingId })
       .from(syncConflicts)
       .where(and(isNull(syncConflicts.resolvedAt), isNotNull(syncConflicts.conflictingBookingId)));
+    // Viết tên bảng tường minh: drizzle bỏ tiền tố bảng trong subquery.
+    const pendingClosures = sql<number>`(
+      select count(*)::int from "booking_channel_closures" c
+      where c."booking_id" = "bookings"."id" and c."closed_at" is null
+    )`;
 
     const bookingRows = await this.db
       .select({
         id: bookings.id,
         roomId: bookings.roomId,
         kind: bookings.kind,
-        source: bookings.source,
         status: bookings.status,
+        channel: channelRefColumns,
         checkIn: bookings.checkIn,
         checkOut: bookings.checkOut,
         guestName: bookings.guestName,
         hasConflict: sql<boolean>`${bookings.id} in (${conflicted})`,
+        pendingClosures,
       })
       .from(bookings)
+      .leftJoin(salesChannels, eq(salesChannels.id, bookings.channelId))
       .where(
         and(
           eq(bookings.tenantId, user.tenantId),
-          ne(bookings.status, 'cancelled'),
+          occupying(),
           lte(bookings.checkIn, q.to),
           sql`${bookings.checkOut} > ${q.from}`,
           this.access.propertyCondition(bookings.propertyId, filter),
@@ -101,7 +114,7 @@ export class CalendarController {
       from: q.from,
       to: q.to,
       properties: [...propertyMap.values()],
-      bookings: bookingRows,
+      bookings: bookingRows.map((b) => ({ ...b, channel: toChannelRef(b.channel) })),
     };
   }
 }

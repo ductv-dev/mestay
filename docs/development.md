@@ -76,4 +76,7 @@ Tạo file trong `pages/`, thêm `<Route>` trong `main.tsx`, thêm mục menu tr
 - **Trả `Date` ra API**: phải `.toISOString()`; kiểu trong `shared` là `string`.
 - **Dùng `new Date()` để tính ngày lưu trú**: lệch múi giờ. Dùng `addDays`, `diffDays`, `todayIso` trong `shared/src/dates.ts`.
 - **Truyền object mới mỗi lần render vào prop `defaults` của `BookingDialog`**: form bị reset liên tục; giữ nó trong state.
-- **Đổi `ROLES`, `BOOKING_SOURCES`… trong `shared/constants.ts`**: đây cũng là enum Postgres, phải sinh migration.
+- **Đổi `ROLES`, `BOOKING_STATUSES`, `RATE_MODES`… trong `shared/constants.ts`**: đây cũng là enum Postgres, phải sinh migration. Thêm kênh bán thì không cần: kênh là dữ liệu trong `sales_channels`.
+- **Thay đổi dữ liệu nghiệp vụ mà không ghi nhật ký**: booking, phòng, tòa, nhân viên, kênh đều phải gọi `AuditService.log(tx, user, …)` trong cùng transaction.
+- **Quên lọc `deleted_at`**: truy vấn booking tự viết phải dùng `occupying()` (còn chiếm phòng) hoặc `isNull(bookings.deletedAt)`. `BookingsService.query` đã tự ẩn booking đã xóa.
+- **Ghi dữ liệu chỉ kiểm tra quyền đọc**: thao tác ghi phải gọi `assertRoom/assertProperty(…, 'write')` để chặn người chỉ được xem tòa.

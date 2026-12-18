@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import {
   BOOKING_KINDS,
-  BOOKING_SOURCES,
   BOOKING_STATUSES,
-  CHANNELS,
+  CHANNEL_ICON_KEYS,
+  RATE_MODES,
   TENANT_ROLES,
 } from './constants';
 import { diffDays, isValidIsoDate } from './dates';
@@ -13,14 +13,6 @@ export const isoDateSchema = z
   .refine(isValidIsoDate, { message: 'Ngày không hợp lệ (định dạng YYYY-MM-DD)' });
 
 const money = z.number().int('Số tiền phải là số nguyên').min(0, 'Số tiền không được âm');
-const optionalText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .optional()
-    .transform((v) => (v === '' ? undefined : v));
-
 /** Dùng khi cập nhật: chuỗi rỗng nghĩa là xóa giá trị (null), bỏ trống key nghĩa là giữ nguyên. */
 const clearableText = (max: number) =>
   z
@@ -39,83 +31,183 @@ export const loginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
+// ---------- Dùng chung ----------
+const timeSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, 'Giờ không hợp lệ (HH:mm)')
+  .transform((v) => v.slice(0, 5));
+const optionalInt = (min: number, max: number) => z.number().int().min(min).max(max).nullish();
+
+/** Trường thông tin tự do: [{ label, value }]. */
+export const extraInfoSchema = z
+  .array(
+    z.object({
+      label: z.string().trim().min(1, 'Nhập tên trường').max(60),
+      value: z.string().trim().max(500),
+    }),
+  )
+  .max(30);
+
 // ---------- Tòa nhà (property) ----------
-export const propertyInputSchema = z.object({
+const propertyFields = {
   name: z.string().trim().min(1, 'Vui lòng nhập tên tòa').max(120),
-  address: optionalText(255),
-  city: z.string().trim().max(80).default('Đà Nẵng'),
+  signName: clearableText(120),
+  address: clearableText(255),
+  city: z.string().trim().max(80),
+  mapUrl: z
+    .union([z.literal(''), z.url({ protocol: /^https?$/, message: 'Link bản đồ phải bắt đầu bằng http(s)://' })])
+    .nullish()
+    .transform((v) => (v === '' ? null : v)),
+  phone: clearableText(30),
+  checkInTime: timeSchema,
+  checkOutTime: timeSchema,
+  gateCode: clearableText(60),
+  lobbyWifiName: clearableText(60),
+  lobbyWifiPassword: clearableText(60),
+  parkingNote: clearableText(500),
+  notes: clearableText(2000),
+  extraInfo: extraInfoSchema,
+  sortOrder: z.number().int(),
+};
+
+export const propertyInputSchema = z.object({
+  ...propertyFields,
+  city: propertyFields.city.default('Đà Nẵng'),
+  checkInTime: propertyFields.checkInTime.default('14:00'),
+  checkOutTime: propertyFields.checkOutTime.default('12:00'),
+  extraInfo: extraInfoSchema.default([]),
+  sortOrder: propertyFields.sortOrder.default(0),
 });
 export type PropertyInput = z.input<typeof propertyInputSchema>;
 
-export const propertyUpdateSchema = z.object({
-  name: z.string().trim().min(1).max(120).optional(),
-  address: clearableText(255),
-  city: z.string().trim().max(80).optional(),
-  isActive: z.boolean().optional(),
-});
+export const propertyUpdateSchema = z
+  .object({ ...propertyFields, isActive: z.boolean() })
+  .partial();
 export type PropertyUpdate = z.input<typeof propertyUpdateSchema>;
 
-// ---------- Loại phòng & phòng ----------
-export const roomTypeInputSchema = z.object({
-  name: z.string().trim().min(1, 'Vui lòng nhập tên loại phòng').max(80),
-  capacity: z.number().int().min(1).max(50).default(2),
-  baseRate: money.default(0),
-});
-export type RoomTypeInput = z.input<typeof roomTypeInputSchema>;
+// ---------- Phòng ----------
+const roomFields = {
+  name: z.string().trim().min(1, 'Vui lòng nhập số phòng').max(40),
+  floor: optionalInt(-5, 200),
+  capacity: optionalInt(1, 50),
+  basePrice: z.number().int().min(0).nullish(),
+  wifiName: clearableText(60),
+  wifiPassword: clearableText(60),
+  doorCode: clearableText(60),
+  washerFloor: optionalInt(-5, 200),
+  dryerFloor: optionalInt(-5, 200),
+  notes: clearableText(2000),
+  extraInfo: extraInfoSchema,
+  sortOrder: z.number().int(),
+};
 
 export const roomInputSchema = z.object({
+  ...roomFields,
   propertyId: z.uuid(),
-  roomTypeId: z.uuid().nullish(),
-  name: z.string().trim().min(1, 'Vui lòng nhập tên/số phòng').max(40),
-  sortOrder: z.number().int().default(0),
+  extraInfo: extraInfoSchema.default([]),
+  sortOrder: roomFields.sortOrder.default(0),
 });
 export type RoomInput = z.input<typeof roomInputSchema>;
 
-export const roomUpdateSchema = z.object({
-  roomTypeId: z.uuid().nullish(),
-  name: z.string().trim().min(1).max(40).optional(),
-  sortOrder: z.number().int().optional(),
-  isActive: z.boolean().optional(),
-});
+export const roomUpdateSchema = z.object({ ...roomFields, isActive: z.boolean() }).partial();
 export type RoomUpdate = z.input<typeof roomUpdateSchema>;
+
+/** Đặt danh sách kênh phòng đang bán (thay toàn bộ). */
+export const roomListingsInputSchema = z.object({
+  listings: z
+    .array(z.object({ channelId: z.uuid(), listingRef: clearableText(500) }))
+    .max(30),
+});
+export type RoomListingsInput = z.input<typeof roomListingsInputSchema>;
+
+// ---------- Kênh bán ----------
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Màu dạng #RRGGBB');
+export const salesChannelInputSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9][a-z0-9_-]{0,29}$/, 'Mã chỉ gồm a-z, 0-9, gạch ngang, gạch dưới'),
+  name: z.string().trim().min(1, 'Nhập tên kênh').max(60),
+  iconKey: z.enum(CHANNEL_ICON_KEYS),
+  color: hexColor,
+  isOta: z.boolean().default(false),
+  sortOrder: z.number().int().default(0),
+});
+export type SalesChannelInput = z.input<typeof salesChannelInputSchema>;
+
+export const salesChannelUpdateSchema = salesChannelInputSchema
+  .omit({ code: true })
+  .extend({ isActive: z.boolean() })
+  .partial();
+export type SalesChannelUpdate = z.input<typeof salesChannelUpdateSchema>;
+
+/** Chủ đầu tư bật/tắt kênh dùng cho khách hàng của mình. */
+export const tenantChannelsInputSchema = z.object({
+  enabledChannelIds: z.array(z.uuid()).max(50),
+});
+export type TenantChannelsInput = z.input<typeof tenantChannelsInputSchema>;
 
 // ---------- iCal ----------
 export const icalFeedInputSchema = z.object({
-  channel: z.enum(CHANNELS),
+  channelId: z.uuid(),
   url: z.url({ protocol: /^https?$/, message: 'Link iCal phải bắt đầu bằng http(s)://' }),
 });
 export type IcalFeedInput = z.input<typeof icalFeedInputSchema>;
 
 // ---------- Booking ----------
+const MAX_STAY_NIGHTS = 365;
+const guestEmail = z
+  .union([z.literal(''), emailSchema])
+  .nullish()
+  .transform((v) => (v === '' ? null : v));
+
 const bookingFields = {
   roomId: z.uuid(),
-  kind: z.enum(BOOKING_KINDS).default('reservation'),
-  source: z.enum(BOOKING_SOURCES).default('direct'),
-  status: z.enum(BOOKING_STATUSES).default('confirmed'),
+  kind: z.enum(BOOKING_KINDS),
+  status: z.enum(BOOKING_STATUSES),
+  /** Bắt buộc với đặt phòng (reservation). */
+  channelId: z.uuid().nullish(),
+  /** Mã đặt phòng trên kênh bán (OTA), dùng để đối soát và chống nhập trùng. */
+  externalRef: clearableText(60).transform((v) => (typeof v === 'string' ? v.toUpperCase() : v)),
   checkIn: isoDateSchema,
   checkOut: isoDateSchema,
-  guestName: optionalText(120),
-  guestPhone: optionalText(30),
-  guestEmail: z
-    .union([z.literal(''), emailSchema])
-    .optional()
-    .transform((v) => (v === '' ? undefined : v)),
-  guestsCount: z.number().int().min(1).max(50).optional(),
-  totalAmount: money.default(0),
-  paidAmount: money.default(0),
-  notes: optionalText(2000),
-  /** Mã đặt phòng trên kênh bán (OTA), dùng để đối soát và chống nhập trùng. */
-  externalRef: optionalText(60).transform((v) => v?.toUpperCase()),
+  arrivalTime: timeSchema.nullish(),
+  departureTime: timeSchema.nullish(),
+  holdUntil: z.iso.datetime({ offset: true }).nullish(),
+  guestName: clearableText(120),
+  guestPhone: clearableText(30),
+  guestEmail,
+  adults: z.number().int().min(0).max(50),
+  children: z.number().int().min(0).max(50),
+  /**
+   * total: nhập tổng tiền (totalAmount).
+   * per_night: nhập giá mỗi đêm (nightlyRate), API tự tính totalAmount = giá × số đêm.
+   */
+  rateMode: z.enum(RATE_MODES),
+  nightlyRate: money.nullish(),
+  totalAmount: money,
+  paidAmount: money,
+  notes: clearableText(2000),
 };
 
-const MAX_STAY_NIGHTS = 365;
+function validStay(b: { checkIn?: string; checkOut?: string }) {
+  return !b.checkIn || !b.checkOut || b.checkOut > b.checkIn;
+}
+const stayMessage = { path: ['checkOut'], message: 'Ngày đi phải sau ngày đến' };
 
 export const bookingInputSchema = z
-  .object(bookingFields)
-  .refine((b) => b.checkOut > b.checkIn, {
-    path: ['checkOut'],
-    message: 'Ngày trả phòng phải sau ngày nhận phòng',
+  .object({
+    ...bookingFields,
+    kind: bookingFields.kind.default('reservation'),
+    status: bookingFields.status.default('confirmed'),
+    adults: bookingFields.adults.default(1),
+    children: bookingFields.children.default(0),
+    rateMode: bookingFields.rateMode.default('total'),
+    totalAmount: money.default(0),
+    paidAmount: money.default(0),
   })
+  .refine(validStay, stayMessage)
   .refine((b) => diffDays(b.checkIn, b.checkOut) <= MAX_STAY_NIGHTS, {
     path: ['checkOut'],
     message: `Tối đa ${MAX_STAY_NIGHTS} đêm`,
@@ -123,32 +215,40 @@ export const bookingInputSchema = z
   .refine((b) => b.kind === 'block' || !!b.guestName, {
     path: ['guestName'],
     message: 'Vui lòng nhập tên khách',
+  })
+  .refine((b) => b.kind === 'block' || !!b.channelId, {
+    path: ['channelId'],
+    message: 'Chọn kênh bán',
+  })
+  .refine((b) => b.rateMode !== 'per_night' || b.nightlyRate != null, {
+    path: ['nightlyRate'],
+    message: 'Nhập giá mỗi đêm',
   });
 export type BookingInput = z.input<typeof bookingInputSchema>;
 
 export const bookingUpdateSchema = z
-  .object({
-    roomId: bookingFields.roomId.optional(),
-    status: bookingFields.status.optional(),
-    checkIn: isoDateSchema.optional(),
-    checkOut: isoDateSchema.optional(),
-    guestName: clearableText(120),
-    guestPhone: clearableText(30),
-    guestEmail: z
-      .union([z.literal(''), emailSchema])
-      .nullish()
-      .transform((v) => (v === '' ? null : v)),
-    guestsCount: z.number().int().min(1).max(50).nullish(),
-    totalAmount: money.optional(),
-    paidAmount: money.optional(),
-    notes: clearableText(2000),
-    externalRef: clearableText(60).transform((v) => (typeof v === 'string' ? v.toUpperCase() : v)),
+  .object(bookingFields)
+  .omit({ kind: true })
+  .partial()
+  .extend({
+    /** Số phiên bản lúc mở form; khác với database nghĩa là người khác vừa sửa. */
+    version: z.number().int().min(1),
   })
-  .refine((b) => !b.checkIn || !b.checkOut || b.checkOut > b.checkIn, {
-    path: ['checkOut'],
-    message: 'Ngày trả phòng phải sau ngày nhận phòng',
+  .refine(validStay, stayMessage)
+  .refine((b) => b.rateMode !== 'per_night' || b.nightlyRate !== null, {
+    path: ['nightlyRate'],
+    message: 'Nhập giá mỗi đêm',
   });
 export type BookingUpdate = z.input<typeof bookingUpdateSchema>;
+
+/** Hủy hoặc xóa booking: lý do không bắt buộc. */
+export const bookingReasonSchema = z.object({
+  reason: clearableText(500),
+});
+export type BookingReason = z.input<typeof bookingReasonSchema>;
+
+export const bookingClosureSchema = z.object({ closed: z.boolean() });
+export type BookingClosureInput = z.input<typeof bookingClosureSchema>;
 
 // ---------- Query khoảng ngày ----------
 const MAX_RANGE_DAYS = 400;
@@ -171,7 +271,7 @@ export const bookingListQuerySchema = z.object({
   to: isoDateSchema,
   propertyId: z.uuid().optional(),
   status: z.enum(BOOKING_STATUSES).optional(),
-  source: z.enum(BOOKING_SOURCES).optional(),
+  channelId: z.uuid().optional(),
   q: z.string().trim().max(100).optional(),
 });
 export type BookingListQuery = z.infer<typeof bookingListQuerySchema>;
@@ -182,9 +282,17 @@ export const userInputSchema = z.object({
   fullName: z.string().trim().min(1, 'Vui lòng nhập họ tên').max(120),
   password: z.string().min(8, 'Mật khẩu tối thiểu 8 ký tự').max(128),
   role: z.enum(TENANT_ROLES),
+  /** Tòa được vận hành. */
   propertyIds: z.array(z.uuid()).default([]),
+  /** Tòa chỉ được xem lịch. */
+  viewPropertyIds: z.array(z.uuid()).default([]),
 });
 export type UserInput = z.input<typeof userInputSchema>;
+
+export const deletedBookingsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type DeletedBookingsQuery = z.infer<typeof deletedBookingsQuerySchema>;
 
 // ---------- Quản trị hệ thống: tạo khách hàng (tenant) ----------
 export const tenantInputSchema = z.object({

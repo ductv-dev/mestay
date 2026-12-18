@@ -10,5 +10,7 @@ Bắt đầu từ [AGENTS.md](../AGENTS.md) ở thư mục gốc (tổng quan + 
 6. [deployment.md](deployment.md): triển khai, biến môi trường, sao lưu
 7. [decisions.md](decisions.md): quyết định đã chốt
 8. [glossary.md](glossary.md): thuật ngữ
+9. [requirements.md](requirements.md): phân tích yêu cầu chức năng và phi chức năng (**bản nháp**, chưa chốt)
+10. [db-design.md](db-design.md): thiết kế database v2 và lý do (đã áp dụng 18/12/2026)
 
 Hướng dẫn chạy nhanh cho người dùng: [README.md](../README.md).

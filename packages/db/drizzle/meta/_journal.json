@@ -5,22 +5,15 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1797512069415,
+      "when": 1797560074055,
       "tag": "0000_init",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1797512070049,
-      "tag": "0001_booking_no_overlap",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1797514304897,
-      "tag": "0002_booking_external_ref",
+      "when": 1797560074729,
+      "tag": "0001_constraints_and_seed",
       "breakpoints": true
     }
   ]

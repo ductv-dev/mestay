@@ -1,25 +1,45 @@
 import { and, eq, inArray, properties, rooms, userPropertyAccess, type Database } from '@mestay/db';
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { DB } from '../db/db.module';
 import type { TenantUser } from './request-user';
 
+/** read = xem; write = tạo/sửa booking, phòng (cần quyền edit trên tòa). */
+export type AccessMode = 'read' | 'write';
+
+const READ_ONLY_MESSAGE = 'Bạn chỉ có quyền xem tòa này';
+
 /**
  * Phạm vi dữ liệu theo người dùng:
- *  - owner: mọi tòa của khách hàng
- *  - manager/staff: chỉ các tòa được gán trong user_property_access
+ *  - owner: mọi tòa của khách hàng, toàn quyền
+ *  - manager/staff: chỉ các tòa được gán trong user_property_access (edit = vận hành, view = chỉ xem)
  */
 @Injectable()
 export class AccessService {
   constructor(@Inject(DB) private readonly db: Database) {}
 
-  /** null = không giới hạn (thấy mọi tòa của tenant). */
-  async propertyScope(user: TenantUser): Promise<string[] | null> {
+  /** Tòa được gán và quyền trên từng tòa. null = không giới hạn (owner). */
+  async grants(user: TenantUser): Promise<Map<string, 'edit' | 'view'> | null> {
     if (user.role === 'owner') return null;
     const rows = await this.db
-      .select({ propertyId: userPropertyAccess.propertyId })
+      .select({ propertyId: userPropertyAccess.propertyId, access: userPropertyAccess.access })
       .from(userPropertyAccess)
-      .where(eq(userPropertyAccess.userId, user.id));
-    return rows.map((r) => r.propertyId);
+      .where(
+        and(eq(userPropertyAccess.userId, user.id), eq(userPropertyAccess.tenantId, user.tenantId)),
+      );
+    return new Map(rows.map((r) => [r.propertyId, r.access]));
+  }
+
+  /** Các tòa người dùng được xem. null = không giới hạn (thấy mọi tòa của tenant). */
+  async propertyScope(user: TenantUser): Promise<string[] | null> {
+    const grants = await this.grants(user);
+    return grants ? [...grants.keys()] : null;
+  }
+
+  /** Tập tòa chỉ được xem (để giao diện ẩn nút sửa). */
+  async readOnlyProperties(user: TenantUser): Promise<Set<string>> {
+    const grants = await this.grants(user);
+    if (!grants) return new Set();
+    return new Set([...grants].filter(([, a]) => a === 'view').map(([id]) => id));
   }
 
   /** Danh sách tòa cần lọc: theo propertyId yêu cầu (nếu có) giao với phạm vi người dùng. */
@@ -32,9 +52,17 @@ export class AccessService {
     return scope;
   }
 
-  async assertProperty(user: TenantUser, propertyId: string) {
-    const scope = await this.propertyScope(user);
-    if (scope && !scope.includes(propertyId)) throw new NotFoundException('Không tìm thấy tòa');
+  /** Kiểm tra quyền trên một tòa đã biết id. */
+  async assertPropertyAccess(user: TenantUser, propertyId: string, mode: AccessMode = 'read') {
+    const grants = await this.grants(user);
+    if (!grants) return;
+    const access = grants.get(propertyId);
+    if (!access) throw new NotFoundException('Không tìm thấy tòa');
+    if (mode === 'write' && access !== 'edit') throw new ForbiddenException(READ_ONLY_MESSAGE);
+  }
+
+  async assertProperty(user: TenantUser, propertyId: string, mode: AccessMode = 'read') {
+    await this.assertPropertyAccess(user, propertyId, mode);
     const property = await this.db.query.properties.findFirst({
       where: and(eq(properties.id, propertyId), eq(properties.tenantId, user.tenantId)),
     });
@@ -42,13 +70,17 @@ export class AccessService {
     return property;
   }
 
-  async assertRoom(user: TenantUser, roomId: string) {
+  async assertRoom(user: TenantUser, roomId: string, mode: AccessMode = 'read') {
     const room = await this.db.query.rooms.findFirst({
       where: and(eq(rooms.id, roomId), eq(rooms.tenantId, user.tenantId)),
     });
     if (!room) throw new NotFoundException('Không tìm thấy phòng');
-    const scope = await this.propertyScope(user);
-    if (scope && !scope.includes(room.propertyId)) throw new NotFoundException('Không tìm thấy phòng');
+    const grants = await this.grants(user);
+    if (grants) {
+      const access = grants.get(room.propertyId);
+      if (!access) throw new NotFoundException('Không tìm thấy phòng');
+      if (mode === 'write' && access !== 'edit') throw new ForbiddenException(READ_ONLY_MESSAGE);
+    }
     return room;
   }
 

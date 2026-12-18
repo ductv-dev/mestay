@@ -1,12 +1,28 @@
 import {
+  bookingClosureSchema,
   bookingInputSchema,
   bookingListQuerySchema,
+  bookingReasonSchema,
   bookingUpdateSchema,
+  deletedBookingsQuerySchema,
   type BookingListQuery,
+  type DeletedBookingsQuery,
 } from '@mestay/shared';
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import type { z } from 'zod';
-import { TenantUserParam } from '../common/decorators';
+import { Roles, TenantUserParam } from '../common/decorators';
 import type { TenantUser } from '../common/request-user';
 import { ZodPipe } from '../common/zod.pipe';
 import { BookingsService } from './bookings.service';
@@ -23,9 +39,24 @@ export class BookingsController {
     return this.service.list(user, query);
   }
 
+  /** Booking đã xóa (chủ đầu tư xem lại và khôi phục). Khai báo trước ':id'. */
+  @Get('deleted')
+  @Roles('owner')
+  deleted(
+    @TenantUserParam() user: TenantUser,
+    @Query(new ZodPipe(deletedBookingsQuerySchema)) query: DeletedBookingsQuery,
+  ) {
+    return this.service.listDeleted(user, query.limit);
+  }
+
   @Get(':id')
   get(@TenantUserParam() user: TenantUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.service.get(user, id);
+    return this.service.detail(user, id);
+  }
+
+  @Get(':id/history')
+  history(@TenantUserParam() user: TenantUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.history(user, id);
   }
 
   @Post()
@@ -47,7 +78,39 @@ export class BookingsController {
 
   @Post(':id/cancel')
   @HttpCode(200)
-  cancel(@TenantUserParam() user: TenantUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.service.cancel(user, id);
+  cancel(
+    @TenantUserParam() user: TenantUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(bookingReasonSchema)) body: z.output<typeof bookingReasonSchema>,
+  ) {
+    return this.service.cancel(user, id, body.reason);
+  }
+
+  /** Xóa mềm. Lễ tân cũng xóa được; mọi lần xóa được ghi nhật ký. */
+  @Delete(':id')
+  @HttpCode(204)
+  remove(
+    @TenantUserParam() user: TenantUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(bookingReasonSchema)) body: z.output<typeof bookingReasonSchema>,
+  ) {
+    return this.service.remove(user, id, body.reason);
+  }
+
+  @Post(':id/restore')
+  @Roles('owner')
+  @HttpCode(200)
+  restore(@TenantUserParam() user: TenantUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.restore(user, id);
+  }
+
+  @Put(':id/closures/:channelId')
+  setClosure(
+    @TenantUserParam() user: TenantUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('channelId', ParseUUIDPipe) channelId: string,
+    @Body(new ZodPipe(bookingClosureSchema)) body: z.output<typeof bookingClosureSchema>,
+  ) {
+    return this.service.setClosure(user, id, channelId, body.closed);
   }
 }

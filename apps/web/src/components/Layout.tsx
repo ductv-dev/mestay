@@ -7,7 +7,9 @@ import {
   ListChecks,
   LogOut,
   Menu,
+  Radio,
   ShieldCheck,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -23,14 +25,23 @@ export function Layout() {
 
   const nav =
     user.role === 'super_admin'
-      ? [{ to: '/admin/tenants', label: 'Khách hàng', icon: ShieldCheck }]
+      ? [
+          { to: '/admin/tenants', label: 'Khách hàng', icon: ShieldCheck },
+          { to: '/admin/channels', label: 'Kênh bán', icon: Radio },
+        ]
       : [
           { to: '/', label: 'Tổng quan', icon: LayoutDashboard, end: true },
           { to: '/calendar', label: 'Lịch phòng', icon: CalendarDays },
-          { to: '/bookings', label: 'Booking', icon: ListChecks },
+          { to: '/bookings', label: 'Booking', icon: ListChecks, end: true },
           { to: '/properties', label: 'Tòa & phòng', icon: Building2 },
           { to: '/reports', label: 'Báo cáo', icon: BarChart3 },
-          ...(user.role === 'owner' ? [{ to: '/users', label: 'Nhân viên', icon: Users }] : []),
+          ...(user.role === 'owner'
+            ? [
+                { to: '/users', label: 'Nhân viên', icon: Users },
+                { to: '/channels', label: 'Kênh bán', icon: Radio },
+                { to: '/bookings/deleted', label: 'Booking đã xóa', icon: Trash2 },
+              ]
+            : []),
         ];
 
   const sidebar = (

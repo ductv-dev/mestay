@@ -4,8 +4,9 @@ import {
   eq,
   icalFeeds,
   properties,
+  roomChannelListings,
   rooms,
-  roomTypes,
+  salesChannels,
   type Database,
 } from '@mestay/db';
 import type {
@@ -13,17 +14,23 @@ import type {
   RoomDetail,
   icalFeedInputSchema,
   roomInputSchema,
+  roomListingsInputSchema,
   roomUpdateSchema,
 } from '@mestay/shared';
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { z } from 'zod';
 import { AccessService } from '../common/access.service';
+import { AuditService, diffRecords, snapshotOf } from '../common/audit.service';
 import { rethrowPgError } from '../common/pg-errors';
 import type { TenantUser } from '../common/request-user';
+import { channelRefColumns, ChannelsService, toChannelRef } from '../channels/channels.service';
 import { ENV, type Env } from '../config/env';
 import { DB } from '../db/db.module';
 import { IcalSyncService } from '../ical/ical-sync.service';
 import { assertPublicIcalUrl } from '../ical/url-guard';
+import { toRoom } from '../properties/properties.service';
+
+const DUPLICATE_NAME = 'Tòa này đã có phòng cùng tên';
 
 @Injectable()
 export class RoomsService {
@@ -31,70 +38,136 @@ export class RoomsService {
     @Inject(DB) private readonly db: Database,
     @Inject(ENV) private readonly env: Env,
     private readonly access: AccessService,
+    private readonly audit: AuditService,
+    private readonly channels: ChannelsService,
     private readonly sync: IcalSyncService,
   ) {}
 
   async get(user: TenantUser, id: string): Promise<RoomDetail> {
     const room = await this.access.assertRoom(user, id);
-    const [extra] = await this.db
-      .select({ propertyName: properties.name, roomTypeName: roomTypes.name })
-      .from(rooms)
-      .innerJoin(properties, eq(properties.id, rooms.propertyId))
-      .leftJoin(roomTypes, eq(roomTypes.id, rooms.roomTypeId))
-      .where(eq(rooms.id, id));
+    const [property] = await this.db
+      .select({ name: properties.name })
+      .from(properties)
+      .where(eq(properties.id, room.propertyId));
     const feeds = await this.db
-      .select()
+      .select({ feed: icalFeeds, channel: channelRefColumns })
       .from(icalFeeds)
+      .innerJoin(salesChannels, eq(salesChannels.id, icalFeeds.channelId))
       .where(eq(icalFeeds.roomId, id))
       .orderBy(asc(icalFeeds.createdAt));
+    const listings = await this.db
+      .select({ listingRef: roomChannelListings.listingRef, channel: channelRefColumns })
+      .from(roomChannelListings)
+      .innerJoin(salesChannels, eq(salesChannels.id, roomChannelListings.channelId))
+      .where(and(eq(roomChannelListings.roomId, id), eq(roomChannelListings.isActive, true)))
+      .orderBy(asc(salesChannels.sortOrder));
+    const readOnly = await this.access.readOnlyProperties(user);
     return {
-      id: room.id,
-      propertyId: room.propertyId,
-      roomTypeId: room.roomTypeId,
-      roomTypeName: extra?.roomTypeName ?? null,
-      name: room.name,
-      isActive: room.isActive,
-      sortOrder: room.sortOrder,
-      propertyName: extra?.propertyName ?? '',
+      ...toRoom(room),
+      propertyName: property?.name ?? '',
       exportUrl: `${this.env.PUBLIC_API_URL}/api/ical/rooms/${room.icalExportToken}.ics`,
-      feeds: feeds.map(toFeed),
+      feeds: feeds.map((f) => toFeed(f.feed, f.channel)),
+      listings: listings.map((l) => ({ channel: toChannelRef(l.channel)!, listingRef: l.listingRef })),
+      readOnly: readOnly.has(room.propertyId),
     };
   }
 
   async create(user: TenantUser, input: z.output<typeof roomInputSchema>) {
-    await this.access.assertProperty(user, input.propertyId);
-    if (input.roomTypeId) await this.assertRoomType(input.propertyId, input.roomTypeId);
+    await this.access.assertProperty(user, input.propertyId, 'write');
     try {
-      const [row] = await this.db
-        .insert(rooms)
-        .values({ ...input, roomTypeId: input.roomTypeId ?? null, tenantId: user.tenantId })
-        .returning({ id: rooms.id });
-      return this.get(user, row!.id);
+      const id = await this.db.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(rooms)
+          .values({ ...input, tenantId: user.tenantId })
+          .returning();
+        await this.audit.log(tx, user, {
+          action: 'create',
+          entityType: 'room',
+          entityId: row!.id,
+          propertyId: row!.propertyId,
+          snapshot: snapshotOf(row!),
+        });
+        return row!.id;
+      });
+      return this.get(user, id);
     } catch (e) {
-      rethrowPgError(e, { unique: 'Tòa này đã có phòng cùng tên' });
+      rethrowPgError(e, { unique: DUPLICATE_NAME });
     }
   }
 
-  async update(user: TenantUser, id: string, input: z.output<typeof roomUpdateSchema>) {
-    const room = await this.access.assertRoom(user, id);
-    if (input.roomTypeId) await this.assertRoomType(room.propertyId, input.roomTypeId);
+  async update(user: TenantUser, id: string, input: Partial<z.output<typeof roomUpdateSchema>>) {
+    const before = await this.access.assertRoom(user, id, 'write');
     try {
-      await this.db.update(rooms).set(input).where(eq(rooms.id, id));
+      await this.db.transaction(async (tx) => {
+        const [after] = await tx.update(rooms).set(input).where(eq(rooms.id, id)).returning();
+        const changes = diffRecords(before, after!);
+        if (changes) {
+          await this.audit.log(tx, user, {
+            action: 'update',
+            entityType: 'room',
+            entityId: id,
+            propertyId: before.propertyId,
+            changes,
+          });
+        }
+      });
     } catch (e) {
-      rethrowPgError(e, { unique: 'Tòa này đã có phòng cùng tên' });
+      rethrowPgError(e, { unique: DUPLICATE_NAME });
     }
     return this.get(user, id);
   }
 
+  /** Đặt lại danh sách kênh phòng đang bán (dùng để nhắc khóa lịch). */
+  async setListings(user: TenantUser, id: string, input: z.output<typeof roomListingsInputSchema>) {
+    const room = await this.access.assertRoom(user, id, 'write');
+    const channelIds = input.listings.map((l) => l.channelId);
+    if (new Set(channelIds).size !== channelIds.length) {
+      throw new BadRequestException('Mỗi kênh chỉ chọn một lần');
+    }
+    for (const channelId of channelIds) await this.channels.assertUsable(user.tenantId, channelId);
+
+    await this.db.transaction(async (tx) => {
+      const before = await tx
+        .select({ channelId: roomChannelListings.channelId, listingRef: roomChannelListings.listingRef })
+        .from(roomChannelListings)
+        .where(and(eq(roomChannelListings.roomId, id), eq(roomChannelListings.isActive, true)));
+      await tx.delete(roomChannelListings).where(eq(roomChannelListings.roomId, id));
+      if (input.listings.length) {
+        await tx.insert(roomChannelListings).values(
+          input.listings.map((l) => ({
+            tenantId: user.tenantId,
+            roomId: id,
+            channelId: l.channelId,
+            listingRef: l.listingRef ?? null,
+          })),
+        );
+      }
+      await this.audit.log(tx, user, {
+        action: 'set_listings',
+        entityType: 'room',
+        entityId: id,
+        propertyId: room.propertyId,
+        changes: { listings: [before, input.listings] },
+      });
+    });
+    return this.get(user, id);
+  }
+
   async addFeed(user: TenantUser, roomId: string, input: z.output<typeof icalFeedInputSchema>) {
-    await this.access.assertRoom(user, roomId);
+    await this.access.assertRoom(user, roomId, 'write');
+    await this.channels.assertUsable(user.tenantId, input.channelId);
     assertPublicIcalUrl(input.url);
     try {
       const [row] = await this.db
         .insert(icalFeeds)
-        .values({ tenantId: user.tenantId, roomId, channel: input.channel, url: input.url })
-        .returning();
-      return toFeed(row!);
+        .values({ tenantId: user.tenantId, roomId, channelId: input.channelId, url: input.url })
+        .returning({ id: icalFeeds.id });
+      const [created] = await this.db
+        .select({ feed: icalFeeds, channel: channelRefColumns })
+        .from(icalFeeds)
+        .innerJoin(salesChannels, eq(salesChannels.id, icalFeeds.channelId))
+        .where(eq(icalFeeds.id, row!.id));
+      return toFeed(created!.feed, created!.channel);
     } catch (e) {
       rethrowPgError(e, { unique: 'Link iCal này đã được thêm cho phòng' });
     }
@@ -105,29 +178,25 @@ export class RoomsService {
       where: and(eq(icalFeeds.id, feedId), eq(icalFeeds.tenantId, user.tenantId)),
     });
     if (!feed) throw new NotFoundException('Không tìm thấy link iCal');
-    await this.access.assertRoom(user, feed.roomId);
+    await this.access.assertRoom(user, feed.roomId, 'write');
     // Booking đã kéo về vẫn giữ lại (ical_feed_id tự chuyển thành null).
     await this.db.delete(icalFeeds).where(eq(icalFeeds.id, feedId));
   }
 
   async syncNow(user: TenantUser, roomId: string) {
-    await this.access.assertRoom(user, roomId);
+    await this.access.assertRoom(user, roomId, 'write');
     return this.sync.syncRoom(roomId);
-  }
-
-  private async assertRoomType(propertyId: string, roomTypeId: string) {
-    const type = await this.db.query.roomTypes.findFirst({
-      where: and(eq(roomTypes.id, roomTypeId), eq(roomTypes.propertyId, propertyId)),
-    });
-    if (!type) throw new BadRequestException('Loại phòng không thuộc tòa này');
   }
 }
 
-function toFeed(f: typeof icalFeeds.$inferSelect): IcalFeed {
+function toFeed(
+  f: typeof icalFeeds.$inferSelect,
+  channel: Parameters<typeof toChannelRef>[0],
+): IcalFeed {
   return {
     id: f.id,
     roomId: f.roomId,
-    channel: f.channel,
+    channel: toChannelRef(channel)!,
     url: f.url,
     isActive: f.isActive,
     lastSyncedAt: f.lastSyncedAt?.toISOString() ?? null,

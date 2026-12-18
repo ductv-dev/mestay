@@ -30,8 +30,8 @@ Phiên bản được **cố ý giữ** ở NestJS 11, TypeScript 5.9, Vite 7 (k
 ## Cấu trúc
 
 ```
-apps/api/src/        Module NestJS theo nghiệp vụ: auth, properties, rooms, bookings,
-                     calendar, reports, users, admin, ical, notifications; common/ (guard, pipe, phân quyền)
+apps/api/src/        Module NestJS theo nghiệp vụ: auth, channels, properties, rooms, bookings,
+                     calendar, reports, users, admin, ical, notifications; common/ (guard, pipe, phân quyền, nhật ký)
 apps/web/src/        pages/ (mỗi màn hình một file), components/ (ui/ là bộ component cơ bản),
                      lib/ (api client, auth, query hooks, format, feature flag)
 apps/landing/src/    Trang giới thiệu mestay.io.vn: pages/, components/ (mỗi section một file), config.ts (liên hệ, link app)
@@ -56,7 +56,7 @@ Cần `apps/api/.env` (chép từ `.env.example`). Không commit file `.env`.
 ## Quy tắc bắt buộc
 
 1. **Mọi truy vấn nghiệp vụ phải lọc theo `tenantId`** của người dùng, và theo phạm vi tòa (`AccessService.propertyScope` / `propertyCondition`). Quản lý và lễ tân chỉ thấy các tòa được gán. Xem [docs/business-rules.md](docs/business-rules.md#phân-quyền).
-2. **Không bỏ ràng buộc chống trùng lịch** `bookings_no_overlap` (EXCLUDE USING gist). Lỗi `23P01` phải được đổi thành HTTP 409 qua `rethrowPgError`.
+2. **Không bỏ ràng buộc chống trùng lịch** `bookings_no_overlap` (EXCLUDE USING gist). Lỗi `23P01` phải được đổi thành HTTP 409 qua `rethrowPgError`. Booking đã hủy, no-show, đã xóa không chiếm phòng: truy vấn tự viết dùng `occupying()`.
 3. **Ngày lưu trú là chuỗi `YYYY-MM-DD`**, khoảng `[checkIn, checkOut)`. Không dùng `Date` cho ngày lưu trú. "Hôm nay" tính theo `Asia/Ho_Chi_Minh` (`todayIso()`).
 4. **Tiền là số nguyên VND** (`numeric(14,0)`, đọc ra là `number`).
 5. **Validate bằng zod schema trong `@mestay/shared`**, dùng chung cho API (`ZodPipe`) và web. Thêm trường mới thì sửa cả `schemas.ts` và `types.ts`.
@@ -65,6 +65,7 @@ Cần `apps/api/.env` (chép từ `.env.example`). Không commit file `.env`.
 8. **Timestamp trả về API phải là chuỗi ISO** (`.toISOString()`); cột timestamp trong Drizzle dùng `mode: 'date'`.
 9. **Sửa `packages/shared` hoặc `packages/db` thì phải build lại** (`pnpm --filter @mestay/shared build`); API và web đọc từ `dist/`. `pnpm dev` đã tự watch.
 10. **Giao diện và thông báo lỗi bằng tiếng Việt**; tên biến, hàm, bảng bằng tiếng Anh; comment tiếng Việt.
+11. **Mọi thay đổi dữ liệu nghiệp vụ ghi nhật ký** qua `AuditService.log(tx, user, …)` trong cùng transaction. Booking không xóa hẳn (xóa mềm `deleted_at`); thao tác ghi kiểm tra quyền `'write'` để chặn người chỉ được xem tòa.
 
 Các lỗi dễ mắc khác: [docs/development.md](docs/development.md#lỗi-dễ-mắc).
 
@@ -79,6 +80,8 @@ Các lỗi dễ mắc khác: [docs/development.md](docs/development.md#lỗi-d�
 | [docs/development.md](docs/development.md) | Quy ước code, cách thêm tính năng, lỗi dễ mắc |
 | [docs/deployment.md](docs/deployment.md) | Biến môi trường, deploy Railway + Cloudflare, sao lưu |
 | [docs/decisions.md](docs/decisions.md) | Các quyết định đã chốt và lý do |
+| [docs/requirements.md](docs/requirements.md) | Phân tích yêu cầu chức năng/phi chức năng (**nháp, chưa chốt**: không coi là nghiệp vụ đã có) |
+| [docs/db-design.md](docs/db-design.md) | Thiết kế database v2 và lý do từng quyết định (đã áp dụng; mô tả bảng hiện tại ở data-model.md) |
 | [docs/glossary.md](docs/glossary.md) | Thuật ngữ Việt ↔ Anh ↔ tên trong code |
 
 **Khi thay đổi code làm tài liệu sai, sửa tài liệu trong cùng lần thay đổi.**

@@ -10,7 +10,24 @@ import type { Role } from '@mestay/shared';
 import type { Request } from 'express';
 import { IS_PUBLIC, ROLES_KEY } from '../common/decorators';
 import type { RequestUser } from '../common/request-user';
-import { AuthService } from './auth.service';
+import { AuthService, type ClientInfo } from './auth.service';
+
+/**
+ * IP thật của client và trình duyệt.
+ * Production đi qua Cloudflare → Railway: req.ip lúc đó là IP của Cloudflare, nên ưu tiên
+ * header CF-Connecting-IP. Header này giả được nếu gọi thẳng domain Railway, nhưng chỉ ảnh hưởng
+ * giới hạn theo IP; khóa theo tài khoản vẫn có hiệu lực.
+ */
+export function clientInfo(req: Request): ClientInfo {
+  const ua = req.headers['user-agent'];
+  const cf = req.headers['cf-connecting-ip'];
+  const ip = (typeof cf === 'string' && isIp(cf) ? cf : req.ip) ?? null;
+  return { ip, userAgent: typeof ua === 'string' ? ua : null };
+}
+
+function isIp(v: string) {
+  return /^[0-9a-fA-F:.]{3,45}$/.test(v);
+}
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -32,7 +49,7 @@ export class JwtAuthGuard implements CanActivate {
     if (!token) throw new UnauthorizedException('Vui lòng đăng nhập');
     const user = await this.auth.verify(token);
     if (!user) throw new UnauthorizedException('Phiên đăng nhập đã hết hạn');
-    req.user = user;
+    req.user = { ...user, ...clientInfo(req) };
     return true;
   }
 }

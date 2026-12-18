@@ -4,14 +4,21 @@
 |---|---|---|
 | Khách hàng / chủ đầu tư | Tenant / investor | `tenants`, `tenantId` |
 | Tòa, home | Property | `properties`, `propertyId` |
-| Loại phòng | Room type | `room_types`, `roomTypeId` |
 | Phòng | Room / unit | `rooms`, `roomId` |
 | Đặt phòng | Booking / reservation | `bookings`, `kind = 'reservation'` |
 | Khóa phòng | Block | `kind = 'block'` |
-| Nguồn, kênh bán | Source, channel, OTA | `source`, `channel` |
-| Trực tiếp | Direct | `source = 'direct'` |
+| Kênh bán | Sales channel, OTA | `sales_channels`, `channelId`, `ChannelRef` |
+| Kênh đang đăng bán (của phòng) | Listing | `room_channel_listings` |
+| Khóa lịch trên kênh khác | Channel closure | `booking_channel_closures`, `closures` |
+| Trực tiếp | Direct | kênh `code = 'direct'` |
+| Giữ chỗ | Tentative / hold | `status = 'tentative'`, `holdUntil` |
+| Không đến | No-show | `status = 'no_show'` |
+| Nhập tổng tiền / giá mỗi đêm | Rate mode | `rateMode = 'total' \| 'per_night'`, `nightlyRate` |
+| Xóa mềm, khôi phục | Soft delete, restore | `deletedAt`, `/bookings/:id/restore` |
+| Nhật ký thao tác | Audit log | `audit_logs`, `AuditService` |
+| Chỉ xem (tòa) | View-only access | `user_property_access.access = 'view'`, `readOnly` |
 | Mã đặt phòng trên kênh | OTA booking reference | `externalRef` |
-| Nhận phòng / trả phòng | Check-in / check-out | `checkIn`, `checkOut` |
+| Ngày đến / ngày đi | Check-in / check-out | `checkIn`, `checkOut` |
 | Đêm phòng | Room night | `roomNights` |
 | Công suất phòng | Occupancy | `occupancy` |
 | Giá trung bình mỗi đêm | ADR (average daily rate) | `adr` |

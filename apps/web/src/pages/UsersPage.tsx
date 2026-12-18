@@ -60,7 +60,18 @@ export function UsersPage() {
                     <div className="text-xs text-slate-500">{u.email}</div>
                   </td>
                   <td>{ROLE_LABELS[u.role]}</td>
-                  <td className="text-slate-600">{u.role === 'owner' ? 'Tất cả' : u.propertyIds.map(propertyName).join(', ')}</td>
+                  <td className="text-slate-600">
+                    {u.role === 'owner' ? (
+                      'Tất cả'
+                    ) : (
+                      <>
+                        {u.propertyIds.map(propertyName).join(', ')}
+                        {u.viewPropertyIds.length > 0 && (
+                          <div className="text-xs text-slate-500">Chỉ xem: {u.viewPropertyIds.map(propertyName).join(', ')}</div>
+                        )}
+                      </>
+                    )}
+                  </td>
                   <td className="text-slate-600">{formatDateTime(u.lastLoginAt)}</td>
                   <td className="text-right">
                     {!u.isActive && <Badge tone="red" className="mr-2">Đã khóa</Badge>}
@@ -84,7 +95,14 @@ export function UsersPage() {
 function CreateUserDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const qc = useQueryClient();
   const { data: properties = [] } = useProperties();
-  const empty = { email: '', fullName: '', password: '', role: 'staff' as TenantRole, propertyIds: [] as string[] };
+  const empty = {
+    email: '',
+    fullName: '',
+    password: '',
+    role: 'staff' as TenantRole,
+    propertyIds: [] as string[],
+    viewPropertyIds: [] as string[],
+  };
   const [form, setForm] = useState(empty);
   const create = useMutation({
     mutationFn: (body: UserInput) => api('/users', { method: 'POST', body }),
@@ -100,12 +118,16 @@ function CreateUserDialog({ open, onClose }: { open: boolean; onClose: () => voi
     create.mutate(form);
   }
 
-  function toggleProperty(id: string) {
+  /** Quyền trên một tòa: không / vận hành / chỉ xem. */
+  function setAccess(id: string, access: '' | 'edit' | 'view') {
     setForm((f) => ({
       ...f,
-      propertyIds: f.propertyIds.includes(id) ? f.propertyIds.filter((p) => p !== id) : [...f.propertyIds, id],
+      propertyIds: access === 'edit' ? [...f.propertyIds.filter((p) => p !== id), id] : f.propertyIds.filter((p) => p !== id),
+      viewPropertyIds:
+        access === 'view' ? [...f.viewPropertyIds.filter((p) => p !== id), id] : f.viewPropertyIds.filter((p) => p !== id),
     }));
   }
+  const accessOf = (id: string) => (form.propertyIds.includes(id) ? 'edit' : form.viewPropertyIds.includes(id) ? 'view' : '');
 
   return (
     <Dialog
@@ -146,11 +168,20 @@ function CreateUserDialog({ open, onClose }: { open: boolean; onClose: () => voi
         {form.role !== 'owner' && (
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium text-slate-700">Tòa phụ trách</legend>
+            <p className="text-xs text-slate-500">Chỉ xem: thấy lịch để tránh nhận trùng khách, không sửa được booking.</p>
             {properties.map((p) => (
-              <label key={p.id} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" className="size-4 accent-brand-700" checked={form.propertyIds.includes(p.id)} onChange={() => toggleProperty(p.id)} />
-                {p.name}
-              </label>
+              <div key={p.id} className="flex items-center justify-between gap-2 text-sm">
+                <span>{p.name}</span>
+                <Select
+                  className="w-36"
+                  value={accessOf(p.id)}
+                  onChange={(e) => setAccess(p.id, e.target.value as '' | 'edit' | 'view')}
+                >
+                  <option value="">Không</option>
+                  <option value="edit">Vận hành</option>
+                  <option value="view">Chỉ xem</option>
+                </Select>
+              </div>
             ))}
           </fieldset>
         )}

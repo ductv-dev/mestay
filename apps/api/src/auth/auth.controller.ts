@@ -1,9 +1,11 @@
 import { loginSchema, type AuthUser, type LoginInput, type LoginResponse } from '@mestay/shared';
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
 import { CurrentUser, Public } from '../common/decorators';
 import type { RequestUser } from '../common/request-user';
 import { ZodPipe } from '../common/zod.pipe';
 import { AuthService } from './auth.service';
+import { clientInfo } from './guards';
 
 @Controller('auth')
 export class AuthController {
@@ -12,8 +14,11 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(200)
-  login(@Body(new ZodPipe(loginSchema)) body: LoginInput): Promise<LoginResponse> {
-    return this.auth.login(body);
+  login(
+    @Body(new ZodPipe(loginSchema)) body: LoginInput,
+    @Req() req: Request,
+  ): Promise<LoginResponse> {
+    return this.auth.login(body, clientInfo(req));
   }
 
   @Get('me')
