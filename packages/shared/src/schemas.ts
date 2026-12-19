@@ -299,6 +299,30 @@ export const leaseInputSchema = z.strictObject({
 export type LeaseInput = z.infer<typeof leaseInputSchema>;
 
 const version = z.number().int().positive();
+const paymentMethod = z.enum(PAYMENT_METHODS, { error: 'Chọn phương thức thanh toán' });
+const bankAccountSchema = z.strictObject({
+  bank: z.string().trim().min(1, 'Nhập tên ngân hàng').max(80),
+  number: z.string().trim().regex(/^[A-Za-z0-9-]{1,40}$/, 'Số tài khoản phải gồm chữ, số hoặc dấu gạch ngang'),
+  beneficiary: z.string().trim().min(1, 'Nhập tên người thụ hưởng').max(120),
+});
+export const paymentOptionSchema = z.strictObject({
+  method: paymentMethod,
+  label: z.string().trim().min(1, 'Nhập tên phương thức').max(60),
+  account: bankAccountSchema.optional(),
+}).refine((option) => (option.method === 'transfer') === !!option.account, {
+  message: 'Chỉ chuyển khoản mới cần đầy đủ thông tin tài khoản nhận',
+});
+export type PaymentOptionInput = z.infer<typeof paymentOptionSchema>;
+const paymentLineSchema = z.strictObject({
+  method: paymentMethod,
+  optionId: z.uuid().optional(),
+  amount: money.positive('Nhập số tiền cho từng phương thức').max(99_999_999_999_999, 'Số tiền quá lớn'),
+  reference: z.string().trim().max(160, 'Mã giao dịch hoặc ghi chú tối đa 160 ký tự').optional(),
+}).refine((line) => line.method !== 'transfer' || !!line.optionId, {
+  message: 'Chọn tài khoản nhận chuyển khoản',
+});
+export type PaymentLineInput = z.infer<typeof paymentLineSchema>;
+
 export const leaseChangeSchema = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('edit'), version, contact: contactSchema, initialMeter: meter, prices: pricesSchema,
@@ -316,8 +340,8 @@ export const leaseChangeSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('confirm'), version, start: leaseDate }),
   z.strictObject({
     action: z.literal('payment'), version, start: leaseDate,
-    method: z.enum(PAYMENT_METHODS, { error: 'Chọn phương thức thanh toán' }),
-    reference: z.string().trim().max(160, 'Mã giao dịch hoặc ghi chú tối đa 160 ký tự').optional(),
+    lines: z.array(paymentLineSchema).max(20, 'Tối đa 20 khoản thu cho mỗi hóa đơn'),
+    surplus: z.enum(['accept', 'return', 'carry']).optional(),
   }),
   z.strictObject({ action: z.literal('undoPayment'), version, start: leaseDate }),
   z.strictObject({ action: z.literal('cancel'), version, reason: z.string().trim().max(500) }),

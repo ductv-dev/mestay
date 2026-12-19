@@ -1,16 +1,41 @@
 import {
-  leaseChangeSchema, leaseInputSchema, leasePaymentsQuerySchema,
+  leaseChangeSchema, leaseInputSchema, leasePaymentsQuerySchema, paymentOptionSchema, type PaymentOptionInput,
   type LeaseChange, type LeaseInput, type LeasePaymentsQuery,
 } from '@mestay/shared';
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { Roles, TenantUserParam } from '../common/decorators';
 import type { TenantUser } from '../common/request-user';
 import { ZodPipe } from '../common/zod.pipe';
 import { LeasesService } from './leases.service';
+import { PaymentOptionsService } from './payment-options.service';
 
 @Controller('leases')
 export class LeasesController {
-  constructor(private readonly service: LeasesService) {}
+  constructor(private readonly service: LeasesService, private readonly options: PaymentOptionsService) {}
+
+  @Get('payment-options/:propertyId')
+  paymentOptions(@TenantUserParam() user: TenantUser, @Param('propertyId', ParseUUIDPipe) propertyId: string) {
+    return this.options.list(user, propertyId);
+  }
+
+  @Post('payment-options/:propertyId')
+  @Roles('owner')
+  addOption(
+    @TenantUserParam() user: TenantUser, @Param('propertyId', ParseUUIDPipe) propertyId: string,
+    @Body(new ZodPipe(paymentOptionSchema)) body: PaymentOptionInput,
+  ) {
+    return this.options.add(user, propertyId, body);
+  }
+
+  @Delete('payment-options/:propertyId/:id')
+  @Roles('owner')
+  @HttpCode(204)
+  removeOption(
+    @TenantUserParam() user: TenantUser, @Param('propertyId', ParseUUIDPipe) propertyId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.options.remove(user, propertyId, id);
+  }
 
   @Get()
   list(@TenantUserParam() user: TenantUser) {

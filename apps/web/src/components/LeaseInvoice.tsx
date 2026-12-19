@@ -1,6 +1,5 @@
 import {
-  INVOICE_LANGUAGES, PAYMENT_LABELS, PAYMENT_METHODS, type InvoiceLanguage, type LeaseDetail,
-  type LeasePeriod, type PaymentMethod,
+  INVOICE_LANGUAGES, type InvoiceLanguage, type LeaseDetail, type LeasePeriod,
 } from '@mestay/shared';
 import { Copy, Download, Printer, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -11,11 +10,10 @@ import { AppDialog } from '@/components/common/app-dialog';
 import { FormField } from '@/components/common/form';
 import { ErrorBlock } from '@/components/common/page';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { formatBillingPeriod, formatVND } from '@/lib/format';
+import { formatBillingPeriod } from '@/lib/format';
 import { invoiceContent, invoiceImage, languageNames } from '@/lib/lease-invoice';
-import { useSaveLease } from '@/lib/queries';
+import { usePaymentOptions, useSaveLease } from '@/lib/queries';
 
 interface InvoiceProps {
   lease: LeaseDetail;
@@ -28,12 +26,17 @@ export function InvoiceDialog({ lease, period, onClose }: InvoiceProps) {
   const [base] = useState({ version: lease.version, period });
   const stale = lease.version !== base.version;
   const save = useSaveLease();
+  const [optionId, setOptionId] = useState('');
+  const options = usePaymentOptions(!lease.readOnly && !base.period.paidAt && base.period.total! > base.period.credit
+    ? lease.propertyId : '');
+  const accounts = options.data?.filter((option) => option.account) ?? [];
+  const account = accounts.find((option) => option.id === optionId)?.account;
   const canSend = !lease.readOnly && !base.period.confirmedAt && !base.period.paidAt;
   const { content, url, canvas } = useMemo(() => {
-    const content = invoiceContent(base.period, language);
+    const content = invoiceContent(base.period, language, account);
     const canvas = invoiceImage(content);
     return { content, canvas, url: canvas.toDataURL('image/png') };
-  }, [base, language]);
+  }, [base, language, account]);
   const filename = `${content.invoice.number}-${language}.png`;
 
   async function share() {
@@ -85,6 +88,16 @@ export function InvoiceDialog({ lease, period, onClose }: InvoiceProps) {
               ))}
             </NativeSelect>
           </FormField>
+          {accounts.length > 0 && (
+            <FormField label="Tài khoản nhận trên hóa đơn">
+              <NativeSelect className="w-full" value={account ? optionId : ''} onChange={(event) => setOptionId(event.target.value)}>
+                <NativeSelectOption value="">Không hiển thị</NativeSelectOption>
+                {accounts.map((option) => <NativeSelectOption key={option.id} value={option.id}>
+                  {option.label} · {option.account!.number}
+                </NativeSelectOption>)}
+              </NativeSelect>
+            </FormField>
+          )}
           <div className="flex flex-wrap gap-2">
             {typeof navigator.share === 'function' && <Button onClick={share}><Share2 /> Chia sẻ</Button>}
             <Button asChild variant="outline"><a href={url} download={filename}><Download /> Tải ảnh</a></Button>
@@ -96,50 +109,6 @@ export function InvoiceDialog({ lease, period, onClose }: InvoiceProps) {
           {createPortal(<img className="invoice-print hidden" src={url} alt="" />, document.body)}
         </div>
       )}
-    </AppDialog>
-  );
-}
-
-export function PaymentDialog({ lease, period, onClose }: InvoiceProps) {
-  const [base] = useState({ version: lease.version, period });
-  const [method, setMethod] = useState<PaymentMethod | ''>('');
-  const [reference, setReference] = useState('');
-  const save = useSaveLease();
-  const stale = base.version !== lease.version;
-
-  return (
-    <AppDialog open title="Ghi nhận thanh toán" busy={save.isPending} onClose={onClose}
-      description={`${base.period.invoice?.guestName} · ${formatBillingPeriod(base.period.start, base.period.end)}`}
-      footer={<>
-        {save.error && <ErrorBlock error={save.error} />}
-        <Button variant="outline" disabled={save.isPending} onClick={onClose}>Đóng</Button>
-        <ActionButton type="submit" form="lease-payment" loading={save.isPending} disabled={stale || !method}>
-          Xác nhận đã thu đủ
-        </ActionButton>
-      </>}>
-      <form className="space-y-4" id="lease-payment" onSubmit={(event) => {
-        event.preventDefault();
-        if (!method || stale || save.isPending) return;
-        save.mutate({ id: lease.id, body: {
-          action: 'payment', start: base.period.start, version: base.version, method, reference,
-        } }, { onSuccess: () => { toast.success('Đã ghi nhận thanh toán'); onClose(); } });
-      }}>
-        <div className="rounded-xl bg-muted p-4">
-          <p className="text-xs text-muted-foreground">{base.period.invoice?.number}</p>
-          <p className="text-2xl font-semibold text-primary">{formatVND(base.period.total!)}</p>
-        </div>
-        <FormField label="Phương thức thanh toán">
-          <NativeSelect required className="w-full" value={method}
-            onChange={(event) => setMethod(event.target.value as PaymentMethod | '')}>
-            <NativeSelectOption value="">Chọn phương thức</NativeSelectOption>
-            {PAYMENT_METHODS.map((key) => <NativeSelectOption key={key} value={key}>{PAYMENT_LABELS[key]}</NativeSelectOption>)}
-          </NativeSelect>
-        </FormField>
-        <FormField label="Mã giao dịch hoặc ghi chú" hint="Dùng nội bộ để đối soát. Không nhập số thẻ hoặc mã bảo mật.">
-          <Input maxLength={160} value={reference} onChange={(event) => setReference(event.target.value)} />
-        </FormField>
-        {stale && !save.isPending && <p className="text-sm text-destructive">Hợp đồng vừa thay đổi. Hãy đóng và kiểm tra lại.</p>}
-      </form>
     </AppDialog>
   );
 }

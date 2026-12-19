@@ -1,5 +1,6 @@
 import {
-  lastBillingDay, leaseBill, PAYMENT_LABELS, type InvoiceLanguage, type LeasePeriod, type PaymentMethod,
+  lastBillingDay, leaseBill, leaseDue, PAYMENT_LABELS, type InvoiceLanguage, type LeasePeriod, type PaymentMethod,
+  type PaymentOption,
 } from '@mestay/shared';
 
 export const languageNames: Record<InvoiceLanguage, string> = {
@@ -23,11 +24,21 @@ interface Translation {
   paid: string;
   request: string;
   confirmed: string;
+  credit: string;
+  remaining: string;
+  forwarded: string;
+  returned: string;
+  retained: string;
+  bank: string;
+  account: string;
+  beneficiary: string;
   methods: Record<PaymentMethod, string>;
 }
 
 const translations: Record<InvoiceLanguage, Translation> = {
   vi: {
+    credit: 'Trừ dư kỳ trước', remaining: 'Còn dư', forwarded: 'Chuyển kỳ sau', returned: 'Đã trả lại', retained: 'Chênh lệch',
+    bank: 'Ngân hàng', account: 'Số tài khoản', beneficiary: 'Người thụ hưởng',
     title: 'Hóa đơn thuê phòng', guest: 'Người thuê', room: 'Phòng', period: 'Kỳ thuê', issued: 'Ngày lập',
     rent: 'Tiền phòng', meter: 'Chỉ số điện', electricity: 'Tiền điện', water: 'Tiền nước', people: 'người',
     fee: 'Phí dịch vụ', discount: 'Giảm giá', total: 'Tổng thanh toán', paid: 'Đã thanh toán',
@@ -35,6 +46,8 @@ const translations: Record<InvoiceLanguage, Translation> = {
     confirmed: 'Bạn đã xác nhận hóa đơn. Vui lòng thanh toán số tiền trên.', methods: PAYMENT_LABELS,
   },
   ru: {
+    credit: 'Зачёт переплаты', remaining: 'Остаток переплаты', forwarded: 'Перенос на следующий период',
+    returned: 'Возвращено', retained: 'Разница', bank: 'Банк', account: 'Номер счёта', beneficiary: 'Получатель',
     title: 'Счёт за аренду', guest: 'Арендатор', room: 'Номер', period: 'Период аренды', issued: 'Дата счёта',
     rent: 'Арендная плата', meter: 'Показания счётчика', electricity: 'Электроэнергия', water: 'Вода', people: 'чел.',
     fee: 'Обслуживание', discount: 'Скидка', total: 'Итого к оплате', paid: 'Оплачено',
@@ -43,6 +56,8 @@ const translations: Record<InvoiceLanguage, Translation> = {
     methods: { cash: 'Наличные', transfer: 'Банковский перевод', card: 'Карта', wallet: 'Электронный кошелёк', other: 'Другое' },
   },
   en: {
+    credit: 'Previous credit', remaining: 'Remaining credit', forwarded: 'Credit for next period', returned: 'Cash returned',
+    retained: 'Overpayment accepted', bank: 'Bank', account: 'Account number', beneficiary: 'Beneficiary',
     title: 'Rental invoice', guest: 'Tenant', room: 'Room', period: 'Rental period', issued: 'Issue date',
     rent: 'Rent', meter: 'Meter readings', electricity: 'Electricity', water: 'Water', people: 'people',
     fee: 'Service fee', discount: 'Discount', total: 'Total due', paid: 'Paid',
@@ -51,6 +66,8 @@ const translations: Record<InvoiceLanguage, Translation> = {
     methods: { cash: 'Cash', transfer: 'Bank transfer', card: 'Card', wallet: 'E-wallet', other: 'Other' },
   },
   zh: {
+    credit: '上期余额抵扣', remaining: '剩余余额', forwarded: '结转下期', returned: '已退现金', retained: '已确认差额',
+    bank: '银行', account: '银行账号', beneficiary: '收款人',
     title: '租房账单', guest: '租客', room: '房号', period: '租赁期间', issued: '开单日期',
     rent: '房租', meter: '电表读数', electricity: '电费', water: '水费', people: '人',
     fee: '服务费', discount: '优惠', total: '应付总额', paid: '已付款',
@@ -58,6 +75,8 @@ const translations: Record<InvoiceLanguage, Translation> = {
     methods: { cash: '现金', transfer: '银行转账', card: '银行卡', wallet: '电子钱包', other: '其他' },
   },
   ko: {
+    credit: '이전 기간 잔액 차감', remaining: '잔액', forwarded: '다음 기간 이월', returned: '현금 반환', retained: '차액',
+    bank: '은행', account: '계좌번호', beneficiary: '예금주',
     title: '월세 청구서', guest: '임차인', room: '호실', period: '임대 기간', issued: '발행일',
     rent: '월세', meter: '전기 계량기 지침', electricity: '전기 요금', water: '수도 요금', people: '명',
     fee: '관리비', discount: '할인', total: '총 청구 금액', paid: '납부 완료',
@@ -66,7 +85,7 @@ const translations: Record<InvoiceLanguage, Translation> = {
   },
 };
 
-export function invoiceContent(period: LeasePeriod, language: InvoiceLanguage) {
+export function invoiceContent(period: LeasePeriod, language: InvoiceLanguage, account?: PaymentOption['account']) {
   const { invoice, startMeter, endMeter, prices, people, total, paidAt, paymentMethod } = period;
   if (!invoice || total === null || startMeter === null || endMeter === null) throw new Error('Kỳ chưa lập hóa đơn');
   const labels = translations[language];
@@ -82,6 +101,9 @@ export function invoiceContent(period: LeasePeriod, language: InvoiceLanguage) {
     [labels.meter, `${number(startMeter)} → ${number(endMeter)} kWh`],
   ];
   if (invoice.issuedOn) details.unshift([labels.issued, date(invoice.issuedOn)]);
+  if (account && !paidAt && total > period.credit) {
+    details.push([labels.bank, account.bank], [labels.account, account.number], [labels.beneficiary, account.beneficiary]);
+  }
   const charges: [string, string, string][] = [
     [labels.rent, number(prices.rent), ''],
     [labels.electricity, number(electricity), `${number(usage)} kWh × ${number(prices.electricityRate)}`],
@@ -89,11 +111,20 @@ export function invoiceContent(period: LeasePeriod, language: InvoiceLanguage) {
     [labels.fee, number(prices.serviceFee), ''],
     [labels.discount, number(prices.discount ? -prices.discount : 0), ''],
   ];
-  const amount = number(total) + ' VND';
+  const { credit, collection } = period;
+  const due = leaseDue(total, credit);
+  if (credit && total) charges.push([labels.credit, number(-Math.min(credit, total)), '']);
+  const amount = number(due) + ' VND';
   const totalLabel = paidAt ? labels.paid : labels.total;
-  const note = paidAt
-    ? [labels.paid, paymentMethod && labels.methods[paymentMethod]].filter(Boolean).join(' · ')
-    : period.confirmedAt ? labels.confirmed : labels.request;
+  const notes = paidAt ? [labels.paid] : !period.confirmedAt ? [labels.request] : due ? [labels.confirmed] : [];
+  if (paidAt && collection) {
+    for (const line of collection.lines) notes.push(`${labels.methods[line.method]} ${number(line.amount)} VND`);
+    if (collection.returned) notes.push(`${labels.returned} ${number(collection.returned)} VND`);
+    if (collection.forwarded) notes.push(`${labels.forwarded} ${number(collection.forwarded)} VND`);
+    if (collection.retained) notes.push(`${labels.retained} ${number(collection.retained)} VND`);
+  } else if (paidAt && paymentMethod) notes.push(labels.methods[paymentMethod]);
+  if (!paidAt && credit > total) notes.push(`${labels.remaining} ${number(credit - total)} VND`);
+  const note = notes.join(' · ');
   const text = [
     invoice.propertyName, `${labels.title} · ${invoice.number}`,
     ...details.map(([label, value]) => `${label}: ${value}`), '',
@@ -106,7 +137,7 @@ export function invoiceContent(period: LeasePeriod, language: InvoiceLanguage) {
 export function invoiceImage(content: ReturnType<typeof invoiceContent>) {
   const canvas = document.createElement('canvas');
   canvas.width = 1440;
-  canvas.height = 3400;
+  canvas.height = 5200;
   const context = canvas.getContext('2d')!;
   context.scale(2, 2);
   const ink = '#142f35';
@@ -138,7 +169,7 @@ export function invoiceImage(content: ReturnType<typeof invoiceContent>) {
     }
     return [...lines, line];
   };
-  rect(0, 1700, 'white');
+  rect(0, canvas.height / 2, 'white');
   rect(0, 146, '#e6f5f1');
   rect(0, 9, accent);
   write(content.title, 40, 73, 42, 480, ink, 700);

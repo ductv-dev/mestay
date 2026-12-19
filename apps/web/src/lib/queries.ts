@@ -13,6 +13,8 @@ import type {
   LeaseInput,
   LeasePayment,
   LeaseSummary,
+  PaymentOption,
+  PaymentOptionInput,
   PropertyDetail,
   PropertySummary,
   RevenueReport,
@@ -40,6 +42,7 @@ export const keys = {
   bookings: ['bookings'] as const,
   leases: ['leases'] as const,
   leasePayments: ['lease-payments'] as const,
+  paymentOptions: (propertyId: string) => ['lease-payment-options', propertyId] as const,
   lease: (id: string) => ['leases', id] as const,
   bookingLists: ['bookings', 'list'] as const,
   booking: (id: string | null) => ['bookings', 'detail', id] as const,
@@ -122,6 +125,24 @@ export const useLeasePayments = (month: string, propertyId: string) =>
     queryKey: [...keys.leasePayments, month, propertyId],
     queryFn: ({ signal }) => api<LeasePayment[]>('/leases/payments', { query: { month, propertyId }, signal }),
   });
+
+export const usePaymentOptions = (propertyId: string) =>
+  useQuery({
+    queryKey: keys.paymentOptions(propertyId), enabled: !!propertyId,
+    queryFn: ({ signal }) => api<PaymentOption[]>(`/leases/payment-options/${propertyId}`, { signal }),
+  });
+
+export function useSavePaymentOption(propertyId: string) {
+  const client = useQueryClient();
+  const path = `/leases/payment-options/${propertyId}`;
+  return useActionMutation({
+    mutationFn: async (input: PaymentOptionInput | { remove: string }) => {
+      if ('remove' in input) await api(`${path}/${input.remove}`, { method: 'DELETE' });
+      else await api(path, { method: 'POST', body: input });
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.paymentOptions(propertyId) }),
+  });
+}
 
 export function useSaveLease() {
   const client = useQueryClient();

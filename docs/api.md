@@ -37,7 +37,10 @@
 | POST | `/bookings/:id/restore` | owner | Khôi phục booking đã xóa; 409 nếu phòng đã có booking khác |
 | PUT | `/bookings/:id/closures/:channelId` | Tenant (edit) | `bookingClosureSchema` (`closed`): đánh dấu đã khóa lịch trên kênh đó |
 | GET | `/leases` | Tenant | `LeaseSummary[]` gồm ngày cuối kỳ cần lập hóa đơn `nextDue`, số kỳ đến hạn `dueCount`, số hóa đơn chưa xác nhận `pendingCount`, số kỳ và tổng tiền đã chốt chưa thu `unpaidCount`, `unpaidAmount`. |
-| GET | `/leases/payments` | owner | Query `month=YYYY-MM`, `propertyId?`. Trả `LeasePayment[]` theo tháng thực thu tại Việt Nam, có mã hóa đơn, kỳ, khách, tòa, phòng, tổng, phương thức, mã tham chiếu, thời điểm và người thu. |
+| GET | `/leases/payments` | owner | Query `month=YYYY-MM`, `propertyId?`. Trả `LeasePayment[]` theo tháng thực thu tại Việt Nam, gồm tổng hóa đơn, `credit`, `collection`, thời điểm và người thu. |
+| GET | `/leases/payment-options/:propertyId` | Tenant (edit) | Danh sách `PaymentOption[]` còn dùng tại tòa. |
+| POST | `/leases/payment-options/:propertyId` | owner | `paymentOptionSchema` nhận `method`, `label` và riêng chuyển khoản bắt buộc `account: { bank, number, beneficiary }`. Tên trùng trong tòa trả 409. |
+| DELETE | `/leases/payment-options/:propertyId/:id` | owner | Ngừng dùng phương thức, giữ lịch sử thu. Trả 204. |
 | GET | `/leases/:id` | Tenant | `LeaseDetail` kèm `readOnly`, hồ sơ, đơn giá và các kỳ. `id` là UUID booking. `period.end` là mốc loại trừ, ngày cuối ghi trên hóa đơn là `lastBillingDay(period.end)`. |
 | POST | `/leases` | Tenant (edit) | `leaseInputSchema` gồm `roomId`, `checkIn`, `checkOut`, `initialMeter`, `contact`, `prices`. Trả `{ id }`. |
 | PATCH | `/leases/:id` | Tenant (edit) | `leaseChangeSchema` bắt buộc `version` và `action` thuộc `edit`, `extend`, `shorten`, `prices`, `bill`, `sent`, `confirm`, `payment`, `undoPayment`, `cancel`. Trả `{ id }` hoặc 409 nếu trùng lịch hay phiên bản đã đổi. |
@@ -65,7 +68,10 @@ Gửi từng thao tác qua `PATCH /leases/:id` kèm ngày đầu kỳ `start` v�
 1. `bill` nhận `endMeter`, `prices` và `people`. Máy chủ tính tổng, tạo mã hóa đơn. Lập lại trước khi thu sẽ xóa dấu gửi và xác nhận của bản cũ. Khi đổi `endMeter` và kỳ liền sau đã lập hóa đơn, máy chủ cập nhật cả `startMeter`, tổng, mã và trạng thái gửi, xác nhận của kỳ sau trong cùng giao dịch. Kỳ sau giữ số cuối, số người và giá thực tế. Hợp đồng tăng `version` một lần. Nếu chỉ số hoặc tổng tiền của một trong hai kỳ không hợp lệ, trả 400. Nếu kỳ cần sửa đã thu, trả 409 và yêu cầu `undoPayment` ở kỳ đó trước.
 2. `sent` ghi nhận nhân viên đã gửi bên ngoài, kèm `language` thuộc `vi`, `ru`, `en`, `zh`, `ko`.
 3. `confirm` ghi nhận khách đã xác nhận hóa đơn vừa gửi.
-4. `payment` bắt buộc `method` thuộc `cash`, `transfer`, `card`, `wallet`, `other`. `reference` tùy chọn tối đa 160 ký tự. `undoPayment` hoàn tác thu.
+4. `payment` nhận `lines` gồm tối đa 20 dòng `{ method, amount, optionId?, reference? }`. Mỗi dòng có số tiền nguyên dương VND và phương thức `cash`, `transfer`, `card`, `wallet` hoặc `other`. Chuyển khoản bắt buộc có `optionId`. Máy chủ tra cứu đúng tòa và loại thanh toán. Mã giao dịch tối đa 160 ký tự. Chỉ gửi mảng rỗng khi không cần thu thêm.
+5. Nếu dư, `surplus` nhận `accept` (mặc định, tối đa 10.000 đ), `return` (trả tiền mặt) hoặc `carry` (chuyển kỳ sau chưa thu). Thiếu tiền, vượt ngưỡng mà chưa chọn cách xử lý hoặc chưa có kỳ để chuyển sẽ trả 400. `undoPayment` hoàn tác cả khoản thu và số dư đã chuyển. Nếu kỳ nhận đã thu, chuyển hoặc hoàn tác tiền dư trả 409.
+
+`total` luôn là chi phí gốc của kỳ. `credit` là số dư nhận từ kỳ trước. `collection` gồm các dòng `lines` đã chụp thông tin phương thức, `received` thực thu sau khi trả lại, `returned` trả lại, `forwarded` chuyển tiếp và `retained` chênh lệch được chấp nhận. Hóa đơn cũ có thể có `collection = null`, khi đó đọc `paymentMethod`, `paymentReference` và `total`. Tổng chưa thu trong danh sách đã trừ `credit` từng kỳ.
 
 Chủ đầu tư, quản lý và lễ tân có quyền vận hành tòa đều được thực hiện các thao tác trên, gồm sửa số điện giữa hai kỳ và hoàn tác thu. Người chỉ được xem tòa nhận 403 khi ghi. Chỉ chủ đầu tư truy cập được `GET /leases/payments`.
 

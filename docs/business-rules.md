@@ -67,8 +67,16 @@ Chủ đầu tư vào **Tòa & phòng → chọn tòa → chọn phòng → Xóa
 
 1. **Lập hóa đơn** sau khi nhập điện. Chọn tiếng Việt, Nga, Anh, Trung giản thể hoặc Hàn. Tải ảnh PNG, in hoặc lưu PDF, sao chép nội dung hoặc dùng nút chia sẻ nếu thiết bị hỗ trợ.
 2. Gửi hóa đơn cho khách qua ứng dụng nhắn tin, bấm **Đã gửi cho khách**. Khi khách phản hồi đồng ý, nhân viên bấm **Khách đã xác nhận → Chốt hóa đơn**. MeStay lưu thời điểm của từng bước. Sửa hóa đơn chưa thu sẽ tạo mã mới, cần gửi và xác nhận lại.
-3. **Thu tiền** ghi nhận đủ số tiền, chọn tiền mặt, chuyển khoản, thẻ, ví điện tử hoặc phương thức khác. Có thể nhập mã giao dịch hoặc ghi chú để dò. Tên người thu cùng mã giao dịch chỉ hiển thị nội bộ. Nếu ghi nhầm, chọn **Hoàn tác đã thu** ở kỳ tương ứng trong mục **Đã thu**. Nhật ký giữ lịch sử thay đổi.
-4. Chủ chọn **Thuê tháng → Đối soát thu tiền** để lọc theo tháng thực thu ở Việt Nam, tòa, phương thức, mã hóa đơn, khách, phòng, mã giao dịch hoặc người thu. Tổng thu bao gồm điện, nước và dịch vụ. Báo cáo doanh thu vẫn chỉ tính tiền phòng sau giảm giá theo đêm ở.
+3. Trong **Thuê tháng → Phương thức thu**, chủ chọn tòa rồi **Thêm phương thức** để đặt tên riêng hoặc lưu tài khoản nhận. Chuyển khoản bắt buộc có ngân hàng, số tài khoản và tên người thụ hưởng. Muốn thay tài khoản, ngừng dùng thông tin cũ rồi thêm mới. Hóa đơn đã thu giữ thông tin lúc thu. Khi xuất hóa đơn chưa thanh toán, người có quyền vận hành có thể chọn một tài khoản để in cho khách.
+4. **Thu tiền** cho phép chọn nhiều khoản trên cùng hóa đơn. Nhập số nhận từng khoản, thêm mã giao dịch hoặc ghi chú nếu cần. Chọn **Thêm khoản thu** để điền sẵn phần còn thiếu. Chỉ lưu khi tổng đã đủ. Tên người thu, tên nội bộ của phương thức và mã giao dịch chỉ hiển thị nội bộ. Nếu ghi nhầm, chọn **Hoàn tác đã thu** ở kỳ tương ứng. Nhật ký giữ lịch sử thay đổi.
+5. Chủ chọn **Thuê tháng → Đối soát thu tiền** để lọc theo tháng thực thu ở Việt Nam, tòa, phương thức, tài khoản, mã hóa đơn, khách, phòng, mã giao dịch hoặc người thu. Lọc theo phương thức chỉ cộng các khoản khớp. Tổng thực thu đã trừ tiền mặt trả lại, bao gồm tiền dư nhận ở kỳ gốc. Báo cáo doanh thu vẫn chỉ tính tiền phòng sau giảm giá theo đêm ở.
+
+### Tiền dư
+
+- Cần thu bằng tổng chi phí trừ tiền chuyển từ kỳ trước, tối thiểu 0 đ. Nếu số dư đã đủ, sau khi khách xác nhận chọn **Tất toán** mà không nhập khoản thu mới.
+- Dư đến 10.000 đ có thể chấp nhận chênh lệch. Dư trên 10.000 đ phải trả lại bằng tiền mặt hoặc chuyển toàn bộ phần dư sang kỳ liền sau của cùng hợp đồng. Ứng dụng chỉ ghi nhận việc trả lại tiền.
+- Ví dụ hóa đơn 3.450.000 đ, khách chuyển khoản 2.000.000 đ và đưa tiền mặt 1.500.000 đ. Nếu trả lại 50.000 đ, đối soát tiền mặt là 1.450.000 đ. Nếu chuyển dư, kỳ này thực thu 3.500.000 đ và kỳ sau giảm số phải thu 50.000 đ.
+- Chỉ chuyển được khi kỳ sau tồn tại và chưa thu. Nếu đã lập hóa đơn kỳ sau, chuyển hoặc hoàn tác tiền dư sẽ cấp lại mã và yêu cầu gửi khách xác nhận lại. Nếu đã thu kỳ sau, phải hoàn tác kỳ đó trước. Không được trả phòng sớm làm mất kỳ đang giữ tiền dư.
 
 ### Tính tiền
 

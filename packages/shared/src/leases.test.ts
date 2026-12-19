@@ -69,8 +69,11 @@ describe('Kỳ thuê tháng', () => {
     const payment = { action: 'payment', version: 2, start: input.checkIn };
     expect(leaseChangeSchema.safeParse(payment).success).toBe(false);
     expect(leaseChangeSchema.safeParse({ ...payment, method: 'invalid' }).success).toBe(false);
-    expect(leaseChangeSchema.parse({ ...payment, method: 'transfer', reference: ' TX123 ' }))
-      .toEqual({ ...payment, method: 'transfer', reference: 'TX123' });
+    const transfer = { method: 'transfer', amount: 125000, optionId: input.roomId };
+    expect(leaseChangeSchema.parse({ ...payment, lines: [{ ...transfer, reference: ' TX123 ' }] }))
+      .toEqual({ ...payment, lines: [{ ...transfer, reference: 'TX123' }] });
+    expect(leaseChangeSchema.safeParse({ ...payment, lines: [{ method: 'transfer', amount: 125000 }] }).success).toBe(false);
+    expect(leaseChangeSchema.safeParse({ ...payment, lines: [{ ...transfer, amount: 0 }] }).success).toBe(false);
     expect(leaseChangeSchema.safeParse({ ...bill, total: 0 }).success).toBe(false);
     expect(leaseChangeSchema.safeParse({ ...bill, prices: { ...prices, rent: 0.5 } }).success).toBe(false);
   });

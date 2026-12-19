@@ -17,6 +17,7 @@ tenants ─┬─< users ─────< user_property_access >──┐ │
                              │      ├─< booking_channel_closures >─ sales_channels
                              │      └── leases ─< lease_periods
                              └─< sync_conflicts
+properties ─< lease_payment_options
 audit_logs, auth_sessions, login_attempts, message_templates
 ```
 
@@ -88,12 +89,14 @@ Ràng buộc quan trọng:
 - **`bookings_channel_check`**: `reservation` phải có `channel_id`.
 - **`bookings_feed_uid_unique`**: unique `(ical_feed_id, external_uid)`.
 
-### `leases` và `lease_periods`
+### `leases`, `lease_periods` và `lease_payment_options`
 
 - `leases.booking_id` là khóa chính, đồng thời tham chiếu booking giữ lịch. Booking lưu ngày bắt đầu, ngày kết thúc, người thuê chính, tổng số người trong `adults`, ghi chú và phiên bản. Hợp đồng lưu WhatsApp, danh sách người ở dạng JSON, chỉ số điện đầu, ngày mốc và đơn giá mặc định. Cả hai bảng thuê tháng được lọc theo `tenant_id`, `property_id`.
 - `lease_periods` có khóa chính `(booking_id, start_date)`. Mỗi lần ký hoặc gia hạn sinh các kỳ liên tiếp. `end_date` là ngày đầu sau kỳ, `full_end` là mốc tương ứng nếu thuê đủ tháng. Ngày cuối trên hóa đơn bằng `end_date - 1`. Trước khi lập hóa đơn, API trả `monthlyPrices` gốc và `prices` đã chia theo số ngày. Khi lập, lưu giá thực tế của kỳ, chỉ số đầu/cuối, số người và tổng tiền. Ràng buộc SQL kiểm tra công thức.
 - `total IS NULL` là chưa lập hóa đơn. `invoice` lưu mã, ngày lập, tên tòa, phòng và khách tại thời điểm lập. `invoice_language` và `sent_at` ghi nhận bản gửi, `confirmed_at` ghi nhận đã chốt theo phản hồi khách. `paid_at`, `payment_method`, `payment_reference`, `collected_by` dùng đối soát. Các thao tác ghi khóa booking bằng `FOR UPDATE`, kiểm tra `version` và ghi nhật ký cùng giao dịch.
 - Migration `0007_lease_invoices` giữ nguyên số tiền và trạng thái đã thu của kỳ cũ, không tự gán phương thức hay ngày xác nhận. Kỳ cũ chưa thu phải gửi và xác nhận trước khi thu.
+- `lease_payment_options` lưu cấu hình phương thức nhận tiền theo `tenant_id` và `property_id`. Tên đang hoạt động là duy nhất trong tòa, không phân biệt hoa thường. Chuyển khoản có tên ngân hàng, số tài khoản dạng chuỗi và người thụ hưởng. Ngừng dùng đặt `is_active = false`.
+- Từ `0008_lease_collections`, `lease_periods.credit` lưu tiền dư nhận từ kỳ trước, mặc định 0. `collection` lưu các khoản thu cùng thông tin phương thức tại lúc thu và phần trả lại, chuyển tiếp hoặc chấp nhận. Tiền thực thu cộng số dư đầu kỳ bằng chi phí kỳ này cộng phần chuyển tiếp và phần chênh lệch được chấp nhận. SQL giới hạn chênh lệch này từ 0 đến 10.000 đ. Khi chuyển dư hoặc hoàn tác, cả hai kỳ được cập nhật và ghi nhật ký trong một giao dịch. Các khoản thu cũ giữ nguyên với `collection IS NULL`.
 
 ### `booking_channel_closures`
 `(booking_id, channel_id), closed_at, closed_by_id, reopened_at, reopened_by_id`: với mỗi booking, các kênh khác cần khóa lịch và đã khóa chưa. API tạo lại danh sách khi tạo booking hoặc khi đổi phòng/ngày/kênh.
@@ -134,6 +137,6 @@ Sự kiện iCal từ OTA không ghi được vì phòng đã có booking: `room
 4. Thứ Drizzle không biểu diễn được (EXCLUDE, trigger, extension, dữ liệu ban đầu) thì tạo migration rỗng: `pnpm --filter @mestay/db exec drizzle-kit generate --custom --name <tên>` rồi viết SQL tay.
 5. `pnpm db:migrate`. Production chạy tự động trước mỗi lần deploy (pre-deploy command của Railway).
 
-Các migration gồm `0000_init` (khởi tạo), `0001_constraints_and_seed` (chống trùng lịch, trigger nhật ký, 15 kênh bán), `0002_remove_booking_status` (bỏ trạng thái và tiền đã trả, chuyển booking đã hủy/không đến thành đã xóa), `0003_booking_request_id` (mã lần lưu booking), `0004_room_deletion` (xóa phòng), `0005_guard_deleted_rooms` (bảo vệ khi ghi lịch đồng thời), `0006_monthly_leases` (hình thức cho thuê, hợp đồng và kỳ thu) và `0007_lease_invoices` (hóa đơn, xác nhận và đối soát). Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
+Các migration gồm `0000_init` (khởi tạo), `0001_constraints_and_seed` (chống trùng lịch, trigger nhật ký, 15 kênh bán), `0002_remove_booking_status` (bỏ trạng thái và tiền đã trả, chuyển booking đã hủy/không đến thành đã xóa), `0003_booking_request_id` (mã lần lưu booking), `0004_room_deletion` (xóa phòng), `0005_guard_deleted_rooms` (bảo vệ khi ghi lịch đồng thời), `0006_monthly_leases` (hình thức cho thuê, hợp đồng và kỳ thu), `0007_lease_invoices` (hóa đơn, xác nhận và đối soát) và `0008_lease_collections` (thu nhiều phương thức và chuyển dư). Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
 
 **Từ khi có dữ liệu thật trên production: không sửa migration đã chạy**; luôn thêm migration mới.

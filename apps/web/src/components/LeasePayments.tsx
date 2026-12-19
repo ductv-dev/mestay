@@ -1,4 +1,4 @@
-import { PAYMENT_LABELS, PAYMENT_METHODS } from '@mestay/shared';
+import { paymentEntries, PAYMENT_LABELS, PAYMENT_METHODS } from '@mestay/shared';
 import { useState } from 'react';
 import { AppDialog } from '@/components/common/app-dialog';
 import { EmptyState, ErrorBlock, LoadingBlock, Pill } from '@/components/common/page';
@@ -18,18 +18,22 @@ export function LeasePayments({ propertyId, onClose }: { propertyId: string; onC
   const properties = useProperties();
   const query = useLeasePayments(month, property);
   const term = search.trim().toLowerCase();
-  const payments = (query.data ?? []).filter((row) =>
-    (!method || (row.paymentMethod ?? 'unknown') === method) &&
-    [row.roomName, row.guestName, row.number, row.paymentReference, row.collectedBy].some((value) =>
-      value?.toLowerCase().includes(term)),
-  );
   const sums = new Map<string, number>();
-  for (const row of payments) {
-    const label = row.paymentMethod ? PAYMENT_LABELS[row.paymentMethod] : 'Chưa có phương thức';
-    sums.set(label, (sums.get(label) ?? 0) + row.total);
-  }
+  const matches = (value?: string | null) => value?.toLowerCase().includes(term);
+  const payments = (query.data ?? []).flatMap((row) => {
+    const matchInvoice = [row.roomName, row.guestName, row.number, row.collectedBy].some(matches);
+    const all = paymentEntries(row);
+    const entries = all.filter((line) => (!method || (line.method ?? 'unknown') === method) &&
+      (matchInvoice || [line.reference, line.label, line.account?.bank, line.account?.number, line.account?.beneficiary].some(matches)));
+    if (!entries.length && (all.length || method || !matchInvoice)) return [];
+    for (const line of entries) {
+      const label = line.method ? PAYMENT_LABELS[line.method] : 'Chưa có phương thức';
+      sums.set(label, (sums.get(label) ?? 0) + line.amount);
+    }
+    return [{ ...row, entries, amount: entries.reduce((sum, entry) => sum + entry.amount, 0) }];
+  });
   return (
-    <AppDialog open size="lg" title="Đối soát thu tiền" description="Theo tháng thực thu, gồm tiền phòng, điện, nước và dịch vụ sau giảm giá."
+    <AppDialog open size="lg" title="Đối soát thu tiền" description="Thực thu theo tháng, đã trừ tiền mặt trả lại. Tiền chuyển kỳ sau chỉ tính một lần khi nhận."
       onClose={onClose} footer={<Button variant="outline" onClick={onClose}>Đóng</Button>}>
       <div className="grid grid-cols-2 gap-2">
         <Input type="month" aria-label="Tháng thu" value={month} onChange={(event) => event.target.value && setMonth(event.target.value)} />
@@ -42,7 +46,7 @@ export function LeasePayments({ propertyId, onClose }: { propertyId: string; onC
           {PAYMENT_METHODS.map((key) => <NativeSelectOption key={key} value={key}>{PAYMENT_LABELS[key]}</NativeSelectOption>)}
           <NativeSelectOption value="unknown">Chưa có phương thức</NativeSelectOption>
         </NativeSelect>
-        <Input className="col-span-2" type="search" placeholder="Mã giao dịch, hóa đơn, phòng, khách, người thu…"
+        <Input className="col-span-2" type="search" placeholder="Giao dịch, tài khoản, hóa đơn, phòng, khách…"
           value={search} onChange={(event) => setSearch(event.target.value)} />
       </div>
       {query.error ? <ErrorBlock error={query.error} /> : query.isLoading ? <LoadingBlock /> : !payments.length
@@ -50,7 +54,7 @@ export function LeasePayments({ propertyId, onClose }: { propertyId: string; onC
           <div className="mt-4 space-y-1 rounded-xl bg-muted p-3 text-sm tabular-nums">
             <div className="flex flex-wrap justify-between gap-1 text-base font-semibold">
               <span>Đã thu · {payments.length} hóa đơn</span>
-              <span>{formatVND(payments.reduce((sum, row) => sum + row.total, 0))}</span>
+              <span>{formatVND(payments.reduce((sum, row) => sum + row.amount, 0))}</span>
             </div>
             {[...sums].map(([label, total]) => (
               <div key={label} className="flex justify-between gap-1"><span>{label}</span>{formatVND(total)}</div>
@@ -61,14 +65,26 @@ export function LeasePayments({ propertyId, onClose }: { propertyId: string; onC
               <li key={row.number} className="space-y-1 break-words py-3 text-sm">
                 <div className="flex flex-wrap justify-between gap-2 font-medium">
                   <span>{row.propertyName} · {row.roomName} · {row.guestName}</span>
-                  <span>{formatVND(row.total)}</span>
+                  <span>{formatVND(row.amount)}</span>
                 </div>
                 <div className="text-xs text-muted-foreground">{row.number} · {formatDate(row.start)} – {formatDate(row.lastDay)}</div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Pill tone="green">{row.paymentMethod ? PAYMENT_LABELS[row.paymentMethod] : 'Chưa có phương thức'}</Pill>
-                  {formatDateTime(row.paidAt)} {row.collectedBy && `· ${row.collectedBy}`}
-                </div>
-                {row.paymentReference && <div>{row.paymentReference}</div>}
+                <div>{formatDateTime(row.paidAt)} {row.collectedBy && `· ${row.collectedBy}`}</div>
+                {row.entries.map((line, index) => (
+                  <div key={index} className="space-y-1 rounded-lg bg-muted/50 p-2 wrap-anywhere">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <Pill tone={line.refund ? 'amber' : 'green'}>
+                        {line.refund ? 'Trả lại tiền mặt' : line.method ? PAYMENT_LABELS[line.method] : 'Chưa có phương thức'}
+                      </Pill>
+                      {formatVND(line.amount)}
+                    </div>
+                    {line.label && <p>{line.label}</p>}
+                    {line.account && <p>{line.account.bank} · {line.account.number} · {line.account.beneficiary}</p>}
+                    {line.reference && <p>{line.reference}</p>}
+                  </div>
+                ))}
+                {!!row.credit && <p>Tiền dư kỳ trước {formatVND(row.credit)}</p>}
+                {!!row.collection?.forwarded && <p>Chuyển kỳ sau {formatVND(row.collection.forwarded)}</p>}
+                {!!row.collection?.retained && <p>Chênh lệch {formatVND(row.collection.retained)}</p>}
               </li>
             ))}
           </ul>

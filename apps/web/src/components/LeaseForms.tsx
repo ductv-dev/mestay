@@ -1,6 +1,6 @@
 import {
   addDays, addLeaseMonths, diffDays, isValidIsoDate, leaseBill, leaseChangeSchema, leaseInputSchema, nextLeaseBill,
-  periodPrices, todayIso,
+  leaseDue, periodPrices, todayIso,
   type LeaseChange, type LeaseContact, type LeaseDetail, type LeaseInput, type LeasePeriod, type LeasePrices,
 } from '@mestay/shared';
 import { Plus, Trash2 } from 'lucide-react';
@@ -263,11 +263,12 @@ export function TermEditor({ lease, shorten, onClose }: { lease: LeaseDetail; sh
   );
 }
 
-export function ChargeLines({ prices, people, startMeter, endMeter }: {
+export function ChargeLines({ prices, people, startMeter, endMeter, credit = 0 }: {
   prices: LeasePrices;
   people: number;
   startMeter: number;
   endMeter: number;
+  credit?: number;
 }) {
   const { usage, electricity, water, total, error } = leaseBill(prices, people, startMeter, endMeter);
   if (error) return <FormError message={error} />;
@@ -281,7 +282,9 @@ export function ChargeLines({ prices, people, startMeter, endMeter }: {
       {line(prices.waterPerPerson ? `Nước · ${people} người × ${formatNumber(prices.waterRate)}` : 'Nước', water)}
       {line('Dịch vụ', prices.serviceFee)}
       {line('Giảm giá', prices.discount ? -prices.discount : 0)}
-      <div className="mt-2 border-t pt-2 font-semibold text-primary">{line('Tổng cộng', total)}</div>
+      {credit > 0 && line('Trừ dư kỳ trước', -Math.min(total, credit))}
+      <div className="mt-2 border-t pt-2 font-semibold text-primary">{line('Tổng cộng', leaseDue(total, credit))}</div>
+      {credit > total && line('Còn dư', credit - total)}
     </dl>
   );
 }
@@ -309,7 +312,7 @@ export function PeriodEditor({ lease, period, onClose }: PeriodEditorProps) {
       <p className="text-sm text-muted-foreground">
         Tạm tính khi chưa có chỉ số điện. {period.end !== period.fullEnd && 'Kỳ lẻ được chia theo ngày.'}
       </p>
-      <ChargeLines prices={periodPrices(prices, period)} people={people} startMeter={0} endMeter={0} />
+      <ChargeLines prices={periodPrices(prices, period)} people={people} startMeter={0} endMeter={0} credit={period.credit} />
     </LeaseForm>
   );
 }
@@ -352,12 +355,12 @@ export function BillEditor({ lease, period, onClose, onSaved }: PeriodEditorProp
       {revised?.error ? <FormError message={revised.error} /> : next && revised ? (
         <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm tabular-nums text-amber-950" aria-live="polite">
           <p className="font-semibold">Số điện mới làm thay đổi 2 hóa đơn</p>
-          <p>Kỳ này · {formatVND(period.total!)} → <b>{formatVND(bill.total)}</b></p>
+          <p>Kỳ này · {formatVND(leaseDue(period.total!, period.credit))} → <b>{formatVND(leaseDue(bill.total, period.credit))}</b></p>
           <div>
             <p>Kỳ {formatBillingPeriod(next.start, next.end)}</p>
             <p>Điện {formatNumber(endMeter)} → {formatNumber(next.endMeter!)} kWh
               {' '}({formatNumber(revised.usage)} kWh × {formatVND(next.prices.electricityRate)})</p>
-            <p>{formatVND(next.total!)} → <b>{formatVND(revised.total)}</b></p>
+            <p>{formatVND(leaseDue(next.total!, next.credit))} → <b>{formatVND(leaseDue(revised.total, next.credit))}</b></p>
           </div>
           <p>Cả hai hóa đơn sẽ có mã mới. Hãy gửi lại cả hai cho khách xác nhận trước khi thu.</p>
         </div>
@@ -369,7 +372,7 @@ export function BillEditor({ lease, period, onClose, onSaved }: PeriodEditorProp
       {period.fullEnd !== period.end && (
         <p className="text-sm text-muted-foreground">Kỳ lẻ {diffDays(period.start, period.end)}/{diffDays(period.start, period.fullEnd)} ngày. Tiền phòng, nước, dịch vụ và giảm giá đã chia theo ngày.</p>
       )}
-      {meter !== '' && <ChargeLines prices={prices} people={people} startMeter={startMeter} endMeter={endMeter} />}
+      {meter !== '' && <ChargeLines prices={prices} people={people} startMeter={startMeter} endMeter={endMeter} credit={period.credit} />}
       <details>
         <summary className="cursor-pointer py-2 text-sm font-medium text-primary">Điều chỉnh giá riêng kỳ này</summary>
         <div className="mt-2 space-y-3">

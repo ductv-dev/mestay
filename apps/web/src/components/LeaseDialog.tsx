@@ -1,4 +1,4 @@
-import { diffDays, lastBillingDay, PAYMENT_LABELS, type LeaseDetail, type LeasePeriod } from '@mestay/shared';
+import { diffDays, lastBillingDay, leaseDue, paymentEntries, PAYMENT_LABELS, type LeaseDetail, type LeasePeriod } from '@mestay/shared';
 import { CalendarPlus, Check, FileText, Pencil, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -13,7 +13,8 @@ import { languageNames } from '@/lib/lease-invoice';
 import { useBooking, useLease, useSaveLease, useSetClosure } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
 import { BillEditor, ChargeLines, LeaseEditor, PeriodEditor, TermEditor } from './LeaseForms';
-import { InvoiceDialog, PaymentDialog } from './LeaseInvoice';
+import { InvoiceDialog } from './LeaseInvoice';
+import { PaymentDialog } from './PaymentDialog';
 
 export function LeaseDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const query = useLease(id);
@@ -48,7 +49,7 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
     sum + (period.end === period.fullEnd ? 0 : diffDays(period.start, period.end)), 0);
   const duration = [fullMonths && `${fullMonths} tháng`, extraDays && `${extraDays} ngày`].filter(Boolean).join(' ');
   const confirmed = outstanding.filter((period) => period.confirmedAt);
-  const balance = confirmed.reduce((sum, period) => sum + period.total!, 0);
+  const balance = confirmed.reduce((sum, period) => sum + leaseDue(period.total!, period.credit), 0);
 
   async function cancelLease() {
     const reason = await confirm({
@@ -62,11 +63,14 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
 
   async function confirmAction(period: LeasePeriod, action: 'confirm' | 'undoPayment') {
     const undo = action === 'undoPayment';
-    const summary = `${period.invoice?.number} · ${formatBillingPeriod(period.start, period.end)} · ${formatVND(period.total!)}`;
+    const amount = period.collection?.received ?? leaseDue(period.total!, period.credit);
+    const summary = `${period.invoice?.number} · ${formatBillingPeriod(period.start, period.end)} · ${formatVND(amount)}`;
+    const creditWarning = period.collection?.forwarded
+      ? ' Tiền dư sẽ được rút khỏi kỳ sau. Nếu đã lập hóa đơn kỳ sau, cần gửi lại cho khách xác nhận.' : '';
     const result = await confirm({
       title: undo ? 'Chuyển kỳ này về chưa thu?' : 'Khách đã đồng ý với hóa đơn này?',
       description: undo
-        ? `${summary}. Khoản thu sẽ được gỡ khỏi đối soát. Nếu đã nhận tiền, hãy ghi nhận lại sau khi sửa. Đối soát sẽ tính theo ngày ghi nhận mới.`
+        ? `${summary}. Khoản thu sẽ được gỡ khỏi đối soát.${creditWarning} Nếu đã nhận tiền, hãy ghi nhận lại sau khi sửa. Đối soát sẽ tính theo ngày ghi nhận mới.`
         : summary,
       confirmText: undo ? 'Chuyển về chưa thu' : 'Chốt hóa đơn', destructive: undo,
     });
@@ -97,19 +101,23 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
   }
 
   function periodRow(period: LeasePeriod) {
-    const { start, end, total, startMeter, endMeter, paidAt, sentAt, confirmedAt, paymentMethod } = period;
+    const { start, end, total, startMeter, endMeter, paidAt, sentAt, confirmedAt, credit, collection } = period;
     return (
       <li className="space-y-2 py-3 text-sm" key={start}>
         <div className="flex flex-wrap items-center justify-between gap-1">
           <span className="font-medium tabular-nums">{formatBillingPeriod(start, end)}</span>
-          {paidAt ? <Pill tone="green">Đã thu</Pill> : confirmedAt ? <Pill tone="amber">Đã chốt, chưa thu</Pill>
+          {paidAt ? <Pill tone="green">Đã thu</Pill> : confirmedAt ? <Pill tone="amber">{total! > credit ? 'Đã chốt, chưa thu' : 'Chờ tất toán'}</Pill>
             : sentAt ? <Pill tone="blue">Chờ khách xác nhận</Pill> : total !== null ? <Pill tone="amber">Chưa gửi</Pill>
             : lastBillingDay(end) <= today ? <Pill tone="red">Cần lập hóa đơn</Pill> : <Pill>Chưa đến hạn</Pill>}
         </div>
+        {credit > 0 && <p className="text-xs text-primary">Dư kỳ trước {formatVND(credit)}</p>}
         {total !== null ? (
           <details>
             <summary className="cursor-pointer py-1 text-primary">
-              <span className="font-semibold">{formatVND(total)}</span> · Xem chi tiết
+              <span className="font-semibold">
+                {collection && collection.received < 0 ? `Hoàn khách ${formatVND(-collection.received)}`
+                  : `${paidAt ? 'Thực thu ' : ''}${formatVND(collection?.received ?? leaseDue(total, credit))}`}
+              </span> · Xem chi tiết
               <span className="mt-1 block text-xs text-muted-foreground">
                 Điện {formatNumber(startMeter!)} → {formatNumber(endMeter!)} kWh
               </span>
@@ -119,12 +127,20 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
               {sentAt && <div>Đã gửi · {languageNames[period.invoiceLanguage!]} · {formatDateTime(sentAt)}</div>}
               {confirmedAt && <div>Khách xác nhận · {formatDateTime(confirmedAt)}</div>}
               {paidAt && <div className="break-words">
-                Thu lúc {formatDateTime(paidAt)} · {paymentMethod ? PAYMENT_LABELS[paymentMethod] : 'Chưa có phương thức'}
+                Thu lúc {formatDateTime(paidAt)}
                 {period.collectedBy && ` · ${period.collectedBy}`}
-                {period.paymentReference && <div>{period.paymentReference}</div>}
+                {paymentEntries(period).map((line, index) => (
+                  <div className="mt-1 wrap-anywhere" key={index}>
+                    {line.refund ? 'Trả lại tiền mặt' : line.label ?? (line.method ? PAYMENT_LABELS[line.method] : 'Chưa có phương thức')}
+                    {' · '}{formatVND(line.amount)} {line.reference}
+                    {line.account && <p>{line.account.bank} · {line.account.number} · {line.account.beneficiary}</p>}
+                  </div>
+                ))}
+                {!!collection?.forwarded && <div>Chuyển kỳ sau {formatVND(collection.forwarded)}</div>}
+                {!!collection?.retained && <div>Chênh lệch {formatVND(collection.retained)}</div>}
               </div>}
             </div>
-            <ChargeLines prices={period.prices} people={period.people} startMeter={startMeter!} endMeter={endMeter!} />
+            <ChargeLines prices={period.prices} people={period.people} startMeter={startMeter!} endMeter={endMeter!} credit={credit} />
           </details>
         ) : (
           <p className="text-muted-foreground">
@@ -148,7 +164,9 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
                 <Check /> Khách đã xác nhận
               </ActionButton>
             )}
-            {confirmedAt && <Button size="lg" onClick={() => setEditor({ start, mode: 'payment' })}>Thu tiền</Button>}
+            {confirmedAt && <Button size="lg" onClick={() => setEditor({ start, mode: 'payment' })}>
+              {total! > credit ? 'Thu tiền' : 'Tất toán'}
+            </Button>}
             {lastBillingDay(end) <= today && startMeter !== null && (
               <Button variant={total === null ? 'default' : 'outline'} size="lg" onClick={() => setEditor({ start, mode: 'bill' })}>
                 <Zap /> {total === null ? 'Nhập số điện' : 'Sửa hóa đơn'}
@@ -188,7 +206,7 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
           <section className="rounded-xl border border-amber-300 px-3 pt-3">
             <h3 className="text-sm font-semibold">Cần thanh toán · {outstanding.length} kỳ</h3>
             {confirmed.length > 0 && (
-              <div className="text-sm text-amber-800">Đã chốt, chưa thu {formatVND(balance)}</div>
+              <div className="text-sm text-amber-800">{balance ? `Đã chốt, chưa thu ${formatVND(balance)}` : 'Cần tất toán kỳ đã đủ tiền'}</div>
             )}
             <ul className="divide-y">{outstanding.map(periodRow)}</ul>
           </section>
@@ -220,7 +238,7 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
         )}
         {paid.length > 0 && (
           <section className="rounded-xl border px-3 pt-3">
-            <h3 className="text-sm font-semibold">Đã thu · {formatVND(paid.reduce((sum, period) => sum + period.total!, 0))}</h3>
+            <h3 className="text-sm font-semibold">Đã thu · {formatVND(paid.reduce((sum, period) => sum + (period.collection?.received ?? period.total!), 0))}</h3>
             {!readOnly && (
               <p className="mt-1 text-xs text-muted-foreground">
                 Để sửa số điện, hoàn tác khoản thu của kỳ cần sửa và kỳ liền sau nếu kỳ đó cũng đã thu.

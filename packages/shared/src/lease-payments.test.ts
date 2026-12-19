@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { collectionAmounts, leaseDue, paymentEntries } from './lease-payments';
+import { paymentOptionSchema } from './schemas';
+
+describe('Thanh toán thuê tháng', () => {
+  const split = [{ amount: 70_000 }, { amount: 40_000 }];
+  it('nhận đúng tiền, chênh tối đa 10.000 và chặn thiếu hoặc dư lớn chưa xử lý', () => {
+    expect(collectionAmounts(110_000, 0, split)).toMatchObject({ received: 110_000, retained: 0, error: null });
+    expect(collectionAmounts(100_000, 0, split)).toMatchObject({ received: 110_000, retained: 10_000, error: null });
+    expect(collectionAmounts(99_999, 0, split).error).toBeTruthy();
+    expect(collectionAmounts(99_999, 0, split, 'accept').error).toBeTruthy();
+    expect(collectionAmounts(110_001, 0, split).error).toBeTruthy();
+    expect(collectionAmounts(100, 0, [{ amount: 99_999_999_999_999 }, { amount: 1 }], 'carry').error).toBeTruthy();
+  });
+  it('khấu trừ dư cũ một lần, phân biệt trả lại và chuyển tiếp', () => {
+    expect(leaseDue(100_000, 20_000)).toBe(80_000);
+    expect(collectionAmounts(100_000, 20_000, split, 'carry'))
+      .toMatchObject({ due: 80_000, received: 110_000, forwarded: 30_000, returned: 0, error: null });
+    expect(collectionAmounts(100_000, 20_000, split, 'return'))
+      .toMatchObject({ received: 80_000, returned: 30_000, forwarded: 0, error: null });
+    expect(collectionAmounts(50_000, 80_000, [], 'carry'))
+      .toMatchObject({ due: 0, received: 0, forwarded: 30_000, error: null });
+    expect(collectionAmounts(50_000, 80_000, [], 'return'))
+      .toMatchObject({ received: -30_000, returned: 30_000, error: null });
+    expect(collectionAmounts(50_000, 50_000, []).error).toBeNull();
+    expect(collectionAmounts(50_000, 50_000, split, 'carry').error).toBeTruthy();
+  });
+  it('lưu đủ ngân hàng, người nhận và cả số 0 đầu tài khoản', () => {
+    const account = { bank: 'VCB', number: '00123', beneficiary: 'Nguyễn Văn A' };
+    const option = { method: 'transfer', label: 'VCB chủ nhà', account };
+    expect(paymentOptionSchema.parse(option)).toEqual(option);
+    for (const key of Object.keys(account)) {
+      expect(paymentOptionSchema.safeParse({ ...option, account: { ...account, [key]: ' ' } }).success).toBe(false);
+    }
+    expect(paymentOptionSchema.safeParse({ ...option, method: 'cash' }).success).toBe(false);
+  });
+  it('đối soát từng dòng và tiền mặt trả lại, đọc được khoản thu cũ', () => {
+    const legacy = { total: 90_000, paymentMethod: 'cash' as const, paymentReference: 'ABC', collectedBy: 'Mai', credit: 0, collection: null };
+    expect(paymentEntries(legacy)).toMatchObject([{ method: 'cash', amount: 90_000, reference: 'ABC' }]);
+    const entries = paymentEntries({ ...legacy, collection: {
+      lines: [{ method: 'transfer', amount: 70_000 }, { method: 'cash', amount: 40_000 }],
+      received: 90_000, returned: 20_000, forwarded: 0, retained: 0,
+    } });
+    expect(entries.filter((entry) => entry.method === 'transfer').map((entry) => entry.amount)).toEqual([70_000]);
+    expect(entries.filter((entry) => entry.method === 'cash').map((entry) => entry.amount)).toEqual([40_000, -20_000]);
+    expect(entries.reduce((sum, entry) => sum + entry.amount, 0)).toBe(90_000);
+  });
+});

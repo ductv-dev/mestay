@@ -20,8 +20,8 @@ function setup() {
   const lease = { bookingId: booking.id, propertyId: booking.propertyId, tenantId: user.tenantId,
     initialMeter: 300, anchorDay: 31, ...prices };
   const periods = [
-    { bookingId: booking.id, start: booking.checkIn, end: bill.start, fullEnd: bill.start, startMeter: 300, endMeter: 400, total: 3_430_000, paidAt: null },
-    { bookingId: booking.id, start: bill.start, end: booking.checkOut, fullEnd: booking.checkOut, startMeter: null, endMeter: null, total: null, paidAt: null },
+    { bookingId: booking.id, start: booking.checkIn, end: bill.start, fullEnd: bill.start, startMeter: 300, endMeter: 400, total: 3_430_000, paidAt: null, credit: 0, collection: null },
+    { bookingId: booking.id, start: bill.start, end: booking.checkOut, fullEnd: booking.checkOut, startMeter: null, endMeter: null, total: null, paidAt: null, credit: 0, collection: null },
   ];
   const tx = {
     select: vi.fn().mockReturnThis(), from: vi.fn().mockReturnThis(), innerJoin: vi.fn().mockReturnThis(),
@@ -137,7 +137,7 @@ describe('Hợp đồng thuê tháng', () => {
     const second = periods[1]!;
     const invalid = (change: LeaseChange) =>
       expect(service.change(user, 'booking', change)).rejects.toBeInstanceOf(BadRequestException);
-    await invalid({ action: 'payment', start: bill.start, version: 3, method: 'cash' });
+    await invalid({ action: 'payment', start: bill.start, version: 3, lines: [{ method: 'cash', amount: 100 }] });
     await invalid({ ...bill, endMeter: 399 });
     Object.assign(second, { startMeter: 400, total: 1, endMeter: 430, paidAt: new Date() });
     await expect(service.change(user, 'booking', { ...bill, start: first.start, endMeter: 405 }))
@@ -153,7 +153,7 @@ describe('Hợp đồng thuê tháng', () => {
     const { service, tx, periods } = setup();
     const change = (body: LeaseChange) => service.change(user, 'booking', body);
     const target = { start: bill.start, version: bill.version };
-    const payment = { ...target, action: 'payment', method: 'transfer', reference: 'GD-231' } as const;
+    const payment = { ...target, action: 'payment', lines: [{ method: 'card', amount: 100000, reference: 'GD-231' }] } satisfies LeaseChange;
     const confirm = { ...target, action: 'confirm' } as const;
     const period = periods[1]!;
     Object.assign(period, { total: 100000 });
@@ -168,17 +168,69 @@ describe('Hợp đồng thuê tháng', () => {
     Object.assign(period, { confirmedAt: new Date() });
     await change(payment);
     expect(tx.set).toHaveBeenCalledWith({
-      paidAt: expect.any(Date), paymentMethod: 'transfer', paymentReference: 'GD-231', collectedBy: user.fullName,
+      paidAt: expect.any(Date), paymentMethod: 'card', paymentReference: 'GD-231', collectedBy: user.fullName,
+      collection: { lines: payment.lines, received: 100000, retained: 0, returned: 0, forwarded: 0 },
     });
     Object.assign(period, { paidAt: new Date() });
     await expect(change(payment)).rejects.toBeInstanceOf(ConflictException);
     await change({ ...target, action: 'undoPayment' });
-    expect(tx.set).toHaveBeenCalledWith({ paidAt: null, paymentMethod: null, paymentReference: null, collectedBy: null });
+    expect(tx.set).toHaveBeenCalledWith({ paidAt: null, paymentMethod: null, paymentReference: null, collectedBy: null, collection: null });
     Object.assign(period, { paidAt: null });
     await change(bill);
     expect(tx.set).toHaveBeenCalledWith(expect.objectContaining({
       invoice: expect.objectContaining({ number: expect.any(String) }), sentAt: null, confirmedAt: null, invoiceLanguage: null,
     }));
+  });
+
+  it('thu nhiều khoản, chuyển dư, lập lại hóa đơn kỳ sau và hoàn tác cùng giao dịch', async () => {
+    const { service, tx, periods, audit } = setup();
+    const first = periods[0]!;
+    const second = periods[1]!;
+    Object.assign(first, { confirmedAt: new Date() });
+    Object.assign(second, { total: 3_185_000, startMeter: 400, endMeter: 430, sentAt: new Date(), confirmedAt: new Date() });
+    const lines = [{ method: 'cash' as const, amount: 1_500_000 }, { method: 'card' as const, amount: 2_000_000 }];
+    const payment = { action: 'payment', start: first.start, version: 3, lines } satisfies LeaseChange;
+    await expect(service.change(user, 'booking', payment)).rejects.toThrow('10.000');
+    await expect(service.change(user, 'booking', { ...payment, lines: [lines[0]!] })).rejects.toThrow('Chưa thu đủ');
+    expect(tx.set).not.toHaveBeenCalled();
+    await service.change(user, 'booking', { ...payment, surplus: 'carry' });
+    const collection = { lines, received: 3_500_000, forwarded: 70_000, returned: 0, retained: 0 };
+    expect(tx.set).toHaveBeenNthCalledWith(1, expect.objectContaining({ collection, paymentMethod: null }));
+    expect(tx.set).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      credit: 70_000, sentAt: null, confirmedAt: null, invoice: expect.objectContaining({ number: 'MS-BOOKING-20200229-3' }),
+    }));
+    expect(audit.log).toHaveBeenCalledWith(tx, user, expect.objectContaining({
+      changes: expect.objectContaining({ 'periods.2020-02-29.credit': [0, 70_000] }),
+    }));
+    Object.assign(first, { collection, paidAt: new Date() });
+    Object.assign(second, { credit: 70_000, paidAt: new Date() });
+    const undo = { action: 'undoPayment', start: first.start, version: 3 } as const;
+    tx.set.mockClear();
+    await expect(service.change(user, 'booking', undo)).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.set).not.toHaveBeenCalled();
+    Object.assign(second, { paidAt: null });
+    await service.change(user, 'booking', undo);
+    expect(tx.set).toHaveBeenNthCalledWith(1, expect.objectContaining({ collection: null, paidAt: null }));
+    expect(tx.set).toHaveBeenNthCalledWith(2, expect.objectContaining({ credit: 0, sentAt: null, confirmedAt: null }));
+  });
+
+  it('giữ tiền dư khi kỳ tiếp chưa có hóa đơn, không cắt kỳ có tiền dư hoặc chuyển ra ngoài hợp đồng', async () => {
+    const { service, tx, periods } = setup();
+    const first = periods[0]!;
+    const second = periods[1]!;
+    Object.assign(first, { confirmedAt: new Date() });
+    const payment = {
+      action: 'payment', start: first.start, version: 3, lines: [{ method: 'cash', amount: 3_500_000 }], surplus: 'carry',
+    } satisfies LeaseChange;
+    await service.change(user, 'booking', payment);
+    expect(tx.set).toHaveBeenNthCalledWith(2, { credit: 70_000 });
+    tx.set.mockClear();
+    second.credit = 70_000;
+    await expect(service.change(user, 'booking', { action: 'shorten', checkOut: second.start, version: 3 }))
+      .rejects.toThrow('Còn tiền dư');
+    periods.pop();
+    await expect(service.change(user, 'booking', payment)).rejects.toThrow('Chưa có kỳ tiếp theo');
+    expect(tx.set).not.toHaveBeenCalled();
   });
 
   it('gia hạn giữ ngày 31, chia kỳ lẻ và trả lỗi 409 khi trùng lịch', async () => {

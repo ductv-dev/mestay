@@ -1,4 +1,4 @@
-import type { LeaseInput, LeasePrices, RoomDeleteInput } from './schemas';
+import type { LeaseInput, LeasePrices, PaymentLineInput, PaymentOptionInput, RoomDeleteInput } from './schemas';
 import type {
   AuditAction,
   BookingKind,
@@ -269,17 +269,39 @@ export interface InvoiceHeader {
   guestName: string;
 }
 
-export interface LeasePayment extends InvoiceHeader {
-  start: string;
-  lastDay: string;
-  total: number;
-  paidAt: string;
+export interface PaymentOption extends PaymentOptionInput {
+  id: string;
+}
+
+export interface PaymentLine extends PaymentLineInput {
+  label?: string;
+  account?: PaymentOptionInput['account'];
+}
+
+export interface LeaseCollection {
+  lines: PaymentLine[];
+  received: number;
+  returned: number;
+  forwarded: number;
+  retained: number;
+}
+
+export interface LeaseSettlement {
+  credit: number;
+  collection: LeaseCollection | null;
   paymentMethod: PaymentMethod | null;
   paymentReference: string | null;
   collectedBy: string | null;
 }
 
-export interface LeasePeriod {
+export interface LeasePayment extends InvoiceHeader, LeaseSettlement {
+  start: string;
+  lastDay: string;
+  total: number;
+  paidAt: string;
+}
+
+export interface LeasePeriod extends LeaseSettlement {
   start: string;
   end: string;
   fullEnd: string;
@@ -293,14 +315,12 @@ export interface LeasePeriod {
   invoiceLanguage: InvoiceLanguage | null;
   sentAt: string | null;
   confirmedAt: string | null;
-  paymentMethod: PaymentMethod | null;
-  paymentReference: string | null;
-  collectedBy: string | null;
   paidAt: string | null;
 }
 
 export interface LeaseDetail extends LeaseInput {
   id: string;
+  propertyId: string;
   version: number;
   roomName: string;
   propertyName: string;

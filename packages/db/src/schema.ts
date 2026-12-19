@@ -9,6 +9,8 @@ import {
   ROLES,
   type LeaseContact,
   type InvoiceHeader,
+  type LeaseCollection,
+  type PaymentOptionInput,
 } from '@mestay/shared';
 import { relations, sql } from 'drizzle-orm';
 import {
@@ -437,6 +439,17 @@ export const leases = pgTable('leases', {
   check('leases_anchor_check', sql`${table.anchorDay} between 1 and 31`),
 ]);
 
+export const leasePaymentOptions = pgTable('lease_payment_options', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  propertyId: uuid('property_id').notNull().references(() => properties.id, { onDelete: 'cascade' }),
+  config: jsonb('config').$type<PaymentOptionInput>().notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+}, (table) => [
+  uniqueIndex('lease_payment_options_label_idx').on(table.tenantId, table.propertyId,
+    sql`lower(${table.config}->>'label')`).where(sql`${table.isActive}`),
+]);
+
 export const leasePeriods = pgTable('lease_periods', {
   bookingId: uuid('booking_id').notNull().references(() => leases.bookingId, { onDelete: 'cascade' }),
   tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
@@ -455,6 +468,8 @@ export const leasePeriods = pgTable('lease_periods', {
   confirmedAt: ts('confirmed_at'),
   paymentMethod: paymentMethodEnum('payment_method'),
   paymentReference: text('payment_reference'),
+  credit: money('credit').notNull().default(0),
+  collection: jsonb('collection').$type<LeaseCollection>(),
   collectedBy: text('collected_by'),
   paidAt: ts('paid_at'),
 }, (table) => [
@@ -467,9 +482,22 @@ export const leasePeriods = pgTable('lease_periods', {
     and (${table.sentAt} is null or ${table.invoice} is not null)
     and (${table.confirmedAt} is null or ${table.sentAt} is not null)
     and (${table.paidAt} is null or ${table.invoice} is null or
-      (${table.confirmedAt} is not null and ${table.paymentMethod} is not null and ${table.collectedBy} is not null))
+      (${table.confirmedAt} is not null and (${table.paymentMethod} is not null or ${table.collection} is not null)
+        and ${table.collectedBy} is not null))
     and (${table.paidAt} is not null or
       (${table.paymentMethod} is null and ${table.paymentReference} is null and ${table.collectedBy} is null))
+  `),
+  check('lease_periods_collection_check', sql`
+    ${table.credit} >= 0 and (${table.collection} is null or (
+      ${table.paidAt} is not null and ${table.confirmedAt} is not null
+      and ${table.collection} ?& array['lines', 'received', 'returned', 'retained', 'forwarded']
+      and jsonb_typeof(${table.collection}->'lines') = 'array'
+      and (${table.collection}->>'returned')::numeric >= 0
+      and (${table.collection}->>'forwarded')::numeric >= 0
+      and (${table.collection}->>'retained')::numeric between 0 and 10000
+      and (${table.collection}->>'received')::numeric + ${table.credit}
+        = ${table.total} + (${table.collection}->>'forwarded')::numeric + (${table.collection}->>'retained')::numeric
+    ))
   `),
   check('lease_periods_prices_check', sql`${table.people} > 0 and ${table.rent} >= 0 and ${table.electricityRate} >= 0
     and ${table.waterRate} >= 0 and ${table.serviceFee} >= 0 and ${table.discount} >= 0`),

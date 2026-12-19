@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { LeaseDialog } from '@/components/LeaseDialog';
 import { LeaseEditor } from '@/components/LeaseForms';
 import { LeasePayments } from '@/components/LeasePayments';
+import { PaymentOptionsDialog } from '@/components/PaymentOptionsDialog';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Panel, Pill, StatCard } from '@/components/common/page';
 import { SyncStatus } from '@/components/common/sync-status';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,7 @@ export function LeasesPage() {
   const query = useLeases();
   const user = useUser();
   const [paymentsOpen, setPaymentsOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const properties = useProperties();
   const options = useRoomOptions();
   const today = useTodayIso();
@@ -43,6 +45,7 @@ export function LeasesPage() {
     <>
       <PageHeader title="Thuê tháng" description="Theo dõi hợp đồng, chốt điện và thu tiền theo kỳ."
         actions={<>
+          {user.role === 'owner' && <Button variant="outline" size="lg" onClick={() => setOptionsOpen(true)}>Phương thức thu</Button>}
           {user.role === 'owner' && <Button variant="outline" size="lg" onClick={() => setPaymentsOpen(true)}>Đối soát thu tiền</Button>}
           {canCreate && <Button size="lg" onClick={() => setDialog('new')}><Plus /> Tạo hợp đồng</Button>}
         </>} />
@@ -96,7 +99,9 @@ export function LeasesPage() {
                       <div className="col-start-1 flex flex-wrap gap-2 md:col-start-auto">
                         {lease.dueCount > 0 && <Pill tone="amber">{lease.dueCount} kỳ từ {formatDate(lease.nextDue!)}</Pill>}
                         {lease.pendingCount > 0 && <Pill tone="blue">{lease.pendingCount} hóa đơn chưa xác nhận</Pill>}
-                        {lease.unpaidCount > 0 && <Pill tone="red">Chưa thu {formatVND(lease.unpaidAmount)}</Pill>}
+                        {lease.unpaidCount > 0 && <Pill tone="red">
+                          {lease.unpaidAmount ? `Chưa thu ${formatVND(lease.unpaidAmount)}` : 'Chờ tất toán'}
+                        </Pill>}
                         {!needsPayment(lease) && (lease.nextDue
                           ? <Pill tone="blue">Kỳ tới {formatDate(lease.nextDue)}</Pill>
                           : <Pill tone="green">Đã thu đủ</Pill>)}
@@ -109,6 +114,9 @@ export function LeasesPage() {
             )}
           </Panel>
         </div>
+      )}
+      {optionsOpen && user.role === 'owner' && (
+        <PaymentOptionsDialog propertyId={propertyId} onClose={() => setOptionsOpen(false)} />
       )}
       {paymentsOpen && user.role === 'owner' && (
         <LeasePayments propertyId={propertyId} onClose={() => setPaymentsOpen(false)} />
