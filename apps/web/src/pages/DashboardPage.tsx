@@ -53,7 +53,7 @@ export function DashboardPage() {
 
           {data.leasesDue > 0 && (
             <Link to="/leases?due=1" className="flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-medium text-amber-900">
-              {data.leasesDue} hợp đồng thuê tháng cần chốt điện hoặc thu tiền
+              {data.leasesDue} hợp đồng thuê tháng cần xử lý hóa đơn hoặc thu tiền
               <span className="shrink-0 underline">Xem ngay</span>
             </Link>
           )}

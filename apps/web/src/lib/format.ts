@@ -1,3 +1,5 @@
+import { lastBillingDay } from '@mestay/shared';
+
 const vnd = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat('vi-VN');
 
@@ -15,6 +17,10 @@ export function formatDate(iso: string): string {
 export function formatShortDate(iso: string): string {
   const [, m, d] = iso.split('-');
   return `${d}/${m}`;
+}
+
+export function formatBillingPeriod(start: string, end: string) {
+  return `${formatDate(start)} – ${formatDate(lastBillingDay(end))}`;
 }
 
 const WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];

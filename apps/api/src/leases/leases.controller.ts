@@ -1,6 +1,9 @@
-import { leaseChangeSchema, leaseInputSchema, type LeaseChange, type LeaseInput } from '@mestay/shared';
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
-import { TenantUserParam } from '../common/decorators';
+import {
+  leaseChangeSchema, leaseInputSchema, leasePaymentsQuerySchema,
+  type LeaseChange, type LeaseInput, type LeasePaymentsQuery,
+} from '@mestay/shared';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Roles, TenantUserParam } from '../common/decorators';
 import type { TenantUser } from '../common/request-user';
 import { ZodPipe } from '../common/zod.pipe';
 import { LeasesService } from './leases.service';
@@ -12,6 +15,15 @@ export class LeasesController {
   @Get()
   list(@TenantUserParam() user: TenantUser) {
     return this.service.list(user);
+  }
+
+  @Get('payments')
+  @Roles('owner')
+  payments(
+    @TenantUserParam() user: TenantUser,
+    @Query(new ZodPipe(leasePaymentsQuerySchema)) query: LeasePaymentsQuery,
+  ) {
+    return this.service.payments(user, query);
   }
 
   @Get(':id')

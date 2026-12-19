@@ -53,7 +53,7 @@ Lệnh khác:
 
 ## Thuê tháng
 
-Trong **Tòa & phòng**, đặt hình thức cho thuê của từng phòng là **Theo tháng** hoặc **Ngày và tháng**. Phòng cũ mặc định **Theo ngày**. Vào **Thuê tháng** để tạo hợp đồng, nhập người ở, đơn giá, chỉ số điện và gia hạn. Chọn **Cần thu** để chốt điện và theo dõi thanh toán. Xem [quy tắc tính tiền và gia hạn](docs/business-rules.md#thuê-tháng).
+Trong **Tòa & phòng**, đặt hình thức cho thuê của từng phòng là **Theo tháng** hoặc **Ngày và tháng**. Phòng cũ mặc định **Theo ngày**. Vào **Thuê tháng** để tạo hợp đồng, nhập người ở, đơn giá, chỉ số điện và gia hạn. Chọn **Cần thu** để lập hóa đơn bằng một trong năm ngôn ngữ, ghi nhận phản hồi của khách và thu tiền. Chủ đầu tư có thể **Đối soát thu tiền** theo tháng và phương thức. Xem [quy tắc tính tiền và gia hạn](docs/business-rules.md#thuê-tháng).
 
 ## Nhập booking từ OTA (hiện tại)
 

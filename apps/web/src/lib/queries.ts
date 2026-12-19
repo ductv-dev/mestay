@@ -11,6 +11,7 @@ import type {
   LeaseChange,
   LeaseDetail,
   LeaseInput,
+  LeasePayment,
   LeaseSummary,
   PropertyDetail,
   PropertySummary,
@@ -38,6 +39,7 @@ export const keys = {
   roomDeletion: (id: string) => ['rooms', id, 'deletion'] as const,
   bookings: ['bookings'] as const,
   leases: ['leases'] as const,
+  leasePayments: ['lease-payments'] as const,
   lease: (id: string) => ['leases', id] as const,
   bookingLists: ['bookings', 'list'] as const,
   booking: (id: string | null) => ['bookings', 'detail', id] as const,
@@ -114,6 +116,13 @@ export const useLease = (id: string) =>
     queryFn: ({ signal }) => api<LeaseDetail>(`/leases/${id}`, { signal }),
   });
 
+export const useLeasePayments = (month: string, propertyId: string) =>
+  useQuery({
+    ...bookingSync,
+    queryKey: [...keys.leasePayments, month, propertyId],
+    queryFn: ({ signal }) => api<LeasePayment[]>('/leases/payments', { query: { month, propertyId }, signal }),
+  });
+
 export function useSaveLease() {
   const client = useQueryClient();
   return useActionMutation({
@@ -127,6 +136,7 @@ export function useSaveLease() {
       await Promise.all([
         ...affected.map((queryKey) => client.invalidateQueries({ queryKey })),
         client.invalidateQueries({ queryKey: keys.leases, exact: true }),
+        client.invalidateQueries({ queryKey: keys.leasePayments }),
         ...[keys.booking(id), keys.lease(id)].map((queryKey) =>
           client.invalidateQueries({ queryKey, refetchType: cancelled ? 'none' : 'active' })),
       ]);

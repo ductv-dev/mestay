@@ -1,5 +1,9 @@
-import { diffDays, endOfMonth } from './dates';
+import { addDays, diffDays, endOfMonth } from './dates';
 import type { LeasePrices } from './schemas';
+
+export function lastBillingDay(endExclusive: string) {
+  return addDays(endExclusive, -1);
+}
 
 export function addLeaseMonths(start: string, months: number, anchorDay = Number(start.slice(8))) {
   if (months === 0) return start;
@@ -48,4 +52,15 @@ export function leaseBill(prices: LeasePrices, people: number, startMeter: numbe
     : !Number.isSafeInteger(total) || total > 99_999_999_999_999 ? 'Tổng tiền vượt giới hạn cho phép'
     : null;
   return { usage, electricity, water, total, error };
+}
+
+export function nextLeaseBill(
+  next: { prices: LeasePrices; people: number; startMeter: number | null; endMeter: number | null },
+  startMeter: number,
+) {
+  if (next.endMeter === null || next.startMeter === startMeter) return null;
+  const bill = leaseBill(next.prices, next.people, startMeter, next.endMeter);
+  const error = bill.usage < 0 ? `Chỉ số mới không được vượt quá số cuối kỳ sau (${next.endMeter} kWh)`
+    : bill.error ? `Kỳ sau không hợp lệ. ${bill.error}` : null;
+  return { ...bill, error };
 }

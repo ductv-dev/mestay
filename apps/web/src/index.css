@@ -5,6 +5,24 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@media print {
+  body:has(> .invoice-print) {
+    height: auto;
+    overflow: visible !important;
+    background: white;
+  }
+  body:has(> .invoice-print) > :not(.invoice-print) {
+    display: none !important;
+  }
+  body > .invoice-print {
+    display: block;
+    max-height: 95vh;
+    max-width: 100%;
+    margin: auto;
+    object-fit: contain;
+  }
+}
+
 html,
 body,
 #root {

@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   BOOKING_KINDS,
   CHANNEL_ICON_KEYS,
+  INVOICE_LANGUAGES,
+  PAYMENT_METHODS,
   RATE_MODES,
   RENTAL_MODES,
   TENANT_ROLES,
@@ -306,12 +308,27 @@ export const leaseChangeSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('prices'), version, start: leaseDate, prices: pricesSchema, people }),
   z.strictObject({
     action: z.literal('bill'), version, start: leaseDate, endMeter: meter, prices: pricesSchema, people,
-    paid: z.boolean(),
   }),
-  z.strictObject({ action: z.literal('payment'), version, start: leaseDate, paid: z.boolean() }),
+  z.strictObject({
+    action: z.literal('sent'), version, start: leaseDate,
+    language: z.enum(INVOICE_LANGUAGES, { error: 'Chọn ngôn ngữ hóa đơn' }),
+  }),
+  z.strictObject({ action: z.literal('confirm'), version, start: leaseDate }),
+  z.strictObject({
+    action: z.literal('payment'), version, start: leaseDate,
+    method: z.enum(PAYMENT_METHODS, { error: 'Chọn phương thức thanh toán' }),
+    reference: z.string().trim().max(160, 'Mã giao dịch hoặc ghi chú tối đa 160 ký tự').optional(),
+  }),
+  z.strictObject({ action: z.literal('undoPayment'), version, start: leaseDate }),
   z.strictObject({ action: z.literal('cancel'), version, reason: z.string().trim().max(500) }),
 ]);
 export type LeaseChange = z.infer<typeof leaseChangeSchema>;
+
+export const leasePaymentsQuerySchema = z.strictObject({
+  month: z.string().regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/, 'Tháng không hợp lệ'),
+  propertyId: z.uuid().optional(),
+});
+export type LeasePaymentsQuery = z.infer<typeof leasePaymentsQuerySchema>;
 
 // ---------- Query khoảng ngày ----------
 const MAX_RANGE_DAYS = 400;

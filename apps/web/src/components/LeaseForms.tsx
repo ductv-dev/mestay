@@ -1,5 +1,6 @@
 import {
-  addDays, addLeaseMonths, diffDays, isValidIsoDate, leaseBill, leaseChangeSchema, leaseInputSchema, periodPrices, todayIso,
+  addDays, addLeaseMonths, diffDays, isValidIsoDate, leaseBill, leaseChangeSchema, leaseInputSchema, nextLeaseBill,
+  periodPrices, todayIso,
   type LeaseChange, type LeaseContact, type LeaseDetail, type LeaseInput, type LeasePeriod, type LeasePrices,
 } from '@mestay/shared';
 import { Plus, Trash2 } from 'lucide-react';
@@ -9,13 +10,12 @@ import { ActionButton } from '@/components/common/action-button';
 import { AppDialog } from '@/components/common/app-dialog';
 import { FormError, FormField, MoneyInput, moneyText, moneyValue } from '@/components/common/form';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { errorMessage } from '@/lib/api';
 import { useFormChanged } from '@/lib/form-changes';
-import { formatDate, formatNumber, formatVND } from '@/lib/format';
+import { formatBillingPeriod, formatNumber, formatVND } from '@/lib/format';
 import { useRoomOptions, useSaveLease } from '@/lib/queries';
 
 const emptyPrices: LeasePrices = {
@@ -23,13 +23,14 @@ const emptyPrices: LeasePrices = {
 };
 const emptyContact: LeaseContact = { guestName: '', guestPhone: '', whatsapp: '', people: 1, occupants: [], notes: '' };
 
-function LeaseForm({ title, description, submit, id, body, onClose, disabled, children }: {
+function LeaseForm({ title, description, submit, id, body, onClose, onSaved, disabled, children }: {
   title: string;
   description?: string;
   submit: string;
   id?: string;
   body: LeaseInput | LeaseChange;
   onClose: () => void;
+  onSaved?: () => void;
   disabled?: boolean;
   children: ReactNode;
 }) {
@@ -49,8 +50,11 @@ function LeaseForm({ title, description, submit, id, body, onClose, disabled, ch
     const data = parsed.data;
     save.mutate('action' in data ? { id: id!, body: data } : { body: data }, {
       onSuccess: () => {
-        toast.success('Đã lưu thông tin thuê tháng');
-        onClose();
+        if (onSaved) onSaved();
+        else {
+          toast.success('Đã lưu thông tin thuê tháng');
+          onClose();
+        }
       },
     });
   }
@@ -113,7 +117,7 @@ function useTerm(initialStart: string, anchorDay?: number) {
       <FormField label={anchorDay ? 'Gia hạn từ' : 'Ngày bắt đầu'}>
         <Input type="date" required readOnly={!!anchorDay} value={start} onChange={(event) => setStart(event.target.value)} />
       </FormField>
-      <FormField label="Ngày kết thúc">
+      <FormField label="Ngày trả phòng">
         <Input type="date" required value={end} onChange={(event) => {
           setCustomEnd(event.target.value);
           setMonths('');
@@ -129,7 +133,10 @@ function useTerm(initialStart: string, anchorDay?: number) {
           onChange={(event) => { setDays(event.target.value); setCustomEnd(undefined); }} />
       </FormField>
       <p className="col-span-2 text-xs text-muted-foreground">
-        Nhập thời hạn hoặc chọn ngày kết thúc. Để thuê thêm vài ngày, nhập 0 tháng. Ngày trả phòng không tính tiền.
+        {valid && isValidIsoDate(end) && end > start && (
+          <span className="mb-1 block font-medium text-foreground">Tính tiền từ {formatBillingPeriod(start, end)}</span>
+        )}
+        Ngày trả phòng không tính tiền. Để thuê thêm vài ngày, nhập 0 tháng.
       </p>
     </div>
   );
@@ -225,7 +232,7 @@ export function LeaseEditor({ lease, defaults, onClose }: {
             readOnly={base?.periods.some((period) => period.total !== null)} onChange={(event) => setMeter(event.target.value)} />
         </FormField>
         <PriceFields prices={prices} onChange={setPrices} monthly />
-        {base && <p className="text-xs text-muted-foreground">Đổi đơn giá hoặc số người tại đây sẽ cập nhật các mục vừa đổi cho tất cả kỳ chưa chốt, kể cả kỳ đã đặt giá riêng.</p>}
+        {base && <p className="text-xs text-muted-foreground">Đổi đơn giá hoặc số người tại đây sẽ cập nhật các mục vừa đổi cho tất cả kỳ chưa lập hóa đơn, kể cả kỳ đã đặt giá riêng.</p>}
       </div>
     </LeaseForm>
   );
@@ -238,7 +245,7 @@ export function TermEditor({ lease, shorten, onClose }: { lease: LeaseDetail; sh
   const term = useTerm(base.checkOut, base.anchorDay);
   const title = shorten ? 'Trả phòng sớm' : 'Gia hạn';
   return (
-    <LeaseForm title={`${title} · ${base.roomName}`} description={`Hợp đồng hiện tại từ ${formatDate(base.checkIn)} đến ${formatDate(base.checkOut)}`}
+    <LeaseForm title={`${title} · ${base.roomName}`} description={`Hợp đồng hiện tại · ${formatBillingPeriod(base.checkIn, base.checkOut)}`}
       submit={title} id={base.id} onClose={onClose}
       body={shorten ? { action: 'shorten', version: base.version, checkOut: earlyEnd }
         : { action: 'extend', version: base.version, checkOut: term.end, prices }}>
@@ -291,7 +298,7 @@ export function PeriodEditor({ lease, period, onClose }: PeriodEditorProps) {
   const [people, setPeople] = useState(period.people);
   return (
     <LeaseForm title={`Đơn giá riêng · ${lease.roomName}`}
-      description={`Chỉ áp dụng cho kỳ ${formatDate(period.start)} → ${formatDate(period.end)}`}
+      description={`Chỉ áp dụng cho kỳ ${formatBillingPeriod(period.start, period.end)}`}
       submit="Lưu đơn giá" id={lease.id} onClose={onClose}
       body={{ action: 'prices', version, start: period.start, prices, people }}>
       <PriceFields prices={prices} onChange={setPrices} monthly />
@@ -307,27 +314,58 @@ export function PeriodEditor({ lease, period, onClose }: PeriodEditorProps) {
   );
 }
 
-export function BillEditor({ lease, period, onClose }: PeriodEditorProps) {
+export function BillEditor({ lease, period, onClose, onSaved }: PeriodEditorProps & { onSaved: () => void }) {
   const [version] = useState(lease.version);
   const [meter, setMeter] = useState(period.endMeter?.toString() ?? '');
   const [prices, setPrices] = useState(period.prices);
   const [people, setPeople] = useState(period.people);
-  const [paid, setPaid] = useState(false);
   const endMeter = Number(meter);
   const startMeter = period.startMeter!;
-  const error = leaseBill(prices, people, startMeter, endMeter).error;
+  const bill = leaseBill(prices, people, startMeter, endMeter);
+  const next = lease.periods.find((item) => item.start === period.end && item.endMeter !== null);
+  const revised = next && meter !== '' && !bill.error ? nextLeaseBill(next, endMeter) : null;
+  const submit = revised ? 'Cập nhật 2 hóa đơn' : period.invoice ? 'Lập lại hóa đơn' : 'Lập hóa đơn';
+  const stale = version !== lease.version;
   return (
-    <LeaseForm title={`Chốt tiền · ${lease.roomName}`} description={`${lease.contact.guestName} · ${formatDate(period.start)} → ${formatDate(period.end)}`}
-      submit={paid ? 'Chốt và ghi đã thu' : 'Chốt tiền'} id={lease.id} onClose={onClose}
-      disabled={meter === '' || !!error}
-      body={{ action: 'bill', version, start: period.start, prices, people, endMeter, paid }}>
+    <LeaseForm title={`${period.invoice ? 'Sửa' : 'Lập'} hóa đơn · ${lease.roomName}`}
+      description={`${lease.contact.guestName} · ${formatBillingPeriod(period.start, period.end)}`}
+      submit={submit} id={lease.id} onClose={onClose} onSaved={() => {
+        if (revised) toast.success('Đã cập nhật 2 hóa đơn. Hãy gửi lại cả hai cho khách xác nhận.');
+        onSaved();
+      }}
+      disabled={stale || meter === '' || !!bill.error || !!revised?.error}
+      body={{ action: 'bill', version, start: period.start, prices, people, endMeter }}>
+      {stale && <FormError message="Hợp đồng vừa thay đổi. Hãy đóng và mở lại hóa đơn." />}
       <div className="grid grid-cols-2 gap-3">
         <FormField label="Điện đầu kỳ (kWh)"><Input readOnly value={formatNumber(startMeter)} /></FormField>
         <FormField label="Điện cuối kỳ (kWh)">
-          <Input type="number" required min={startMeter} max={999999999} inputMode="numeric"
+          <Input type="number" required readOnly={!!next?.paidAt} min={startMeter} max={next?.endMeter ?? 999999999} inputMode="numeric"
             value={meter} onChange={(event) => setMeter(event.target.value)} />
         </FormField>
       </div>
+      {next?.paidAt && (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          Để sửa số điện, chọn <b>Hoàn tác đã thu</b> ở kỳ {formatBillingPeriod(next.start, next.end)}.
+          Bạn vẫn có thể sửa giá riêng kỳ này.
+        </p>
+      )}
+      {revised?.error ? <FormError message={revised.error} /> : next && revised ? (
+        <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm tabular-nums text-amber-950" aria-live="polite">
+          <p className="font-semibold">Số điện mới làm thay đổi 2 hóa đơn</p>
+          <p>Kỳ này · {formatVND(period.total!)} → <b>{formatVND(bill.total)}</b></p>
+          <div>
+            <p>Kỳ {formatBillingPeriod(next.start, next.end)}</p>
+            <p>Điện {formatNumber(endMeter)} → {formatNumber(next.endMeter!)} kWh
+              {' '}({formatNumber(revised.usage)} kWh × {formatVND(next.prices.electricityRate)})</p>
+            <p>{formatVND(next.total!)} → <b>{formatVND(revised.total)}</b></p>
+          </div>
+          <p>Cả hai hóa đơn sẽ có mã mới. Hãy gửi lại cả hai cho khách xác nhận trước khi thu.</p>
+        </div>
+      ) : period.invoice && (
+        <p className="text-sm text-muted-foreground">
+          Hóa đơn mới thay thế bản {period.invoice.number}. Bạn cần gửi lại cho khách xác nhận trước khi thu.
+        </p>
+      )}
       {period.fullEnd !== period.end && (
         <p className="text-sm text-muted-foreground">Kỳ lẻ {diffDays(period.start, period.end)}/{diffDays(period.start, period.fullEnd)} ngày. Tiền phòng, nước, dịch vụ và giảm giá đã chia theo ngày.</p>
       )}
@@ -342,9 +380,6 @@ export function BillEditor({ lease, period, onClose }: PeriodEditorProps) {
           </FormField>
         </div>
       </details>
-      <label className="flex items-center gap-2 py-2 text-sm font-medium">
-        <Checkbox checked={paid} onCheckedChange={(checked) => setPaid(checked === true)} /> Đã thu đủ tiền kỳ này
-      </label>
     </LeaseForm>
   );
 }

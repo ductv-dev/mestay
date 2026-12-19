@@ -44,15 +44,37 @@ Chủ đầu tư vào **Tòa & phòng → chọn tòa → chọn phòng → Xóa
 1. Vào **Tòa & phòng** để thêm hoặc sửa phòng. Chọn **Theo ngày** (mặc định của phòng cũ), **Theo tháng** hoặc **Ngày và tháng**. Hình thức này áp dụng khi tạo lượt thuê mới. Khóa phòng vẫn dùng được cho mọi phòng.
 2. Trong **Thuê tháng → Tạo hợp đồng**, chọn phòng, nhập họ tên, điện thoại, WhatsApp nếu có, tổng số người ở và hồ sơ từng người. Tổng số người có thể lớn hơn số hồ sơ đã nhập. Ghi chỉ số điện lúc bàn giao và đơn giá theo tháng. Chọn ngày bắt đầu rồi nhập số tháng và ngày lẻ, hoặc chọn thẳng ngày kết thúc.
 3. Mỗi hợp đồng chiếm một khoảng `[checkIn, checkOut)` trên lịch chung, kể cả khi có nhiều kỳ thu. Lịch tháng, đặt theo ngày và khóa phòng dùng chung ràng buộc chống trùng và nhắc khóa lịch OTA. Quyền sửa theo tòa áp dụng cả với thao tác thu tiền.
-4. Thu vào cuối kỳ theo ngày vào ở. Ví dụ 31/01/2026 → 28/02 → 31/03. Từ ngày kết thúc mỗi kỳ theo giờ Việt Nam, **Tổng quan** và bộ lọc **Cần thu** hiển thị cả kỳ chưa chốt điện và kỳ đã chốt chưa thu, kể cả khi hợp đồng hết hạn.
-5. **Nhập số điện** theo thứ tự kỳ. Chỉ số đầu là chỉ số bàn giao hoặc chỉ số cuối kỳ trước. Số điện cuối phải lớn hơn hoặc bằng số đầu. Có thể chọn **Đã thu đủ tiền kỳ này** lúc chốt hoặc xác nhận sau. Các kỳ chưa thu vẫn có thể sửa tiền. Khi kỳ sau đã chốt, chỉ số nối hai kỳ được giữ cố định. Nếu đánh dấu thu nhầm, mở chi tiết kỳ đã thu và hoàn tác.
-6. **Gia hạn** cộng từ ngày kết thúc cũ, kể cả khi hợp đồng đã hết hạn (chọn **Tất cả hợp đồng**). Nhập 0 tháng và số ngày cần thêm để gia hạn theo ngày. Có thể đặt đơn giá cho riêng thời gian gia hạn. Gia hạn sau kỳ lẻ lấy ngày kết thúc kỳ lẻ làm mốc mới. **Trả phòng sớm** giữ các kỳ đã chốt và rút ngắn phần còn lại. **Hủy hợp đồng** chỉ áp dụng khi chưa chốt kỳ nào, xóa mềm và cho phép chủ đầu tư khôi phục.
+4. Kỳ thuê tính cả ngày đầu và ngày cuối ghi trên hóa đơn. Khách vào 09/08, thuê hai tháng có các kỳ 09/08–08/09 và 09/09–08/10, trả phòng 09/10. Tháng ngắn lấy ngày cuối tháng làm mốc bắt đầu kỳ sau nếu không có ngày tương ứng. Từ ngày cuối kỳ theo giờ Việt Nam, **Tổng quan** và bộ lọc **Cần thu** hiển thị các kỳ chưa thu, kể cả khi hợp đồng hết hạn.
+5. **Nhập số điện** theo thứ tự kỳ. Chỉ số đầu là chỉ số bàn giao hoặc chỉ số cuối kỳ trước. Số điện cuối phải lớn hơn hoặc bằng số đầu. Muốn chỉnh chỉ số đã nhập, mở **Sửa hóa đơn** ở kỳ ghi sai.
+6. **Gia hạn** cộng từ ngày trả cũ, kể cả khi hợp đồng đã hết hạn (chọn **Tất cả hợp đồng**). Nhập 0 tháng và số ngày cần thêm để gia hạn theo ngày. Có thể đặt đơn giá cho riêng thời gian gia hạn. Gia hạn sau kỳ lẻ lấy ngày trả cũ làm mốc mới. **Trả phòng sớm** giữ các kỳ đã lập hóa đơn và rút ngắn phần còn lại. **Hủy hợp đồng** chỉ áp dụng khi chưa lập hóa đơn, xóa mềm và cho phép chủ đầu tư khôi phục.
+
+### Quyền thuê tháng
+
+| Tài khoản | Xem hợp đồng và xuất hóa đơn | Quản lý hợp đồng, sửa điện hai kỳ, gửi, chốt, thu và hoàn tác đã thu | Đối soát thu tiền |
+|---|---|---|---|
+| Chủ đầu tư | Mọi tòa của chủ | Mọi tòa của chủ | Có |
+| Quản lý hoặc lễ tân có quyền vận hành | Tòa được giao | Tòa được giao | Không |
+| Quản lý hoặc lễ tân chỉ được xem | Tòa được giao | Không | Không |
+| Quản trị hệ thống hoặc nhân viên không được giao tòa | Không | Không | Không |
+
+### Sửa số điện khi đã nhập kỳ sau
+
+1. Mở hợp đồng, tìm kỳ ghi sai. Nếu kỳ này hoặc kỳ liền sau đã thu, chọn **Hoàn tác đã thu** ở từng kỳ đã thu bị ảnh hưởng. Khoản thu sẽ được gỡ khỏi đối soát. Khi ghi nhận lại, đối soát tính theo thời điểm ghi nhận mới. Nếu chỉ chỉnh giá kỳ trước và giữ nguyên chỉ số, có thể để nguyên khoản thu kỳ sau.
+2. Chọn **Sửa hóa đơn** ở kỳ ghi sai, nhập số cuối mới trong khoảng từ số đầu kỳ đến số cuối kỳ sau. Ví dụ thay số cuối ngày 08/09 từ 400 thành 410 thì kỳ 09/09–08/10 bắt đầu từ 410. Số cuối ngày 08/10 giữ nguyên. Mỗi kỳ giữ đơn giá, số người và giảm giá riêng.
+3. Xem tổng cũ và mới rồi chọn **Cập nhật 2 hóa đơn**. Cả hai kỳ nhận mã hóa đơn mới và trở về **Chưa gửi**. Gửi lại cho khách xác nhận và ghi nhận lại các khoản đã nhận. Các kỳ xa hơn giữ nguyên. Nếu kỳ sau chưa có hóa đơn, hệ thống chỉ sửa kỳ hiện tại và lấy chỉ số mới khi lập kỳ sau.
+
+### Gửi hóa đơn và đối soát
+
+1. **Lập hóa đơn** sau khi nhập điện. Chọn tiếng Việt, Nga, Anh, Trung giản thể hoặc Hàn. Tải ảnh PNG, in hoặc lưu PDF, sao chép nội dung hoặc dùng nút chia sẻ nếu thiết bị hỗ trợ.
+2. Gửi hóa đơn cho khách qua ứng dụng nhắn tin, bấm **Đã gửi cho khách**. Khi khách phản hồi đồng ý, nhân viên bấm **Khách đã xác nhận → Chốt hóa đơn**. MeStay lưu thời điểm của từng bước. Sửa hóa đơn chưa thu sẽ tạo mã mới, cần gửi và xác nhận lại.
+3. **Thu tiền** ghi nhận đủ số tiền, chọn tiền mặt, chuyển khoản, thẻ, ví điện tử hoặc phương thức khác. Có thể nhập mã giao dịch hoặc ghi chú để dò. Tên người thu cùng mã giao dịch chỉ hiển thị nội bộ. Nếu ghi nhầm, chọn **Hoàn tác đã thu** ở kỳ tương ứng trong mục **Đã thu**. Nhật ký giữ lịch sử thay đổi.
+4. Chủ chọn **Thuê tháng → Đối soát thu tiền** để lọc theo tháng thực thu ở Việt Nam, tòa, phương thức, mã hóa đơn, khách, phòng, mã giao dịch hoặc người thu. Tổng thu bao gồm điện, nước và dịch vụ. Báo cáo doanh thu vẫn chỉ tính tiền phòng sau giảm giá theo đêm ở.
 
 ### Tính tiền
 
 - Tổng = tiền phòng + (điện cuối − điện đầu) × đơn giá điện + nước + phí dịch vụ − giảm giá. Chỉ số điện là số nguyên kWh. Tiền nước cố định theo phòng hoặc nhân số người của kỳ. Giảm giá là số tiền VND. Không cho tổng âm.
 - Kỳ lẻ chia từng khoản cố định (gồm đơn giá nước, dịch vụ, giảm giá) theo số ngày thực tế / số ngày của kỳ đủ tháng rồi làm tròn đến đồng. Điện luôn theo số kWh thực dùng.
-- **Sửa hợp đồng** cập nhật các mục đơn giá hoặc số người vừa đổi cho mọi kỳ chưa chốt. **Đặt giá kỳ này** đặt trước đơn giá theo tháng cho đúng một kỳ. Khi chốt, có thể sửa trực tiếp số tiền của kỳ sau khi đã chia ngày. Các kỳ đã chốt giữ riêng chỉ số, giá, số người và tổng tiền.
+- **Sửa hợp đồng** cập nhật các mục đơn giá hoặc số người vừa đổi cho mọi kỳ chưa lập hóa đơn. **Đặt giá kỳ này** đặt trước đơn giá theo tháng cho đúng một kỳ. Khi lập hóa đơn, có thể sửa trực tiếp số tiền của kỳ sau khi đã chia ngày. Các kỳ đã lập hóa đơn giữ riêng chỉ số, giá, số người và tổng tiền.
 - Chỉ theo dõi đã thu đủ hoặc chưa thu. Ghi nhận thanh toán trong ứng dụng không thực hiện chuyển tiền.
 
 ## Booking

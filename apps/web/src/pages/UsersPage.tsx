@@ -193,7 +193,9 @@ function UserDialog({ employee, onClose }: { employee?: UserSummary; onClose: ()
           <fieldset className="space-y-2">
             <legend className="text-sm font-semibold">Tòa phụ trách</legend>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Chọn ít nhất một tòa. Quyền chỉ xem vẫn cho phép xem doanh thu của tòa đó.
+              Chọn ít nhất một tòa. <b>Chỉ xem</b> cho phép xem doanh thu và xuất hóa đơn đã lập.
+              {' '}<b>Vận hành</b> cho phép cả quản lý và lễ tân sửa số điện giữa hai kỳ, thu tiền và hoàn tác khoản thu.
+              Chỉ chủ đầu tư xem được bảng đối soát thu tiền.
             </p>
             {!properties.length && <p className="text-sm">Hãy thêm tòa trước khi phân công nhân viên.</p>}
             <div className="divide-y">

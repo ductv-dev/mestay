@@ -11,7 +11,7 @@ const prices: LeasePrices = {
   rent: 3_000_000, electricityRate: 3500, waterRate: 50_000, waterPerPerson: true, serviceFee: 80_000, discount: 100_000,
 };
 const bill = {
-  action: 'bill', version: 3, start: '2020-02-29', people: 2, prices, endMeter: 430, paid: false,
+  action: 'bill', version: 3, start: '2020-02-29', people: 2, prices, endMeter: 430,
 } satisfies LeaseChange;
 
 function setup() {
@@ -20,8 +20,8 @@ function setup() {
   const lease = { bookingId: booking.id, propertyId: booking.propertyId, tenantId: user.tenantId,
     initialMeter: 300, anchorDay: 31, ...prices };
   const periods = [
-    { start: booking.checkIn, end: bill.start, fullEnd: bill.start, startMeter: 300, endMeter: 400, total: 2_500_000, paidAt: null },
-    { start: bill.start, end: booking.checkOut, fullEnd: booking.checkOut, startMeter: null, endMeter: null, total: null, paidAt: null },
+    { bookingId: booking.id, start: booking.checkIn, end: bill.start, fullEnd: bill.start, startMeter: 300, endMeter: 400, total: 3_430_000, paidAt: null },
+    { bookingId: booking.id, start: bill.start, end: booking.checkOut, fullEnd: booking.checkOut, startMeter: null, endMeter: null, total: null, paidAt: null },
   ];
   const tx = {
     select: vi.fn().mockReturnThis(), from: vi.fn().mockReturnThis(), innerJoin: vi.fn().mockReturnThis(),
@@ -67,21 +67,118 @@ describe('Hợp đồng thuê tháng', () => {
     expect(audit.log).not.toHaveBeenCalled();
   });
 
-  it('không bỏ kỳ, sửa điện liên kỳ, chốt lại kỳ đã thu hay thu trước khi chốt', async () => {
+  it.each(['owner', 'manager', 'staff'] as const)('cho %s sửa điện hai kỳ, giữ giá riêng và lập lại đúng hai hóa đơn', async (role) => {
+    const { service, tx, audit, access, periods } = setup();
+    const operator = { ...user, role };
+    const first = periods[0]!;
+    const second = periods[1]!;
+    const sent = { sentAt: new Date(), confirmedAt: new Date(), invoiceLanguage: 'en' };
+    Object.assign(first, prices, sent, { people: 2 });
+    Object.assign(second, prices, sent, {
+      rent: 2_000_000, electricityRate: 4_000, people: 3, startMeter: 400, endMeter: 430, total: 2_250_000,
+      invoice: { number: 'MS-OLD', guestName: 'Mai', roomName: '101', propertyName: 'Nhà A' },
+    });
+    periods.push({
+      ...second, start: second.end, end: '2020-04-30', fullEnd: '2020-04-30',
+      startMeter: 430, endMeter: 450, total: 2_210_000,
+    });
+    const correction = { ...bill, start: first.start, endMeter: 410 };
+    await service.change(operator, 'booking', correction);
+    expect(access.assertPropertyAccess).toHaveBeenCalledWith(operator, 'property', 'write', tx);
+    const reset = { sentAt: null, confirmedAt: null, invoiceLanguage: null, paidAt: null };
+    expect(tx.set).toHaveBeenCalledTimes(3);
+    expect(tx.set).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      ...reset, startMeter: 300, endMeter: 410, total: 3_465_000,
+      invoice: expect.objectContaining({ number: 'MS-BOOKING-20200131-3' }),
+    }));
+    expect(tx.set).toHaveBeenNthCalledWith(2, {
+      ...reset, startMeter: 410, total: 2_210_000,
+      invoice: expect.objectContaining({ number: 'MS-BOOKING-20200229-3', guestName: 'Mai', roomName: '101' }),
+    });
+    expect(tx.set).toHaveBeenNthCalledWith(3, expect.objectContaining({ version: 4 }));
+    expect(audit.log).toHaveBeenCalledWith(tx, operator, expect.objectContaining({
+      snapshot: correction,
+      changes: expect.objectContaining({
+        'periods.2020-01-31.endMeter': [400, 410],
+        'periods.2020-02-29.startMeter': [400, 410],
+        'periods.2020-01-31.total': [3_430_000, 3_465_000],
+        'periods.2020-02-29.total': [2_250_000, 2_210_000],
+        'periods.2020-02-29.confirmedAt': [sent.confirmedAt.toISOString(), null],
+      }),
+    }));
+  });
+
+  it('không ghi kỳ nào nếu chỉ số vượt số cuối kỳ sau hoặc làm tổng kỳ sau âm', async () => {
+    const { service, tx, audit, periods } = setup();
+    const second = periods[1]!;
+    Object.assign(second, prices, { people: 2, startMeter: 400, endMeter: 430, total: 3_185_000 });
+    const correction = { ...bill, start: periods[0]!.start, endMeter: 431 };
+    await expect(service.change(user, 'booking', correction)).rejects.toThrow('430 kWh');
+    Object.assign(second, { discount: 3_200_000, total: 85_000 });
+    await expect(service.change(user, 'booking', { ...correction, endMeter: 430 })).rejects.toThrow('Giảm giá');
+    expect(tx.set).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('cho sửa riêng giá kỳ trước mà không đụng tới kỳ đã thu sau đó', async () => {
+    const { service, tx, periods } = setup();
+    Object.assign(periods[1]!, prices, { people: 2, startMeter: 400, endMeter: 430, total: 3_185_000, paidAt: new Date() });
+    await service.change(user, 'booking', {
+      ...bill, start: periods[0]!.start, endMeter: 400, prices: { ...prices, discount: 0 },
+    });
+    expect(tx.set).toHaveBeenCalledTimes(2);
+    expect(tx.set).toHaveBeenNthCalledWith(1, expect.objectContaining({ total: 3_530_000 }));
+    expect(tx.set).toHaveBeenNthCalledWith(2, expect.objectContaining({ version: 4 }));
+  });
+
+  it('không bỏ kỳ, sửa điện liên quan kỳ đã thu hay thu trước khi chốt', async () => {
     const { service, tx, periods } = setup();
     const first = periods[0]!;
     const second = periods[1]!;
     const invalid = (change: LeaseChange) =>
       expect(service.change(user, 'booking', change)).rejects.toBeInstanceOf(BadRequestException);
-    await invalid({ action: 'payment', start: bill.start, version: 3, paid: true });
+    await invalid({ action: 'payment', start: bill.start, version: 3, method: 'cash' });
     await invalid({ ...bill, endMeter: 399 });
     Object.assign(second, { startMeter: 400, total: 1, endMeter: 430, paidAt: new Date() });
-    await invalid({ ...bill, start: first.start, endMeter: 405 });
+    await expect(service.change(user, 'booking', { ...bill, start: first.start, endMeter: 405 }))
+      .rejects.toThrow('Kỳ sau đã thu tiền');
     await expect(service.change(user, 'booking', bill)).rejects.toBeInstanceOf(ConflictException);
     Object.assign(first, { total: null, endMeter: null });
     Object.assign(second, { total: null, startMeter: null, endMeter: null, paidAt: null });
     await invalid(bill);
     expect(tx.set).not.toHaveBeenCalled();
+  });
+
+  it('yêu cầu gửi và xác nhận trước khi thu, lưu người thu, phương thức và mã đối soát', async () => {
+    const { service, tx, periods } = setup();
+    const change = (body: LeaseChange) => service.change(user, 'booking', body);
+    const target = { start: bill.start, version: bill.version };
+    const payment = { ...target, action: 'payment', method: 'transfer', reference: 'GD-231' } as const;
+    const confirm = { ...target, action: 'confirm' } as const;
+    const period = periods[1]!;
+    Object.assign(period, { total: 100000 });
+    await expect(change(confirm)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(change(payment)).rejects.toBeInstanceOf(BadRequestException);
+    await change({ ...target, action: 'sent', language: 'ru' });
+    expect(tx.set).toHaveBeenCalledWith(expect.objectContaining({ invoiceLanguage: 'ru', sentAt: expect.any(Date) }));
+    Object.assign(period, { sentAt: new Date() });
+    await expect(change(payment)).rejects.toBeInstanceOf(BadRequestException);
+    await change(confirm);
+    expect(tx.set).toHaveBeenCalledWith({ confirmedAt: expect.any(Date) });
+    Object.assign(period, { confirmedAt: new Date() });
+    await change(payment);
+    expect(tx.set).toHaveBeenCalledWith({
+      paidAt: expect.any(Date), paymentMethod: 'transfer', paymentReference: 'GD-231', collectedBy: user.fullName,
+    });
+    Object.assign(period, { paidAt: new Date() });
+    await expect(change(payment)).rejects.toBeInstanceOf(ConflictException);
+    await change({ ...target, action: 'undoPayment' });
+    expect(tx.set).toHaveBeenCalledWith({ paidAt: null, paymentMethod: null, paymentReference: null, collectedBy: null });
+    Object.assign(period, { paidAt: null });
+    await change(bill);
+    expect(tx.set).toHaveBeenCalledWith(expect.objectContaining({
+      invoice: expect.objectContaining({ number: expect.any(String) }), sentAt: null, confirmedAt: null, invoiceLanguage: null,
+    }));
   });
 
   it('gia hạn giữ ngày 31, chia kỳ lẻ và trả lỗi 409 khi trùng lịch', async () => {

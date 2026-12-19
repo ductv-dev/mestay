@@ -4,6 +4,8 @@ import type {
   BookingKind,
   ChannelIconKey,
   IcalFeedStatus,
+  InvoiceLanguage,
+  PaymentMethod,
   PropertyAccess,
   RateMode,
   RentalMode,
@@ -255,7 +257,26 @@ export interface LeaseSummary {
   nextDue: string | null;
   unpaidAmount: number;
   unpaidCount: number;
+  pendingCount: number;
   dueCount: number;
+}
+
+export interface InvoiceHeader {
+  number: string;
+  issuedOn: string | null;
+  propertyName: string;
+  roomName: string;
+  guestName: string;
+}
+
+export interface LeasePayment extends InvoiceHeader {
+  start: string;
+  lastDay: string;
+  total: number;
+  paidAt: string;
+  paymentMethod: PaymentMethod | null;
+  paymentReference: string | null;
+  collectedBy: string | null;
 }
 
 export interface LeasePeriod {
@@ -268,6 +289,13 @@ export interface LeasePeriod {
   startMeter: number | null;
   endMeter: number | null;
   total: number | null;
+  invoice: InvoiceHeader | null;
+  invoiceLanguage: InvoiceLanguage | null;
+  sentAt: string | null;
+  confirmedAt: string | null;
+  paymentMethod: PaymentMethod | null;
+  paymentReference: string | null;
+  collectedBy: string | null;
   paidAt: string | null;
 }
 

@@ -1,9 +1,10 @@
 import {
-  and, asc, bookings, desc, eq, gte, isNull, leasePeriods, leases, properties, rooms, sql,
-  type Database, type DbExecutor,
+  and, asc, bookings, desc, eq, gte, isNotNull, isNull, leasePeriods, leases, properties, rooms, sql,
+  type AuditChanges, type Database, type DbExecutor,
 } from '@mestay/db';
 import {
-  diffDays, leaseBill, leaseSchedule, periodPrices, todayIso,
+  addDays, diffDays, lastBillingDay, leaseBill, leaseSchedule, nextLeaseBill, periodPrices, todayIso,
+  type InvoiceHeader, type LeasePayment, type LeasePaymentsQuery,
   type LeaseChange, type LeaseContact, type LeaseDetail, type LeaseInput, type LeasePrices, type LeaseSummary,
 } from '@mestay/shared';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
@@ -16,7 +17,8 @@ import { DB } from '../db/db.module';
 
 type Period = typeof leasePeriods.$inferSelect;
 type Scope = { bookingId: string; propertyId: string; tenantId: string };
-type PeriodChange = Extract<LeaseChange, { action: 'prices' | 'bill' | 'payment' }>;
+type PeriodChange = Extract<LeaseChange, { start: string }>;
+type InvoiceNames = Pick<InvoiceHeader, 'guestName' | 'roomName' | 'propertyName'>;
 
 const leaseJoin = and(
   eq(leases.bookingId, bookings.id), eq(leases.tenantId, bookings.tenantId),
@@ -44,31 +46,88 @@ function nextAnchor(periods: Period[], anchorDay: number) {
   return last.end === last.fullEnd ? anchorDay : Number(last.end.slice(8));
 }
 
-function periodValues(change: PeriodChange, periods: Period[], initialMeter: number) {
-  const index = periods.findIndex((period) => period.start === change.start);
-  const period = periods[index];
-  if (!period) throw new BadRequestException('Không tìm thấy kỳ thu');
+function invoiceHeader(bookingId: string, start: string, names: InvoiceNames, version?: number): InvoiceHeader {
+  const prefix = bookingId.replaceAll('-', '').slice(0, 12).toUpperCase();
+  return {
+    guestName: names.guestName, roomName: names.roomName, propertyName: names.propertyName,
+    number: `MS-${prefix}-${start.replaceAll('-', '')}-${version ?? 0}`,
+    issuedOn: version ? todayIso() : null,
+  };
+}
+
+function newInvoice(period: Period, names: InvoiceNames, version: number) {
+  return {
+    invoice: invoiceHeader(period.bookingId, period.start, names, version),
+    invoiceLanguage: null, sentAt: null, confirmedAt: null, paidAt: null,
+  };
+}
+
+function periodValues(
+  change: PeriodChange, period: Period, startMeter: number | null, names: InvoiceNames, user: TenantUser,
+) {
   if (change.action === 'prices') {
-    if (period.total !== null) throw new ConflictException('Kỳ đã chốt, không thể đổi đơn giá dự kiến');
+    if (period.total !== null) throw new ConflictException('Kỳ đã lập hóa đơn, không thể đổi đơn giá dự kiến');
     return { ...change.prices, people: change.people };
   }
-  const paidAt = change.paid ? new Date() : null;
+  if (change.action === 'undoPayment') {
+    if (!period.paidAt) throw new ConflictException('Kỳ này chưa thu tiền');
+    return { paidAt: null, paymentMethod: null, paymentReference: null, collectedBy: null };
+  }
+  if (period.paidAt) throw new ConflictException('Kỳ này đã thu tiền. Hãy hoàn tác đã thu trước khi sửa.');
+  if (change.action !== 'bill' && period.total === null) throw new BadRequestException('Cần lập hóa đơn trước');
+  if (change.action === 'sent') {
+    if (period.confirmedAt) throw new ConflictException('Khách đã xác nhận hóa đơn này');
+    return {
+      invoice: period.invoice ?? invoiceHeader(period.bookingId, period.start, names),
+      sentAt: new Date(), invoiceLanguage: change.language,
+    };
+  }
+  if (change.action === 'confirm') {
+    if (!period.sentAt) throw new BadRequestException('Cần gửi hóa đơn cho khách trước');
+    if (period.confirmedAt) throw new ConflictException('Hóa đơn đã được xác nhận');
+    return { confirmedAt: new Date() };
+  }
   if (change.action === 'payment') {
-    if (period.total === null) throw new BadRequestException('Cần chốt tiền trước khi ghi nhận thanh toán');
-    if (!!period.paidAt === change.paid) throw new ConflictException('Trạng thái thanh toán đã thay đổi');
-    return { paidAt };
+    if (!period.confirmedAt) throw new BadRequestException('Chỉ thu tiền sau khi khách xác nhận hóa đơn');
+    return {
+      paidAt: new Date(), paymentMethod: change.method, paymentReference: change.reference || null,
+      collectedBy: user.fullName,
+    };
   }
-  if (period.paidAt) throw new ConflictException('Kỳ đã thu tiền, không thể sửa');
-  if (period.end > todayIso()) throw new BadRequestException('Chưa đến ngày chốt kỳ này');
-  const startMeter = index === 0 ? initialMeter : periods[index - 1]!.endMeter;
+  if (lastBillingDay(period.end) > todayIso()) throw new BadRequestException('Chưa đến ngày lập hóa đơn kỳ này');
   if (startMeter === null) throw new BadRequestException('Vui lòng chốt điện kỳ trước');
-  const next = periods[index + 1];
-  if (next && next.startMeter !== null && next.startMeter !== change.endMeter) {
-    throw new BadRequestException('Kỳ sau đã chốt, không thể thay đổi chỉ số điện');
-  }
   const { total, error } = leaseBill(change.prices, change.people, startMeter, change.endMeter);
   if (error) throw new BadRequestException(error);
-  return { ...change.prices, people: change.people, startMeter, endMeter: change.endMeter, total, paidAt };
+  return {
+    ...change.prices, people: change.people, startMeter, endMeter: change.endMeter, total,
+    ...newInvoice(period, names, change.version),
+  };
+}
+
+function periodUpdates(
+  change: PeriodChange, periods: Period[], initialMeter: number, names: InvoiceNames, user: TenantUser,
+) {
+  const index = periods.findIndex((item) => item.start === change.start);
+  const period = periods[index];
+  if (!period) throw new BadRequestException('Không tìm thấy kỳ thu');
+  const startMeter = index === 0 ? initialMeter : periods[index - 1]!.endMeter;
+  const updates: { period: Period; values: Partial<Period> }[] = [
+    { period, values: periodValues(change, period, startMeter, names, user) },
+  ];
+  const next = periods[index + 1];
+  if (change.action !== 'bill' || !next) return updates;
+  const recalculated = nextLeaseBill({ ...next, prices: pricesOf(next) }, change.endMeter);
+  if (!recalculated) return updates;
+  if (next.paidAt) throw new ConflictException('Kỳ sau đã thu tiền. Hãy hoàn tác đã thu ở kỳ sau trước khi sửa điện.');
+  if (recalculated.error) throw new BadRequestException(recalculated.error);
+  updates.push({
+    period: next,
+    values: {
+      startMeter: change.endMeter, total: recalculated.total,
+      ...newInvoice(next, next.invoice ?? names, change.version),
+    },
+  });
+  return updates;
 }
 
 @Injectable()
@@ -88,10 +147,11 @@ export class LeasesService {
       guestName: sql<string>`coalesce(${bookings.guestName}, '')`,
       guestPhone: sql<string>`coalesce(${bookings.guestPhone}, '')`,
       checkIn: bookings.checkIn, checkOut: bookings.checkOut, rent: leases.rent,
-      nextDue: sql<string | null>`min(${leasePeriods.end}) filter (where ${leasePeriods.total} is null)::text`,
-      dueCount: sql<number>`count(*) filter (where ${leasePeriods.total} is null and ${leasePeriods.end} <= ${todayIso()})::int`,
-      unpaidCount: sql<number>`count(${leasePeriods.total}) filter (where ${leasePeriods.paidAt} is null)::int`,
-      unpaidAmount: sql<number>`coalesce(sum(${leasePeriods.total}) filter (where ${leasePeriods.paidAt} is null), 0)::float8`,
+      nextDue: sql<string | null>`min(${leasePeriods.end} - 1) filter (where ${leasePeriods.total} is null)::text`,
+      dueCount: sql<number>`count(*) filter (where ${leasePeriods.total} is null and ${leasePeriods.end} <= ${addDays(todayIso(), 1)})::int`,
+      pendingCount: sql<number>`count(${leasePeriods.total}) filter (where ${leasePeriods.paidAt} is null and ${leasePeriods.confirmedAt} is null)::int`,
+      unpaidCount: sql<number>`count(${leasePeriods.confirmedAt}) filter (where ${leasePeriods.paidAt} is null)::int`,
+      unpaidAmount: sql<number>`coalesce(sum(${leasePeriods.total}) filter (where ${leasePeriods.paidAt} is null and ${leasePeriods.confirmedAt} is not null), 0)::float8`,
     }).from(bookings)
       .innerJoin(leases, leaseJoin)
       .innerJoin(rooms, and(eq(rooms.id, bookings.roomId), eq(rooms.tenantId, user.tenantId)))
@@ -106,6 +166,34 @@ export class LeasesService {
       ))
       .groupBy(bookings.id, rooms.name, properties.name, leases.rent)
       .orderBy(desc(bookings.checkOut), asc(properties.name), asc(rooms.name));
+  }
+
+  async payments(user: TenantUser, query: LeasePaymentsQuery): Promise<LeasePayment[]> {
+    const scope = await this.access.resolvePropertyFilter(user, query.propertyId);
+    const from = query.month + '-01';
+    const rows = await this.db.select({
+      bookingId: bookings.id, guestName: bookings.guestName, propertyName: properties.name, roomName: rooms.name,
+      invoice: leasePeriods.invoice, start: leasePeriods.start, end: leasePeriods.end, total: leasePeriods.total,
+      paidAt: leasePeriods.paidAt, paymentMethod: leasePeriods.paymentMethod,
+      paymentReference: leasePeriods.paymentReference, collectedBy: leasePeriods.collectedBy,
+    }).from(leasePeriods)
+      .innerJoin(bookings, and(eq(bookings.id, leasePeriods.bookingId), eq(bookings.tenantId, user.tenantId),
+        eq(bookings.propertyId, leasePeriods.propertyId), occupying()))
+      .innerJoin(rooms, and(eq(rooms.id, bookings.roomId), eq(rooms.tenantId, user.tenantId)))
+      .innerJoin(properties, and(eq(properties.id, bookings.propertyId), eq(properties.tenantId, user.tenantId)))
+      .where(and(
+        eq(leasePeriods.tenantId, user.tenantId), this.access.propertyCondition(leasePeriods.propertyId, scope),
+        isNotNull(leasePeriods.paidAt),
+        sql`${leasePeriods.paidAt} >= (${from}::timestamp at time zone 'Asia/Ho_Chi_Minh')`,
+        sql`${leasePeriods.paidAt} < ((${from}::timestamp + interval '1 month') at time zone 'Asia/Ho_Chi_Minh')`,
+      )).orderBy(desc(leasePeriods.paidAt));
+    return rows.map((row) => ({
+      ...(row.invoice ?? invoiceHeader(row.bookingId, row.start, {
+        guestName: row.guestName!, propertyName: row.propertyName, roomName: row.roomName,
+      })),
+      start: row.start, lastDay: lastBillingDay(row.end), total: row.total!, paidAt: row.paidAt!.toISOString(),
+      paymentMethod: row.paymentMethod, paymentReference: row.paymentReference, collectedBy: row.collectedBy,
+    }));
   }
 
   private async load(tx: DbExecutor, user: TenantUser, id: string, filter: string[] | null, write: boolean) {
@@ -145,6 +233,12 @@ export class LeasesService {
         monthlyPrices: period.total === null ? pricesOf(period) : null,
         startMeter: index === 0 ? lease.initialMeter : periods[index - 1]!.endMeter,
         endMeter: period.endMeter, total: period.total, paidAt: period.paidAt?.toISOString() ?? null,
+        invoice: period.total === null ? null : period.invoice ?? invoiceHeader(id, period.start, {
+          guestName: booking.guestName!, roomName, propertyName,
+        }),
+        invoiceLanguage: period.invoiceLanguage, sentAt: period.sentAt?.toISOString() ?? null,
+        confirmedAt: period.confirmedAt?.toISOString() ?? null,
+        paymentMethod: period.paymentMethod, paymentReference: period.paymentReference, collectedBy: period.collectedBy,
       })),
     };
   }
@@ -183,7 +277,7 @@ export class LeasesService {
     const filter = await this.access.propertyScope(user);
     try {
       return await this.db.transaction(async (tx) => {
-        const { booking, lease, periods, active } = await this.load(tx, user, id, filter, true);
+        const { booking, lease, periods, active, propertyName, roomName } = await this.load(tx, user, id, filter, true);
         const { propertyId, tenantId } = booking;
         await this.access.assertPropertyAccess(user, propertyId, 'write', tx);
         if (booking.version !== change.version) {
@@ -194,12 +288,12 @@ export class LeasesService {
         const periodTarget = periodFilter(scope);
         const patch: Partial<typeof bookings.$inferInsert> = { version: booking.version + 1, updatedById: user.id };
         const lastBilled = periods.findLast((period) => period.total !== null);
-        let changes = null;
+        let changes: AuditChanges | null = null;
 
         switch (change.action) {
           case 'edit': {
             if (lastBilled && change.initialMeter !== lease.initialMeter) {
-              throw new BadRequestException('Đã chốt tiền, không thể đổi chỉ số điện ban đầu');
+              throw new BadRequestException('Đã lập hóa đơn, không thể đổi chỉ số điện ban đầu');
             }
             const { contact, initialMeter, prices } = change;
             Object.assign(patch, bookingContact(contact));
@@ -232,7 +326,7 @@ export class LeasesService {
           case 'shorten': {
             const end = change.checkOut;
             if (end <= booking.checkIn || end >= booking.checkOut || (lastBilled && end < lastBilled.end)) {
-              throw new BadRequestException('Ngày trả sớm phải trong hợp đồng và không được cắt kỳ đã chốt');
+              throw new BadRequestException('Ngày trả sớm phải trong hợp đồng và không được cắt kỳ đã lập hóa đơn');
             }
             patch.checkOut = end;
             await tx.delete(leasePeriods).where(and(periodTarget, isNull(leasePeriods.total), gte(leasePeriods.start, end)));
@@ -245,17 +339,31 @@ export class LeasesService {
             break;
           }
           case 'cancel': {
-            if (lastBilled) throw new ConflictException('Đã chốt tiền. Hãy dùng trả phòng sớm.');
+            if (lastBilled) throw new ConflictException('Đã lập hóa đơn. Hãy dùng trả phòng sớm.');
             Object.assign(patch, { deletedAt: new Date(), deletedById: user.id, deleteReason: change.reason });
             changes = diffRecords(booking, patch);
             break;
           }
           case 'prices':
+          case 'sent':
+          case 'confirm':
           case 'payment':
+          case 'undoPayment':
           case 'bill': {
-            const values = periodValues(change, periods, lease.initialMeter);
-            await tx.update(leasePeriods).set(values).where(and(periodTarget, eq(leasePeriods.start, change.start)));
-            changes = diffRecords(periods.find((period) => period.start === change.start)!, values);
+            const updates = periodUpdates(change, periods, lease.initialMeter, {
+              guestName: booking.guestName!, roomName, propertyName,
+            }, user);
+            for (const { period, values } of updates) {
+              await tx.update(leasePeriods).set(values).where(and(periodTarget, eq(leasePeriods.start, period.start)));
+              const diff = diffRecords(period, values);
+              if (updates.length === 1) changes = diff;
+              else {
+                changes ??= {};
+                for (const [field, pair] of Object.entries(diff ?? {})) {
+                  changes[`periods.${period.start}.${field}`] = pair;
+                }
+              }
+            }
             break;
           }
         }

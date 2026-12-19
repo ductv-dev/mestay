@@ -16,6 +16,13 @@ export const BOOKING_KINDS = ['reservation', 'block', 'monthly'] as const;
 export type BookingKind = (typeof BOOKING_KINDS)[number];
 
 export const RENTAL_MODES = ['daily', 'monthly', 'flexible'] as const;
+export const INVOICE_LANGUAGES = ['vi', 'ru', 'en', 'zh', 'ko'] as const;
+export type InvoiceLanguage = (typeof INVOICE_LANGUAGES)[number];
+export const PAYMENT_METHODS = ['cash', 'transfer', 'card', 'wallet', 'other'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
+  cash: 'Tiền mặt', transfer: 'Chuyển khoản', card: 'Thẻ', wallet: 'Ví điện tử', other: 'Khác',
+};
 export type RentalMode = (typeof RENTAL_MODES)[number];
 export const RENTAL_LABELS: Record<RentalMode, string> = {
   daily: 'Theo ngày',

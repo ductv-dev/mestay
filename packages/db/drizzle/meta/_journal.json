@@ -50,6 +50,13 @@
       "when": 1797694802836,
       "tag": "0006_monthly_leases",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797697238480,
+      "tag": "0007_lease_invoices",
+      "breakpoints": true
     }
   ]
 }

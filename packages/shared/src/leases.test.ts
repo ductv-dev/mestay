@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addLeaseMonths, leaseBill, leaseSchedule, periodPrices } from './leases';
+import { addLeaseMonths, lastBillingDay, leaseBill, leaseSchedule, nextLeaseBill, periodPrices } from './leases';
 import { bookingInputSchema, leaseChangeSchema, leaseInputSchema, roomInputSchema } from './schemas';
 
 const prices = {
@@ -13,6 +13,13 @@ const input = {
 };
 
 describe('Kỳ thuê tháng', () => {
+  it('tính đến hết ngày trước kỳ sau mà không đổi ngày trả phòng', () => {
+    expect(leaseSchedule('2026-08-09', '2026-10-09').map(({ start, end }) => [start, lastBillingDay(end)]))
+      .toEqual([['2026-08-09', '2026-09-08'], ['2026-09-09', '2026-10-08']]);
+    expect(lastBillingDay('2028-03-01')).toBe('2028-02-29');
+    expect(lastBillingDay('2027-01-01')).toBe('2026-12-31');
+  });
+
   it('giữ ngày gốc khi đi qua tháng ngắn và năm nhuận', () => {
     expect(addLeaseMonths('2027-12-31', 2)).toBe('2028-02-29');
     expect(addLeaseMonths('2028-02-29', 1, 31)).toBe('2028-03-31');
@@ -33,6 +40,16 @@ describe('Kỳ thuê tháng', () => {
     expect(prices.rent).toBe(3_100_000);
   });
 
+  it('chỉ tính lại kỳ sau đã có số cuối khi thay đổi số đầu, kể cả kỳ lẻ dùng 0 kWh', () => {
+    const partial = periodPrices(prices, leaseSchedule('2026-03-01', '2026-03-06')[0]!);
+    const next = { prices: partial, people: 2, startMeter: 100, endMeter: 120 };
+    expect(nextLeaseBill(next, 100)).toBeNull();
+    expect(nextLeaseBill({ ...next, endMeter: null }, 115)).toBeNull();
+    expect(nextLeaseBill(next, 120)).toMatchObject({ usage: 0, total: 540_000, error: null });
+    expect(nextLeaseBill(next, 90)).toMatchObject({ usage: 30, total: 645_000, error: null });
+    expect(nextLeaseBill(next, 121)?.error).toContain('120 kWh');
+  });
+
   it('chặn chỉ số lùi, tiền âm và tổng vượt giới hạn lưu trữ', () => {
     expect(leaseBill(prices, 2, 120, 100).error).toBeTruthy();
     expect(leaseBill({ ...prices, discount: 5_000_000 }, 2, 100, 100).error).toBeTruthy();
@@ -46,8 +63,14 @@ describe('Kỳ thuê tháng', () => {
     expect(leaseInputSchema.safeParse({ ...input, checkOut: input.checkIn }).success).toBe(false);
     expect(leaseInputSchema.safeParse({ ...input, initialMeter: -1 }).success).toBe(false);
     expect(leaseInputSchema.safeParse({ ...input, contact: { ...input.contact, people: 0 } }).success).toBe(false);
-    const bill = { action: 'bill', version: 1, start: input.checkIn, endMeter: 120, people: 2, prices, paid: true };
+    const bill = { action: 'bill', version: 1, start: input.checkIn, endMeter: 120, people: 2, prices };
     expect(leaseChangeSchema.safeParse(bill).success).toBe(true);
+    expect(leaseChangeSchema.safeParse({ ...bill, paid: true }).success).toBe(false);
+    const payment = { action: 'payment', version: 2, start: input.checkIn };
+    expect(leaseChangeSchema.safeParse(payment).success).toBe(false);
+    expect(leaseChangeSchema.safeParse({ ...payment, method: 'invalid' }).success).toBe(false);
+    expect(leaseChangeSchema.parse({ ...payment, method: 'transfer', reference: ' TX123 ' }))
+      .toEqual({ ...payment, method: 'transfer', reference: 'TX123' });
     expect(leaseChangeSchema.safeParse({ ...bill, total: 0 }).success).toBe(false);
     expect(leaseChangeSchema.safeParse({ ...bill, prices: { ...prices, rent: 0.5 } }).success).toBe(false);
   });

@@ -1,11 +1,14 @@
 import {
   BOOKING_KINDS,
   ICAL_FEED_STATUSES,
+  INVOICE_LANGUAGES,
+  PAYMENT_METHODS,
   PROPERTY_ACCESS,
   RATE_MODES,
   RENTAL_MODES,
   ROLES,
   type LeaseContact,
+  type InvoiceHeader,
 } from '@mestay/shared';
 import { relations, sql } from 'drizzle-orm';
 import {
@@ -40,6 +43,8 @@ export const roleEnum = pgEnum('user_role', ROLES);
 export const propertyAccessEnum = pgEnum('property_access', PROPERTY_ACCESS);
 export const bookingKindEnum = pgEnum('booking_kind', BOOKING_KINDS);
 export const rentalModeEnum = pgEnum('rental_mode', RENTAL_MODES);
+export const invoiceLanguageEnum = pgEnum('invoice_language', INVOICE_LANGUAGES);
+export const paymentMethodEnum = pgEnum('payment_method', PAYMENT_METHODS);
 export const rateModeEnum = pgEnum('rate_mode', RATE_MODES);
 export const icalFeedStatusEnum = pgEnum('ical_feed_status', ICAL_FEED_STATUSES);
 
@@ -444,11 +449,28 @@ export const leasePeriods = pgTable('lease_periods', {
   startMeter: integer('start_meter'),
   endMeter: integer('end_meter'),
   total: money('total'),
+  invoice: jsonb('invoice').$type<InvoiceHeader>(),
+  invoiceLanguage: invoiceLanguageEnum('invoice_language'),
+  sentAt: ts('sent_at'),
+  confirmedAt: ts('confirmed_at'),
+  paymentMethod: paymentMethodEnum('payment_method'),
+  paymentReference: text('payment_reference'),
+  collectedBy: text('collected_by'),
   paidAt: ts('paid_at'),
 }, (table) => [
   primaryKey({ columns: [table.bookingId, table.start] }),
   index('lease_periods_due_idx').on(table.tenantId, table.propertyId, table.end).where(sql`${table.paidAt} is null`),
   check('lease_periods_dates_check', sql`${table.start} < ${table.end} and ${table.end} <= ${table.fullEnd}`),
+  check('lease_periods_invoice_check', sql`
+    (${table.invoice} is null or ${table.total} is not null)
+    and (${table.sentAt} is null) = (${table.invoiceLanguage} is null)
+    and (${table.sentAt} is null or ${table.invoice} is not null)
+    and (${table.confirmedAt} is null or ${table.sentAt} is not null)
+    and (${table.paidAt} is null or ${table.invoice} is null or
+      (${table.confirmedAt} is not null and ${table.paymentMethod} is not null and ${table.collectedBy} is not null))
+    and (${table.paidAt} is not null or
+      (${table.paymentMethod} is null and ${table.paymentReference} is null and ${table.collectedBy} is null))
+  `),
   check('lease_periods_prices_check', sql`${table.people} > 0 and ${table.rent} >= 0 and ${table.electricityRate} >= 0
     and ${table.waterRate} >= 0 and ${table.serviceFee} >= 0 and ${table.discount} >= 0`),
   check('lease_periods_bill_check', sql`(

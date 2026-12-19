@@ -36,10 +36,11 @@
 | DELETE | `/bookings/:id` | Tenant (edit) | Xóa mềm (cũng là hủy booking); body `bookingReasonSchema` (`reason?`) không bắt buộc; 204 |
 | POST | `/bookings/:id/restore` | owner | Khôi phục booking đã xóa; 409 nếu phòng đã có booking khác |
 | PUT | `/bookings/:id/closures/:channelId` | Tenant (edit) | `bookingClosureSchema` (`closed`): đánh dấu đã khóa lịch trên kênh đó |
-| GET | `/leases` | Tenant | `LeaseSummary[]` gồm lịch đến hạn `nextDue`, số kỳ cần chốt `dueCount`, số kỳ và tổng tiền đã chốt chưa thu `unpaidCount`, `unpaidAmount`. |
-| GET | `/leases/:id` | Tenant | `LeaseDetail` kèm `readOnly`, hồ sơ, đơn giá và các kỳ. `id` là UUID booking. |
+| GET | `/leases` | Tenant | `LeaseSummary[]` gồm ngày cuối kỳ cần lập hóa đơn `nextDue`, số kỳ đến hạn `dueCount`, số hóa đơn chưa xác nhận `pendingCount`, số kỳ và tổng tiền đã chốt chưa thu `unpaidCount`, `unpaidAmount`. |
+| GET | `/leases/payments` | owner | Query `month=YYYY-MM`, `propertyId?`. Trả `LeasePayment[]` theo tháng thực thu tại Việt Nam, có mã hóa đơn, kỳ, khách, tòa, phòng, tổng, phương thức, mã tham chiếu, thời điểm và người thu. |
+| GET | `/leases/:id` | Tenant | `LeaseDetail` kèm `readOnly`, hồ sơ, đơn giá và các kỳ. `id` là UUID booking. `period.end` là mốc loại trừ, ngày cuối ghi trên hóa đơn là `lastBillingDay(period.end)`. |
 | POST | `/leases` | Tenant (edit) | `leaseInputSchema` gồm `roomId`, `checkIn`, `checkOut`, `initialMeter`, `contact`, `prices`. Trả `{ id }`. |
-| PATCH | `/leases/:id` | Tenant (edit) | `leaseChangeSchema` bắt buộc `version` và `action` thuộc `edit`, `extend`, `shorten`, `prices`, `bill`, `payment`, `cancel`. Trả `{ id }` hoặc 409 nếu trùng lịch hay phiên bản đã đổi. |
+| PATCH | `/leases/:id` | Tenant (edit) | `leaseChangeSchema` bắt buộc `version` và `action` thuộc `edit`, `extend`, `shorten`, `prices`, `bill`, `sent`, `confirm`, `payment`, `undoPayment`, `cancel`. Trả `{ id }` hoặc 409 nếu trùng lịch hay phiên bản đã đổi. |
 | GET | `/calendar/rooms` | Tenant | `CalendarProperty[]` gồm các tòa và phòng đang hoạt động trong phạm vi được phân, kèm `readOnly` trên từng tòa, `rentalMode` trên từng phòng. Không tải booking. |
 | GET | `/calendar` | Tenant | Query `dateRangeQuerySchema` → `CalendarResponse` (tòa → phòng đang hoạt động, booking còn chiếm phòng, số kênh chưa khóa) |
 | GET | `/reports/revenue` | Tenant | Query `dateRangeQuerySchema` → `RevenueReport` (`byChannel`, `byProperty`) |
@@ -57,6 +58,15 @@
 | PATCH | `/admin/channels/:id` | super_admin | `salesChannelUpdateSchema` (không đổi được `code`) |
 | GET | `/ical/rooms/:token.ics` | Công khai | Lịch iCal của phòng; `?channel=<mã kênh>` để bỏ booking kéo về từ kênh đó |
 
-`Tenant (edit)`: cần quyền vận hành trên tòa; người chỉ được xem tòa nhận 403.
+### Hóa đơn thuê tháng
+
+Gửi từng thao tác qua `PATCH /leases/:id` kèm ngày đầu kỳ `start` và phiên bản hiện tại. Đọc lại chi tiết sau mỗi lần ghi.
+
+1. `bill` nhận `endMeter`, `prices` và `people`. Máy chủ tính tổng, tạo mã hóa đơn. Lập lại trước khi thu sẽ xóa dấu gửi và xác nhận của bản cũ. Khi đổi `endMeter` và kỳ liền sau đã lập hóa đơn, máy chủ cập nhật cả `startMeter`, tổng, mã và trạng thái gửi, xác nhận của kỳ sau trong cùng giao dịch. Kỳ sau giữ số cuối, số người và giá thực tế. Hợp đồng tăng `version` một lần. Nếu chỉ số hoặc tổng tiền của một trong hai kỳ không hợp lệ, trả 400. Nếu kỳ cần sửa đã thu, trả 409 và yêu cầu `undoPayment` ở kỳ đó trước.
+2. `sent` ghi nhận nhân viên đã gửi bên ngoài, kèm `language` thuộc `vi`, `ru`, `en`, `zh`, `ko`.
+3. `confirm` ghi nhận khách đã xác nhận hóa đơn vừa gửi.
+4. `payment` bắt buộc `method` thuộc `cash`, `transfer`, `card`, `wallet`, `other`. `reference` tùy chọn tối đa 160 ký tự. `undoPayment` hoàn tác thu.
+
+Chủ đầu tư, quản lý và lễ tân có quyền vận hành tòa đều được thực hiện các thao tác trên, gồm sửa số điện giữa hai kỳ và hoàn tác thu. Người chỉ được xem tòa nhận 403 khi ghi. Chỉ chủ đầu tư truy cập được `GET /leases/payments`.
 
 Khoảng ngày trong query tối đa 400 ngày.

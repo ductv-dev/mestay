@@ -1,0 +1,186 @@
+import {
+  lastBillingDay, leaseBill, PAYMENT_LABELS, type InvoiceLanguage, type LeasePeriod, type PaymentMethod,
+} from '@mestay/shared';
+
+export const languageNames: Record<InvoiceLanguage, string> = {
+  vi: 'Tiếng Việt', ru: 'Tiếng Nga', en: 'Tiếng Anh', zh: 'Tiếng Trung (giản thể)', ko: 'Tiếng Hàn',
+};
+
+interface Translation {
+  title: string;
+  guest: string;
+  room: string;
+  period: string;
+  issued: string;
+  rent: string;
+  meter: string;
+  electricity: string;
+  water: string;
+  people: string;
+  fee: string;
+  discount: string;
+  total: string;
+  paid: string;
+  request: string;
+  confirmed: string;
+  methods: Record<PaymentMethod, string>;
+}
+
+const translations: Record<InvoiceLanguage, Translation> = {
+  vi: {
+    title: 'Hóa đơn thuê phòng', guest: 'Người thuê', room: 'Phòng', period: 'Kỳ thuê', issued: 'Ngày lập',
+    rent: 'Tiền phòng', meter: 'Chỉ số điện', electricity: 'Tiền điện', water: 'Tiền nước', people: 'người',
+    fee: 'Phí dịch vụ', discount: 'Giảm giá', total: 'Tổng thanh toán', paid: 'Đã thanh toán',
+    request: 'Vui lòng kiểm tra và xác nhận các khoản phí trong hóa đơn này.',
+    confirmed: 'Bạn đã xác nhận hóa đơn. Vui lòng thanh toán số tiền trên.', methods: PAYMENT_LABELS,
+  },
+  ru: {
+    title: 'Счёт за аренду', guest: 'Арендатор', room: 'Номер', period: 'Период аренды', issued: 'Дата счёта',
+    rent: 'Арендная плата', meter: 'Показания счётчика', electricity: 'Электроэнергия', water: 'Вода', people: 'чел.',
+    fee: 'Обслуживание', discount: 'Скидка', total: 'Итого к оплате', paid: 'Оплачено',
+    request: 'Пожалуйста, проверьте и подтвердите начисления по этому счёту.',
+    confirmed: 'Вы подтвердили счёт. Пожалуйста, оплатите указанную сумму.',
+    methods: { cash: 'Наличные', transfer: 'Банковский перевод', card: 'Карта', wallet: 'Электронный кошелёк', other: 'Другое' },
+  },
+  en: {
+    title: 'Rental invoice', guest: 'Tenant', room: 'Room', period: 'Rental period', issued: 'Issue date',
+    rent: 'Rent', meter: 'Meter readings', electricity: 'Electricity', water: 'Water', people: 'people',
+    fee: 'Service fee', discount: 'Discount', total: 'Total due', paid: 'Paid',
+    request: 'Please review and confirm the charges on this invoice.',
+    confirmed: 'You have confirmed this invoice. Please pay the amount shown above.',
+    methods: { cash: 'Cash', transfer: 'Bank transfer', card: 'Card', wallet: 'E-wallet', other: 'Other' },
+  },
+  zh: {
+    title: '租房账单', guest: '租客', room: '房号', period: '租赁期间', issued: '开单日期',
+    rent: '房租', meter: '电表读数', electricity: '电费', water: '水费', people: '人',
+    fee: '服务费', discount: '优惠', total: '应付总额', paid: '已付款',
+    request: '请核对并确认本账单中的各项费用。', confirmed: '您已确认账单，请支付上述金额。',
+    methods: { cash: '现金', transfer: '银行转账', card: '银行卡', wallet: '电子钱包', other: '其他' },
+  },
+  ko: {
+    title: '월세 청구서', guest: '임차인', room: '호실', period: '임대 기간', issued: '발행일',
+    rent: '월세', meter: '전기 계량기 지침', electricity: '전기 요금', water: '수도 요금', people: '명',
+    fee: '관리비', discount: '할인', total: '총 청구 금액', paid: '납부 완료',
+    request: '청구 내역을 검토한 후 확인 회신을 부탁드립니다.', confirmed: '청구 내역을 확인하셨습니다. 위 금액을 납부해 주세요.',
+    methods: { cash: '현금', transfer: '계좌 이체', card: '카드', wallet: '전자 지갑', other: '기타' },
+  },
+};
+
+export function invoiceContent(period: LeasePeriod, language: InvoiceLanguage) {
+  const { invoice, startMeter, endMeter, prices, people, total, paidAt, paymentMethod } = period;
+  if (!invoice || total === null || startMeter === null || endMeter === null) throw new Error('Kỳ chưa lập hóa đơn');
+  const labels = translations[language];
+  const number = new Intl.NumberFormat(language).format;
+  const date = (iso: string) => language === 'vi' || language === 'ru'
+    ? iso.split('-').reverse().join(language === 'vi' ? '/' : '.') : iso;
+  const { usage, electricity, water } = leaseBill(prices, people, startMeter, endMeter);
+  const unit = language === 'en' && people === 1 ? 'person' : labels.people;
+  const details: [string, string][] = [
+    [labels.room, invoice.roomName],
+    [labels.guest, invoice.guestName],
+    [labels.period, `${date(period.start)} – ${date(lastBillingDay(period.end))}`],
+    [labels.meter, `${number(startMeter)} → ${number(endMeter)} kWh`],
+  ];
+  if (invoice.issuedOn) details.unshift([labels.issued, date(invoice.issuedOn)]);
+  const charges: [string, string, string][] = [
+    [labels.rent, number(prices.rent), ''],
+    [labels.electricity, number(electricity), `${number(usage)} kWh × ${number(prices.electricityRate)}`],
+    [labels.water, number(water), prices.waterPerPerson ? `${people} ${unit} × ${number(prices.waterRate)}` : ''],
+    [labels.fee, number(prices.serviceFee), ''],
+    [labels.discount, number(prices.discount ? -prices.discount : 0), ''],
+  ];
+  const amount = number(total) + ' VND';
+  const totalLabel = paidAt ? labels.paid : labels.total;
+  const note = paidAt
+    ? [labels.paid, paymentMethod && labels.methods[paymentMethod]].filter(Boolean).join(' · ')
+    : period.confirmedAt ? labels.confirmed : labels.request;
+  const text = [
+    invoice.propertyName, `${labels.title} · ${invoice.number}`,
+    ...details.map(([label, value]) => `${label}: ${value}`), '',
+    ...charges.map(([label, value, formula]) => `${label}${formula ? ' (' + formula + ')' : ''}: ${value} VND`),
+    `${totalLabel}: ${amount}`, '', note,
+  ].join('\n');
+  return { title: labels.title, invoice, details, charges, amount, totalLabel, note, text };
+}
+
+export function invoiceImage(content: ReturnType<typeof invoiceContent>) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1440;
+  canvas.height = 3400;
+  const context = canvas.getContext('2d')!;
+  context.scale(2, 2);
+  const ink = '#142f35';
+  const muted = '#48616b';
+  const accent = '#0f766e';
+  const rect = (top: number, height: number, color: string, left = 0, width = 720) => {
+    context.fillStyle = color;
+    context.fillRect(left, top, width, height);
+  };
+  const write = (value: string, left: number, top: number, size: number, width: number,
+    color = ink, weight = 400, align: CanvasTextAlign = 'left') => {
+    context.font = `${weight} ${size}px Arial, sans-serif`;
+    context.fillStyle = color;
+    context.textAlign = align;
+    context.fillText(value, left, top, width);
+  };
+  const wrap = (value: string, size: number, width: number) => {
+    context.font = `600 ${size}px Arial, sans-serif`;
+    const lines: string[] = [];
+    let line = '';
+    for (const character of value) {
+      if (context.measureText(line + character).width > width) {
+        const space = line.lastIndexOf(' ');
+        const split = space > line.length / 2 ? space : line.length;
+        lines.push(line.slice(0, split));
+        line = line.slice(split).trimStart();
+      }
+      line += character;
+    }
+    return [...lines, line];
+  };
+  rect(0, 1700, 'white');
+  rect(0, 146, '#e6f5f1');
+  rect(0, 9, accent);
+  write(content.title, 40, 73, 42, 480, ink, 700);
+  write('MeStay', 680, 70, 27, 145, accent, 700, 'right');
+  write(content.invoice.number, 40, 116, 22, 640, muted);
+  let top = 197;
+  for (const line of wrap(content.invoice.propertyName, 28, 640)) {
+    write(line, 40, top, 28, 640, ink, 700);
+    top += 34;
+  }
+  top += 15;
+  for (const [label, value] of content.details) {
+    write(label, 40, top, 22, 220, muted);
+    for (const line of wrap(value, 23, 404)) {
+      write(line, 680, top, 23, 404, ink, 600, 'right');
+      top += 32;
+    }
+    top += 11;
+  }
+  top += 8;
+  for (const [label, value, formula] of content.charges) {
+    rect(top, 1, '#d7e4e4', 40, 640);
+    top += 41;
+    write(label, 40, top, 24, 340);
+    write(value, 680, top, 25, 290, ink, 600, 'right');
+    if (formula) {
+      top += 31;
+      write(formula, 40, top, 21, 625, muted);
+    }
+    top += 21;
+  }
+  rect(top, 86, accent);
+  write(content.totalLabel, 40, top + 54, 26, 275, 'white', 600);
+  write(content.amount, 680, top + 54, 33, 355, 'white', 700, 'right');
+  top += 135;
+  for (const line of wrap(content.note, 22, 640)) {
+    write(line, 40, top, 22, 640, muted);
+    top += 30;
+  }
+  const cropped = document.createElement('canvas');
+  cropped.width = canvas.width;
+  cropped.height = (top + 15) * 2;
+  cropped.getContext('2d')!.drawImage(canvas, 0, 0);
+  return cropped;
+}

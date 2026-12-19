@@ -15,7 +15,7 @@ import {
   type Database,
 } from '@mestay/db';
 import {
-  diffDays,
+  addDays, diffDays,
   todayIso,
   type DateRangeQuery,
   type RevenueReport,
@@ -183,7 +183,7 @@ export class ReportsService {
       ))
       .where(and(
         eq(leasePeriods.tenantId, user.tenantId), this.access.propertyCondition(leasePeriods.propertyId, filter),
-        isNull(leasePeriods.paidAt), lte(leasePeriods.end, date),
+        isNull(leasePeriods.paidAt), lte(leasePeriods.end, addDays(date, 1)),
       ));
     const [conflicts] = await this.db
       .select({ value: count() })
