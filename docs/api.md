@@ -19,7 +19,7 @@
 | PATCH | `/properties/:id` | owner | `propertyUpdateSchema` |
 | GET | `/rooms/:id` | Tenant | `RoomDetail` (thông tin phòng, kênh đang bán, link iCal xuất, feed) |
 | POST | `/rooms` | owner, manager | `roomInputSchema` |
-| PATCH | `/rooms/:id` | owner, manager | `roomUpdateSchema` (thông tin phòng, ngừng/mở lại) |
+| PATCH | `/rooms/:id` | owner, manager | `roomUpdateSchema` (thông tin phòng, ngừng/mở lại). Khi thêm hoặc sửa phòng, `rentalMode` nhận `daily`, `monthly` hoặc `flexible`. |
 | GET | `/rooms/:id/deletion` | owner | `RoomDeletionCheck` trả `mode` và `bookings`. Khi `blocked`, danh sách gồm khách đang ở, lịch đặt và lịch khóa chưa kết thúc. |
 | DELETE | `/rooms/:id` | owner | Body `roomDeleteSchema` xác nhận `mode` là `permanent` hoặc `archive`. Thành công trả 204. Nếu còn lịch hoặc cách xóa đã thay đổi, trả 409 và cần kiểm tra lại. |
 | PUT | `/rooms/:id/listings` | owner, manager | `roomListingsInputSchema`: thay toàn bộ danh sách kênh phòng đang bán |
@@ -36,10 +36,14 @@
 | DELETE | `/bookings/:id` | Tenant (edit) | Xóa mềm (cũng là hủy booking); body `bookingReasonSchema` (`reason?`) không bắt buộc; 204 |
 | POST | `/bookings/:id/restore` | owner | Khôi phục booking đã xóa; 409 nếu phòng đã có booking khác |
 | PUT | `/bookings/:id/closures/:channelId` | Tenant (edit) | `bookingClosureSchema` (`closed`): đánh dấu đã khóa lịch trên kênh đó |
-| GET | `/calendar/rooms` | Tenant | `CalendarProperty[]` gồm các tòa và phòng đang hoạt động trong phạm vi được phân, kèm `readOnly` trên từng tòa. Không tải booking. |
+| GET | `/leases` | Tenant | `LeaseSummary[]` gồm lịch đến hạn `nextDue`, số kỳ cần chốt `dueCount`, số kỳ và tổng tiền đã chốt chưa thu `unpaidCount`, `unpaidAmount`. |
+| GET | `/leases/:id` | Tenant | `LeaseDetail` kèm `readOnly`, hồ sơ, đơn giá và các kỳ. `id` là UUID booking. |
+| POST | `/leases` | Tenant (edit) | `leaseInputSchema` gồm `roomId`, `checkIn`, `checkOut`, `initialMeter`, `contact`, `prices`. Trả `{ id }`. |
+| PATCH | `/leases/:id` | Tenant (edit) | `leaseChangeSchema` bắt buộc `version` và `action` thuộc `edit`, `extend`, `shorten`, `prices`, `bill`, `payment`, `cancel`. Trả `{ id }` hoặc 409 nếu trùng lịch hay phiên bản đã đổi. |
+| GET | `/calendar/rooms` | Tenant | `CalendarProperty[]` gồm các tòa và phòng đang hoạt động trong phạm vi được phân, kèm `readOnly` trên từng tòa, `rentalMode` trên từng phòng. Không tải booking. |
 | GET | `/calendar` | Tenant | Query `dateRangeQuerySchema` → `CalendarResponse` (tòa → phòng đang hoạt động, booking còn chiếm phòng, số kênh chưa khóa) |
 | GET | `/reports/revenue` | Tenant | Query `dateRangeQuerySchema` → `RevenueReport` (`byChannel`, `byProperty`) |
-| GET | `/reports/today` | Tenant | Query `propertyId?` → `TodaySummary` |
+| GET | `/reports/today` | Tenant | Query `propertyId?` → `TodaySummary`, gồm `leasesDue` là số hợp đồng cần chốt hoặc thu tiền. |
 | GET | `/sync-conflicts` | Tenant | Cảnh báo trùng chưa xử lý → `SyncConflict[]` |
 | POST | `/sync-conflicts/:id/resolve` | Tenant (edit) | 204 |
 | GET | `/users` | owner | `UserSummary[]` (`propertyIds` vận hành, `viewPropertyIds` chỉ xem) |

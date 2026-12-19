@@ -5,6 +5,9 @@
 | Khách hàng / chủ đầu tư | Tenant / investor | `tenants`, `tenantId` |
 | Tòa, home | Property | `properties`, `propertyId` |
 | Phòng | Room / unit | `rooms`, `roomId` |
+| Hình thức cho thuê | Rental mode | `rentalMode` |
+| Hợp đồng thuê tháng | Monthly lease | `leases`, `bookings.kind = 'monthly'` |
+| Kỳ thu | Billing period | `lease_periods`, `LeasePeriod` |
 | Đặt phòng | Booking / reservation | `bookings`, `kind = 'reservation'` |
 | Khóa phòng | Block | `kind = 'block'` |
 | Kênh bán | Sales channel, OTA | `sales_channels`, `channelId`, `ChannelRef` |

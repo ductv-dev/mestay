@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { addLeaseMonths, leaseBill, leaseSchedule, periodPrices } from './leases';
+import { bookingInputSchema, leaseChangeSchema, leaseInputSchema, roomInputSchema } from './schemas';
+
+const prices = {
+  rent: 3_100_000, electricityRate: 3_500, waterRate: 62_000, waterPerPerson: true,
+  serviceFee: 155_000, discount: 31_000,
+};
+const input = {
+  roomId: '34efd485-d4f5-485a-ad9e-602730563458',
+  checkIn: '2026-01-31', checkOut: '2026-03-31', initialMeter: 100, prices,
+  contact: { guestName: 'Mai', guestPhone: '0912345678', people: 2, occupants: [], whatsapp: '', notes: '' },
+};
+
+describe('Kỳ thuê tháng', () => {
+  it('giữ ngày gốc khi đi qua tháng ngắn và năm nhuận', () => {
+    expect(addLeaseMonths('2027-12-31', 2)).toBe('2028-02-29');
+    expect(addLeaseMonths('2028-02-29', 1, 31)).toBe('2028-03-31');
+    expect(leaseSchedule(input.checkIn, input.checkOut).map((period) => period.end))
+      .toEqual(['2026-02-28', '2026-03-31']);
+    expect(leaseSchedule('2026-02-28', '2026-05-02', 31).map((period) => period.end))
+      .toEqual(['2026-03-31', '2026-04-30', '2026-05-02']);
+  });
+
+  it('chia kỳ lẻ theo ngày, điện vẫn tính trên toàn bộ số kWh thực dùng', () => {
+    const [period] = leaseSchedule('2026-03-01', '2026-03-06');
+    const prorated = periodPrices(prices, period!);
+    expect(prorated).toEqual({ ...prices, rent: 500_000, waterRate: 10_000, serviceFee: 25_000, discount: 5_000 });
+    expect(leaseBill(prorated, 2, 100, 120)).toEqual({
+      usage: 20, electricity: 70_000, water: 20_000, total: 610_000, error: null,
+    });
+    expect(leaseBill({ ...prorated, waterPerPerson: false }, 3, 100, 100).total).toBe(530_000);
+    expect(prices.rent).toBe(3_100_000);
+  });
+
+  it('chặn chỉ số lùi, tiền âm và tổng vượt giới hạn lưu trữ', () => {
+    expect(leaseBill(prices, 2, 120, 100).error).toBeTruthy();
+    expect(leaseBill({ ...prices, discount: 5_000_000 }, 2, 100, 100).error).toBeTruthy();
+    expect(leaseBill({ ...prices, electricityRate: 1_000_000 }, 2, 0, 999_999_999).error).toBeTruthy();
+  });
+
+  it('giữ mặc định thuê ngày, chỉ tạo hợp đồng qua schema thuê tháng', () => {
+    expect(roomInputSchema.parse({ name: '101', propertyId: input.roomId }).rentalMode).toBe('daily');
+    expect(bookingInputSchema.safeParse({ ...input, kind: 'monthly', channelId: input.roomId, guestName: 'Mai' }).success).toBe(false);
+    expect(leaseInputSchema.safeParse({ ...input, checkOut: '2029-01-31' }).success).toBe(true);
+    expect(leaseInputSchema.safeParse({ ...input, checkOut: input.checkIn }).success).toBe(false);
+    expect(leaseInputSchema.safeParse({ ...input, initialMeter: -1 }).success).toBe(false);
+    expect(leaseInputSchema.safeParse({ ...input, contact: { ...input.contact, people: 0 } }).success).toBe(false);
+    const bill = { action: 'bill', version: 1, start: input.checkIn, endMeter: 120, people: 2, prices, paid: true };
+    expect(leaseChangeSchema.safeParse(bill).success).toBe(true);
+    expect(leaseChangeSchema.safeParse({ ...bill, total: 0 }).success).toBe(false);
+    expect(leaseChangeSchema.safeParse({ ...bill, prices: { ...prices, rent: 0.5 } }).success).toBe(false);
+  });
+});

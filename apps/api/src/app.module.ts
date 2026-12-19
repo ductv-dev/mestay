@@ -9,6 +9,7 @@ import { ConfigModule } from './config/config.module';
 import { DbModule } from './db/db.module';
 import { HealthController } from './health.controller';
 import { IcalModule } from './ical/ical.module';
+import { LeasesModule } from './leases/leases.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PropertiesModule } from './properties/properties.module';
 import { ReportsModule } from './reports/reports.module';
@@ -26,6 +27,7 @@ import { UsersModule } from './users/users.module';
     PropertiesModule,
     RoomsModule,
     BookingsModule,
+    LeasesModule,
     CalendarModule,
     ReportsModule,
     IcalModule,

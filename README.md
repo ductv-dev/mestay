@@ -51,6 +51,10 @@ Lệnh khác:
 | `manager` | Quản lý tòa: chỉ các tòa được gán; thêm phòng, kết nối kênh, booking |
 | `staff` | Lễ tân: chỉ các tòa được gán; xem lịch, tạo/sửa booking |
 
+## Thuê tháng
+
+Trong **Tòa & phòng**, đặt hình thức cho thuê của từng phòng là **Theo tháng** hoặc **Ngày và tháng**. Phòng cũ mặc định **Theo ngày**. Vào **Thuê tháng** để tạo hợp đồng, nhập người ở, đơn giá, chỉ số điện và gia hạn. Chọn **Cần thu** để chốt điện và theo dõi thanh toán. Xem [quy tắc tính tiền và gia hạn](docs/business-rules.md#thuê-tháng).
+
 ## Nhập booking từ OTA (hiện tại)
 
 Giai đoạn đầu, lễ tân **nhập tay** booking từ Airbnb, Booking.com, Agoda vào MeStay (Lịch phòng → bấm ô trống, hoặc Booking → Tạo booking):

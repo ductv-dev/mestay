@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, properties, rooms, userPropertyAccess, type Database } from '@mestay/db';
+import { and, eq, inArray, isNull, properties, rooms, userPropertyAccess, type Database, type DbExecutor } from '@mestay/db';
 import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { DB } from '../db/db.module';
 import type { TenantUser } from './request-user';
@@ -18,9 +18,12 @@ export class AccessService {
   constructor(@Inject(DB) private readonly db: Database) {}
 
   /** Tòa được gán và quyền trên từng tòa. null = không giới hạn (owner). */
-  async grants(user: Pick<TenantUser, 'id' | 'role' | 'tenantId'>): Promise<Map<string, 'edit' | 'view'> | null> {
+  async grants(
+    user: Pick<TenantUser, 'id' | 'role' | 'tenantId'>,
+    db: Database | DbExecutor = this.db,
+  ): Promise<Map<string, 'edit' | 'view'> | null> {
     if (user.role === 'owner') return null;
-    const rows = await this.db
+    const rows = await db
       .select({ propertyId: userPropertyAccess.propertyId, access: userPropertyAccess.access })
       .from(userPropertyAccess)
       .where(
@@ -64,8 +67,8 @@ export class AccessService {
   }
 
   /** Kiểm tra quyền trên một tòa đã biết id. */
-  async assertPropertyAccess(user: TenantUser, propertyId: string, mode: AccessMode = 'read') {
-    const grants = await this.grants(user);
+  async assertPropertyAccess(user: TenantUser, propertyId: string, mode: AccessMode = 'read', tx?: DbExecutor) {
+    const grants = await this.grants(user, tx);
     if (!grants) return;
     const access = grants.get(propertyId);
     if (!access) throw new NotFoundException('Không tìm thấy tòa');

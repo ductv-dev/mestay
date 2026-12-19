@@ -3,7 +3,9 @@ import {
   ICAL_FEED_STATUSES,
   PROPERTY_ACCESS,
   RATE_MODES,
+  RENTAL_MODES,
   ROLES,
+  type LeaseContact,
 } from '@mestay/shared';
 import { relations, sql } from 'drizzle-orm';
 import {
@@ -37,6 +39,7 @@ import {
 export const roleEnum = pgEnum('user_role', ROLES);
 export const propertyAccessEnum = pgEnum('property_access', PROPERTY_ACCESS);
 export const bookingKindEnum = pgEnum('booking_kind', BOOKING_KINDS);
+export const rentalModeEnum = pgEnum('rental_mode', RENTAL_MODES);
 export const rateModeEnum = pgEnum('rate_mode', RATE_MODES);
 export const icalFeedStatusEnum = pgEnum('ical_feed_status', ICAL_FEED_STATUSES);
 
@@ -245,6 +248,7 @@ export const rooms = pgTable(
     floor: smallint('floor'),
     capacity: smallint('capacity'),
     basePrice: money('base_price'),
+    rentalMode: rentalModeEnum('rental_mode').notNull().default('daily'),
     wifiName: text('wifi_name'),
     wifiPassword: text('wifi_password'),
     /** Mã hộp khóa hoặc khóa cửa. */
@@ -403,6 +407,60 @@ export const bookings = pgTable(
     // và drizzle/0002_remove_booking_status.sql
   ],
 );
+
+const leasePrices = () => ({
+  rent: money('rent').notNull(),
+  electricityRate: money('electricity_rate').notNull(),
+  waterRate: money('water_rate').notNull(),
+  waterPerPerson: boolean('water_per_person').notNull(),
+  serviceFee: money('service_fee').notNull(),
+  discount: money('discount').notNull(),
+});
+
+export const leases = pgTable('leases', {
+  bookingId: uuid('booking_id').primaryKey().references(() => bookings.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  propertyId: uuid('property_id').notNull().references(() => properties.id, { onDelete: 'cascade' }),
+  whatsapp: text('whatsapp').notNull(),
+  occupants: jsonb('occupants').$type<LeaseContact['occupants']>().notNull(),
+  initialMeter: integer('initial_meter').notNull(),
+  anchorDay: smallint('anchor_day').notNull(),
+  ...leasePrices(),
+}, (table) => [
+  index('leases_scope_idx').on(table.tenantId, table.propertyId),
+  check('leases_meter_check', sql`${table.initialMeter} >= 0`),
+  check('leases_anchor_check', sql`${table.anchorDay} between 1 and 31`),
+]);
+
+export const leasePeriods = pgTable('lease_periods', {
+  bookingId: uuid('booking_id').notNull().references(() => leases.bookingId, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  propertyId: uuid('property_id').notNull().references(() => properties.id, { onDelete: 'cascade' }),
+  start: date('start_date', { mode: 'string' }).notNull(),
+  end: date('end_date', { mode: 'string' }).notNull(),
+  fullEnd: date('full_end', { mode: 'string' }).notNull(),
+  people: smallint('people').notNull(),
+  ...leasePrices(),
+  startMeter: integer('start_meter'),
+  endMeter: integer('end_meter'),
+  total: money('total'),
+  paidAt: ts('paid_at'),
+}, (table) => [
+  primaryKey({ columns: [table.bookingId, table.start] }),
+  index('lease_periods_due_idx').on(table.tenantId, table.propertyId, table.end).where(sql`${table.paidAt} is null`),
+  check('lease_periods_dates_check', sql`${table.start} < ${table.end} and ${table.end} <= ${table.fullEnd}`),
+  check('lease_periods_prices_check', sql`${table.people} > 0 and ${table.rent} >= 0 and ${table.electricityRate} >= 0
+    and ${table.waterRate} >= 0 and ${table.serviceFee} >= 0 and ${table.discount} >= 0`),
+  check('lease_periods_bill_check', sql`(
+    ${table.total} is null and ${table.startMeter} is null and ${table.endMeter} is null and ${table.paidAt} is null
+  ) or (
+    ${table.total} is not null and ${table.total} >= 0 and ${table.startMeter} is not null and ${table.startMeter} >= 0
+    and ${table.endMeter} is not null and ${table.endMeter} >= ${table.startMeter}
+    and ${table.total} = ${table.rent} + (${table.endMeter} - ${table.startMeter}) * ${table.electricityRate}
+      + ${table.waterRate} * (case when ${table.waterPerPerson} then ${table.people} else 1 end)
+      + ${table.serviceFee} - ${table.discount}
+  )`),
+]);
 
 /** Với mỗi booking OTA: đã khóa lịch trên các kênh còn lại chưa. */
 export const bookingChannelClosures = pgTable(

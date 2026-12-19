@@ -1,4 +1,4 @@
-import type { RoomDeleteInput } from './schemas';
+import type { LeaseInput, LeasePrices, RoomDeleteInput } from './schemas';
 import type {
   AuditAction,
   BookingKind,
@@ -6,6 +6,7 @@ import type {
   IcalFeedStatus,
   PropertyAccess,
   RateMode,
+  RentalMode,
   Role,
 } from './constants';
 
@@ -77,6 +78,7 @@ export interface PropertySummary {
 }
 
 export interface Room {
+  rentalMode: RentalMode;
   id: string;
   propertyId: string;
   name: string;
@@ -206,6 +208,7 @@ export interface DeletedBooking extends Booking {
 // ---------- Lịch ----------
 
 export interface CalendarRoom {
+  rentalMode: RentalMode;
   id: string;
   name: string;
   floor: number | null;
@@ -236,6 +239,46 @@ export interface CalendarResponse {
   to: string;
   properties: CalendarProperty[];
   bookings: CalendarBooking[];
+}
+
+export interface LeaseSummary {
+  id: string;
+  roomId: string;
+  roomName: string;
+  propertyId: string;
+  propertyName: string;
+  guestName: string;
+  guestPhone: string;
+  checkIn: string;
+  checkOut: string;
+  rent: number;
+  nextDue: string | null;
+  unpaidAmount: number;
+  unpaidCount: number;
+  dueCount: number;
+}
+
+export interface LeasePeriod {
+  start: string;
+  end: string;
+  fullEnd: string;
+  prices: LeasePrices;
+  monthlyPrices: LeasePrices | null;
+  people: number;
+  startMeter: number | null;
+  endMeter: number | null;
+  total: number | null;
+  paidAt: string | null;
+}
+
+export interface LeaseDetail extends LeaseInput {
+  id: string;
+  version: number;
+  roomName: string;
+  propertyName: string;
+  readOnly: boolean;
+  anchorDay: number;
+  periods: LeasePeriod[];
 }
 
 // ---------- Báo cáo ----------
@@ -270,6 +313,7 @@ export interface RevenueReport {
 }
 
 export interface TodaySummary {
+  leasesDue: number;
   date: string;
   arrivals: Booking[];
   departures: Booking[];

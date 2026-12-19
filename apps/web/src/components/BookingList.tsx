@@ -13,6 +13,7 @@ const guest = (b: Booking) =>
   );
 
 const amount = (b: Booking) =>
+  b.kind === 'monthly' ? <Badge variant="secondary">Thuê tháng</Badge> :
   b.kind === 'block' ? '—' : b.totalAmount ? formatVND(b.totalAmount) : <span className="text-amber-700">Chưa nhập</span>;
 
 /**

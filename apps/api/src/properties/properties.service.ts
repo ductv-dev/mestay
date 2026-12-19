@@ -24,6 +24,7 @@ export function toRoom(r: typeof rooms.$inferSelect): Room {
     floor: r.floor,
     capacity: r.capacity,
     basePrice: r.basePrice,
+    rentalMode: r.rentalMode,
     wifiName: r.wifiName,
     wifiPassword: r.wifiPassword,
     doorCode: r.doorCode,

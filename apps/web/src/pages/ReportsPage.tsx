@@ -25,7 +25,7 @@ export function ReportsPage() {
     <>
       <PageHeader
         title="Báo cáo doanh thu"
-        description="Doanh thu tính theo đêm lưu trú: tiền mỗi booking chia đều cho số đêm. Booking từ OTA cần nhập số tiền để được tính."
+        description="Tiền phòng chia đều theo đêm lưu trú. Thuê tháng tính tiền phòng đã thu sau giảm giá, không gồm điện, nước và dịch vụ."
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Input type="month" className="w-auto" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} aria-label="Tháng" />

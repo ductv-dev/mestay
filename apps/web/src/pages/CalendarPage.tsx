@@ -2,6 +2,7 @@ import { addDays, diffDays, isValidIsoDate, type CalendarBooking } from '@mestay
 import { CalendarDays, ChevronLeft, ChevronRight, LockKeyhole, Plus } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { BookingDialog, type BookingDefaults } from '@/components/BookingDialog';
+import { LeaseEditor } from '@/components/LeaseForms';
 import { ChannelIcon } from '@/components/common/channel-icon';
 import { EmptyState, ErrorBlock, LoadingBlock } from '@/components/common/page';
 import { SyncStatus } from '@/components/common/sync-status';
@@ -29,6 +30,7 @@ export function CalendarPage() {
   const { data, isLoading, error } = sync;
   const { data: properties = [] } = useProperties();
   const [dialog, setDialog] = useState<{ bookingId?: string; defaults?: BookingDefaults } | null>(null);
+  const [lease, setLease] = useState<BookingDefaults | null>(null);
 
   // Khi đủ rộng, chia đều phần trống cho các cột ngày. Màn hình hẹp vẫn cuộn ngang.
   const viewport = useRef<HTMLDivElement | null>(null);
@@ -195,7 +197,9 @@ export function CalendarPage() {
                           type="button"
                           title={`Tạo booking phòng ${room.name} ngày ${formatShortDate(d)}`}
                           disabled={property.readOnly}
-                          onClick={() => setDialog({ defaults: { roomId: room.id, checkIn: d } })}
+                          onClick={() => room.rentalMode === 'monthly'
+                            ? setLease({ roomId: room.id, checkIn: d })
+                            : setDialog({ defaults: { roomId: room.id, checkIn: d } })}
                           className={cn(
                             'shrink-0 border-r border-border/60 hover:bg-primary/10 disabled:hover:bg-transparent',
                             d === today ? 'bg-primary/5' : isWeekend(d) && 'bg-muted/40',
@@ -224,6 +228,7 @@ export function CalendarPage() {
         </Card>
       )}
 
+      {lease && <LeaseEditor defaults={lease} onClose={() => setLease(null)} />}
       <BookingDialog
         open={!!dialog}
         bookingId={dialog?.bookingId ?? null}
@@ -265,7 +270,8 @@ function BookingBar({
   if (end <= 0 || start >= days) return null;
   const phase = bookingPhase(booking, today);
   const channel = phase === 'block' ? null : booking.channel;
-  const label = phase === 'block' ? 'Khóa phòng' : booking.guestName || channel?.name || 'Đặt phòng';
+  const label = booking.kind === 'monthly' ? `Thuê tháng · ${booking.guestName}`
+    : phase === 'block' ? 'Khóa phòng' : booking.guestName || channel?.name || 'Đặt phòng';
   const width = (end - start) * cell - 2;
   const compact = width < 96;
   const description = [

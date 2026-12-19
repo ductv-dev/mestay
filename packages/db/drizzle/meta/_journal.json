@@ -43,6 +43,13 @@
       "when": 1797596282830,
       "tag": "0005_guard_deleted_rooms",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797694802836,
+      "tag": "0006_monthly_leases",
+      "breakpoints": true
     }
   ]
 }

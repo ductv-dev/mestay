@@ -1,4 +1,4 @@
-import { roomUpdateSchema } from '@mestay/shared';
+import { RENTAL_LABELS, roomUpdateSchema } from '@mestay/shared';
 import type { ExtraInfoItem, IcalFeedInput, RoomDetail, RoomListingsInput, RoomUpdate } from '@mestay/shared';
 import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft, Copy, Pencil, RefreshCw, Trash2 } from 'lucide-react';
@@ -15,6 +15,8 @@ import { AppDialog } from '@/components/common/app-dialog';
 import { DataTable, EmptyState, ErrorBlock, InfoList, LoadingBlock, PageHeader, Panel, PanelHeader, Pill } from '@/components/common/page';
 import { FormError, FormField, MoneyInput, moneyText, moneyValue } from '@/components/common/form';
 import { ActionButton } from '@/components/common/action-button';
+import { RentalModeField } from '@/components/common/rental-mode';
+import { LeaseEditor } from '@/components/LeaseForms';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { api, errorMessage } from '@/lib/api';
@@ -52,6 +54,7 @@ export function RoomDetailPage() {
   const qc = useQueryClient();
   const savingListings = useIsMutating({ mutationKey: keys.roomListings(id) }) > 0;
   const [editing, setEditing] = useState(false);
+  const [leasing, setLeasing] = useState(false);
   const [form, setForm] = useState<IcalFeedInput>({ channelId: '', url: '' });
   const [results, setResults] = useState<SyncResult[] | null>(null);
 
@@ -108,6 +111,9 @@ export function RoomDetailPage() {
         description={data.isActive ? undefined : 'Phòng đang ngừng hoạt động'}
         actions={
           <>
+            {data.rentalMode !== 'daily' && data.isActive && !data.readOnly && (
+              <Button onClick={() => setLeasing(true)}>Tạo hợp đồng tháng</Button>
+            )}
             {canEdit && (
               <Button variant="outline" disabled={roomBusy} onClick={() => setEditing(true)}>
                 <Pencil className="size-4" /> Sửa thông tin phòng
@@ -122,6 +128,7 @@ export function RoomDetailPage() {
         }
       />
 
+      {leasing && <LeaseEditor defaults={{ roomId: id }} onClose={() => setLeasing(false)} />}
       {(sync.error || removeFeed.error) && <ErrorBlock error={sync.error ?? removeFeed.error} />}
       {results && (
         <div className="mb-4 rounded-md border border-border bg-white px-4 py-3 text-sm">
@@ -145,6 +152,7 @@ export function RoomDetailPage() {
           <InfoList
             items={[
               ['Tầng', data.floor],
+              ['Cho thuê', RENTAL_LABELS[data.rentalMode]],
               ['Sức chứa', data.capacity ? `${data.capacity} khách` : null],
               ['Giá gốc / đêm', data.basePrice ? formatVND(data.basePrice) : null],
               ['Tên wifi', data.wifiName],
@@ -391,6 +399,7 @@ const numOrNull = (s: string) => (s.trim() === '' ? null : Number(s));
 function RoomEditDialog({ room, onClose, onSaved }: { room: RoomDetail; onClose: () => void; onSaved: () => Promise<unknown> }) {
   const [form, setForm] = useState({
     name: room.name,
+    rentalMode: room.rentalMode,
     floor: room.floor?.toString() ?? '',
     capacity: room.capacity?.toString() ?? '',
     basePrice: moneyText(room.basePrice),
@@ -416,6 +425,7 @@ function RoomEditDialog({ room, onClose, onSaved }: { room: RoomDetail; onClose:
 
   const payload = {
     name: form.name,
+    rentalMode: form.rentalMode,
     floor: numOrNull(form.floor),
     capacity: numOrNull(form.capacity),
     basePrice: moneyValue(form.basePrice),
@@ -464,6 +474,7 @@ function RoomEditDialog({ room, onClose, onSaved }: { room: RoomDetail; onClose:
           <FormField label="Sức chứa (khách)">
             <Input type="number" min={1} {...field('capacity')} />
           </FormField>
+          <RentalModeField value={form.rentalMode} onChange={(rentalMode) => setForm({ ...form, rentalMode })} />
           <FormField label="Giá gốc / đêm">
             <MoneyInput value={form.basePrice} onChange={(v) => setForm((f) => ({ ...f, basePrice: v }))} />
           </FormField>

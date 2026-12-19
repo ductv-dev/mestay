@@ -57,6 +57,8 @@ const DUPLICATE_REF = 'Mã đặt phòng này đã được nhập cho phòng n�
 const STALE_VERSION =
   'Booking vừa được người khác sửa. Vui lòng tải lại để xem thay đổi mới nhất rồi sửa lại.';
 const NOT_FOUND = 'Không tìm thấy booking';
+const MONTHLY_ONLY = 'Phòng này chỉ cho thuê theo tháng. Hãy tạo hợp đồng trong mục Thuê tháng.';
+const USE_LEASE = 'Vui lòng quản lý hợp đồng trong mục Thuê tháng.';
 
 const creator = alias(users, 'creator');
 const updater = alias(users, 'updater');
@@ -304,6 +306,7 @@ export class BookingsService {
 
   async create(user: TenantUser, { requestId, ...input }: CreateInput): Promise<BookingDetail> {
     const room = await this.access.assertRoom(user, input.roomId, 'write');
+    if (input.kind === 'reservation' && room.rentalMode === 'monthly') throw new BadRequestException(MONTHLY_ONLY);
     if (!room.isActive) throw new BadRequestException('Phòng đang ngừng hoạt động');
     if (input.channelId) await this.channels.assertUsable(user.tenantId, input.channelId);
     const money = resolveMoney(input.rateMode, input.nightlyRate, input.totalAmount, input.checkIn, input.checkOut);
@@ -343,6 +346,7 @@ export class BookingsService {
   async update(user: TenantUser, id: string, input: UpdateInput): Promise<BookingDetail> {
     const { version, requestId, ...patch } = input;
     const current = await this.loadForWrite(user, id);
+    if (current.kind === 'monthly') throw new BadRequestException(USE_LEASE);
 
     const checkIn = patch.checkIn ?? current.checkIn;
     const checkOut = patch.checkOut ?? current.checkOut;
@@ -362,6 +366,7 @@ export class BookingsService {
     let propertyId = current.propertyId;
     if (patch.roomId && patch.roomId !== current.roomId) {
       const room = await this.access.assertRoom(user, patch.roomId, 'write');
+      if (current.kind === 'reservation' && room.rentalMode === 'monthly') throw new BadRequestException(MONTHLY_ONLY);
       if (!room.isActive) throw new BadRequestException('Phòng đang ngừng hoạt động');
       propertyId = room.propertyId;
     }
@@ -432,6 +437,7 @@ export class BookingsService {
   /** Xóa mềm (cũng là hủy booking): ẩn khỏi lịch và báo cáo, nhả phòng, chủ đầu tư khôi phục được. */
   async remove(user: TenantUser, id: string, reason: string | null | undefined) {
     const current = await this.loadForWrite(user, id);
+    if (current.kind === 'monthly') throw new BadRequestException(USE_LEASE);
     await this.db.transaction(async (tx) => {
       await tx
         .update(bookings)
@@ -562,8 +568,10 @@ export class BookingsService {
    * Tạo lại danh sách kênh cần khóa lịch: mọi kênh phòng đang đăng bán, trừ kênh của chính booking.
    * Gọi khi tạo booking hoặc khi đổi phòng/ngày/kênh (ngày mới phải khóa lại từ đầu).
    */
-  private async rebuildClosures(tx: DbExecutor, b: typeof bookings.$inferSelect) {
-    await tx.delete(bookingChannelClosures).where(eq(bookingChannelClosures.bookingId, b.id));
+  async rebuildClosures(tx: DbExecutor, b: typeof bookings.$inferSelect) {
+    await tx.delete(bookingChannelClosures).where(and(
+      eq(bookingChannelClosures.tenantId, b.tenantId), eq(bookingChannelClosures.bookingId, b.id),
+    ));
     if (b.checkOut <= todayIso()) return;
     const listings = await tx
       .select({ channelId: roomChannelListings.channelId })
@@ -572,6 +580,7 @@ export class BookingsService {
       .where(
         and(
           eq(roomChannelListings.roomId, b.roomId),
+          eq(roomChannelListings.tenantId, b.tenantId),
           eq(roomChannelListings.isActive, true),
           eq(salesChannels.isActive, true),
           b.channelId ? ne(roomChannelListings.channelId, b.channelId) : undefined,

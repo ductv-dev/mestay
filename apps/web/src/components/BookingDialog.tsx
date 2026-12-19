@@ -8,11 +8,12 @@ import {
   type AuditLogEntry,
   type BookingDetail,
   type BookingInput,
-  type BookingKind,
   type BookingUpdate,
   type RateMode,
 } from '@mestay/shared';
-import { Check, History, RotateCcw, Trash2 } from 'lucide-react';
+import { History, RotateCcw, Trash2 } from 'lucide-react';
+import { ClosureChecklist } from './common/closure-checklist';
+import { LeaseDialog } from './LeaseDialog';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { ChannelIcon } from '@/components/common/channel-icon';
@@ -52,7 +53,7 @@ export interface BookingDefaults {
 
 interface FormState {
   roomId: string;
-  kind: BookingKind;
+  kind: 'reservation' | 'block';
   channelId: string;
   checkIn: string;
   checkOut: string;
@@ -94,7 +95,7 @@ function emptyForm(defaults?: BookingDefaults): FormState {
 function formFromBooking(b: BookingDetail): FormState {
   return {
     roomId: b.roomId,
-    kind: b.kind,
+    kind: b.kind === 'block' ? 'block' : 'reservation',
     channelId: b.channel?.id ?? '',
     checkIn: b.checkIn,
     checkOut: b.checkOut,
@@ -360,7 +361,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
     }
   }
 
-  const title = isBlock ? 'Khóa phòng' : isEdit ? 'Chi tiết booking' : 'Tạo booking';
+  const title = booking?.kind === 'monthly' ? 'Hợp đồng thuê tháng' : isBlock ? 'Khóa phòng' : isEdit ? 'Chi tiết booking' : 'Tạo booking';
   const canAct = isEdit && !readOnly && booking && !unavailable;
   const close = () => {
     if (!busy && !submitting.current) onClose();
@@ -387,6 +388,10 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
     : rooms.error || detail.error ? 'Không đồng bộ được dữ liệu. Hãy thử lại trước khi lưu.'
     : missingRoom ? 'Phòng không còn trong danh sách. Vui lòng kiểm tra lại.'
     : formError;
+
+  if (booking?.kind === 'monthly' && !deleted && !unavailable) {
+    return <LeaseDialog id={booking.id} onClose={onClose} />;
+  }
 
   return (
     <AppDialog
@@ -476,7 +481,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
               variant="outline"
               disabled={busy || !!uncertain}
               value={form.kind}
-              onValueChange={(v) => v && set('kind', v as BookingKind)}
+              onValueChange={(v) => v && set('kind', v as FormState['kind'])}
               aria-label="Loại đặt phòng"
               className="w-full rounded-xl bg-muted p-1 md:w-auto"
             >
@@ -488,7 +493,14 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
             </ToggleGroup>
           )}
 
-          <fieldset disabled={readOnly || busy || !!uncertain} className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-4">
+          {booking?.kind === 'monthly' && deleted && (
+            <div className="space-y-1 text-sm">
+              <p className="font-medium">{booking.propertyName} · Phòng {booking.roomName}</p>
+              <p>{booking.guestName} · {booking.guestPhone}</p>
+              <p>{formatDate(booking.checkIn)} → {formatDate(booking.checkOut)}</p>
+            </div>
+          )}
+          <fieldset hidden={booking?.kind === 'monthly'} disabled={readOnly || busy || !!uncertain} className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-4">
             <FormField label="Phòng" htmlFor="b-room" error={errors.roomId} className="col-span-2">
               <NativeSelect
                 id="b-room"
@@ -507,8 +519,8 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
                 {roomOptions.map((p) => (
                   <NativeSelectOptGroup key={p.id} label={p.name}>
                     {p.rooms.map((r) => (
-                      <NativeSelectOption key={r.id} value={r.id} disabled={p.readOnly}>
-                        {r.name}
+                      <NativeSelectOption key={r.id} value={r.id} disabled={p.readOnly || (!isBlock && r.rentalMode === 'monthly' && booking?.roomId !== r.id)}>
+                        {r.name}{r.rentalMode === 'monthly' ? ' · Thuê tháng' : ''}
                       </NativeSelectOption>
                     ))}
                   </NativeSelectOptGroup>
@@ -720,52 +732,6 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
   );
 }
 
-/** Nhắc khóa lịch trên các kênh khác mà phòng đang đăng bán. */
-function ClosureChecklist({ booking, disabled, setClosure }: {
-  booking: BookingDetail;
-  disabled: boolean;
-  setClosure: ReturnType<typeof useSetClosure>;
-}) {
-  const pending = booking.closures.filter((c) => !c.closedAt).length;
-  return (
-    <div
-      className={cn(
-        'rounded-lg border p-3',
-        pending ? 'border-amber-300 bg-amber-50' : 'border-emerald-200 bg-emerald-50',
-      )}
-    >
-      <div className="mb-2 text-sm font-medium">
-        {pending ? `Cần khóa lịch trên ${pending} kênh khác` : 'Đã khóa lịch trên mọi kênh khác'}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {setClosure.error && <FormError message={errorMessage(setClosure.error)} />}
-        {booking.closures.map((c) => (
-          <ActionButton
-            loading={setClosure.isPending && setClosure.variables.channelId === c.channel.id}
-            key={c.channel.id}
-            type="button"
-            variant="outline"
-            disabled={disabled || setClosure.isPending}
-            onClick={() => setClosure.mutate({ id: booking.id, channelId: c.channel.id, closed: !c.closedAt })}
-            title={
-              c.closedAt
-                ? `Đã khóa bởi ${c.closedByName ?? '—'} lúc ${formatDateTime(c.closedAt)}. Bấm để bỏ đánh dấu.`
-                : 'Bấm khi đã khóa ngày trên kênh này'
-            }
-            className={cn(
-              'h-auto min-h-9 max-w-full rounded-full bg-background max-md:min-h-11',
-              c.closedAt ? 'border-emerald-300 text-emerald-700' : 'border-amber-300 text-amber-800',
-            )}
-          >
-            <ChannelIcon channel={c.channel} />
-            <span className="truncate">{c.channel.name}</span>
-            {c.closedAt && <Check />}
-          </ActionButton>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 const FIELD_LABELS: Record<string, string> = {
   roomId: 'Phòng',

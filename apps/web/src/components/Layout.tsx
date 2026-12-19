@@ -3,6 +3,7 @@ import {
   BarChart3,
   Building2,
   CalendarDays,
+  House,
   LayoutDashboard,
   ListChecks,
   LogOut,
@@ -50,6 +51,7 @@ export function Layout() {
           { to: '/', label: 'Tổng quan', icon: LayoutDashboard, end: true, mobileTab: true },
           { to: '/calendar', label: 'Lịch phòng', icon: CalendarDays, mobileTab: true },
           { to: '/bookings', label: 'Booking', icon: ListChecks, end: true, mobileTab: true },
+          { to: '/leases', label: 'Thuê tháng', icon: House, mobileTab: true },
           { to: '/properties', label: 'Tòa & phòng', icon: Building2 },
           { to: '/reports', label: 'Báo cáo', icon: BarChart3 },
           ...(user.role === 'owner'

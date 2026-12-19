@@ -3,6 +3,7 @@ import {
   BOOKING_KINDS,
   CHANNEL_ICON_KEYS,
   RATE_MODES,
+  RENTAL_MODES,
   TENANT_ROLES,
 } from './constants';
 import { diffDays, isValidIsoDate } from './dates';
@@ -86,6 +87,7 @@ export type PropertyUpdate = z.input<typeof propertyUpdateSchema>;
 
 // ---------- Phòng ----------
 const roomFields = {
+  rentalMode: z.enum(RENTAL_MODES),
   name: z.string().trim().min(1, 'Vui lòng nhập số phòng').max(40),
   floor: optionalInt(-5, 200),
   capacity: optionalInt(1, 50),
@@ -102,6 +104,7 @@ const roomFields = {
 
 export const roomInputSchema = z.object({
   ...roomFields,
+  rentalMode: roomFields.rentalMode.default('daily'),
   propertyId: z.uuid(),
   extraInfo: extraInfoSchema.default([]),
   sortOrder: roomFields.sortOrder.default(0),
@@ -169,7 +172,7 @@ const guestEmail = z
 const bookingFields = {
   requestId: z.uuid().optional(),
   roomId: z.uuid(),
-  kind: z.enum(BOOKING_KINDS),
+  kind: z.enum(BOOKING_KINDS).exclude(['monthly']),
   /** Bắt buộc với đặt phòng (reservation). */
   channelId: z.uuid().nullish(),
   /** Mã đặt phòng trên kênh bán (OTA), dùng để đối soát và chống nhập trùng. */
@@ -249,6 +252,66 @@ export type BookingReason = z.input<typeof bookingReasonSchema>;
 
 export const bookingClosureSchema = z.object({ closed: z.boolean() });
 export type BookingClosureInput = z.input<typeof bookingClosureSchema>;
+
+const meter = z.number().int('Chỉ số điện phải là số nguyên').min(0, 'Chỉ số điện không được âm')
+  .max(999_999_999, 'Chỉ số điện quá lớn');
+const leaseMoney = money.max(999_999_999_999, 'Đơn giá quá lớn');
+const people = z.number().int().min(1, 'Cần ít nhất một người ở').max(50, 'Tối đa 50 người');
+const pricesSchema = z.strictObject({
+  rent: leaseMoney,
+  electricityRate: leaseMoney,
+  waterRate: leaseMoney,
+  waterPerPerson: z.boolean(),
+  serviceFee: leaseMoney,
+  discount: leaseMoney,
+});
+export type LeasePrices = z.infer<typeof pricesSchema>;
+
+const contactSchema = z.strictObject({
+  guestName: z.string().trim().min(1, 'Nhập họ tên người thuê').max(120),
+  guestPhone: z.string().trim().min(1, 'Nhập số điện thoại').max(30),
+  whatsapp: z.string().trim().max(60),
+  people,
+  occupants: z.array(z.strictObject({
+    name: z.string().trim().min(1, 'Nhập tên người ở').max(120),
+    phone: z.string().trim().max(30),
+    notes: z.string().trim().max(500),
+  })).max(50),
+  notes: z.string().trim().max(2000),
+}).refine((contact) => contact.occupants.length <= contact.people, {
+  message: 'Danh sách người ở vượt quá số người đã khai báo',
+});
+export type LeaseContact = z.infer<typeof contactSchema>;
+
+const leaseDate = isoDateSchema.refine((date) => date >= '1000-01-01' && date < '9999-01-01', 'Năm không hợp lệ');
+export const leaseInputSchema = z.strictObject({
+  roomId: z.uuid('Chọn phòng cho thuê'),
+  checkIn: leaseDate,
+  checkOut: leaseDate,
+  contact: contactSchema,
+  prices: pricesSchema,
+  initialMeter: meter,
+}).refine(validStay, stayMessage).refine((input) => diffDays(input.checkIn, input.checkOut) <= 3660, {
+  message: 'Tối đa 10 năm mỗi lần ký',
+});
+export type LeaseInput = z.infer<typeof leaseInputSchema>;
+
+const version = z.number().int().positive();
+export const leaseChangeSchema = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('edit'), version, contact: contactSchema, initialMeter: meter, prices: pricesSchema,
+  }),
+  z.strictObject({ action: z.literal('extend'), version, checkOut: leaseDate, prices: pricesSchema }),
+  z.strictObject({ action: z.literal('shorten'), version, checkOut: leaseDate }),
+  z.strictObject({ action: z.literal('prices'), version, start: leaseDate, prices: pricesSchema, people }),
+  z.strictObject({
+    action: z.literal('bill'), version, start: leaseDate, endMeter: meter, prices: pricesSchema, people,
+    paid: z.boolean(),
+  }),
+  z.strictObject({ action: z.literal('payment'), version, start: leaseDate, paid: z.boolean() }),
+  z.strictObject({ action: z.literal('cancel'), version, reason: z.string().trim().max(500) }),
+]);
+export type LeaseChange = z.infer<typeof leaseChangeSchema>;
 
 // ---------- Query khoảng ngày ----------
 const MAX_RANGE_DAYS = 400;

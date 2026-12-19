@@ -5,6 +5,8 @@ import {
   eq,
   inArray,
   isNull,
+  leasePeriods,
+  lte,
   properties,
   rooms,
   salesChannels,
@@ -51,16 +53,24 @@ export class ReportsService {
         select ${bookings.propertyId} as property_id,
                ${bookings.channelId} as channel_id,
                gs::date as night,
-               ${bookings.totalAmount}::numeric / (${bookings.checkOut} - ${bookings.checkIn}) as nightly
+               case when ${bookings.kind} = 'monthly' then
+                 case when ${leasePeriods.paidAt} is null then 0
+                      else greatest(0, ${leasePeriods.rent} - ${leasePeriods.discount})
+                        / (${leasePeriods.end} - ${leasePeriods.start}) end
+               else ${bookings.totalAmount}::numeric / (${bookings.checkOut} - ${bookings.checkIn}) end as nightly
         from ${bookings}
+        left join ${leasePeriods} on ${leasePeriods.bookingId} = ${bookings.id}
+          and ${leasePeriods.tenantId} = ${bookings.tenantId}
+          and ${leasePeriods.propertyId} = ${bookings.propertyId}
+          and ${leasePeriods.start} <= ${q.to}::date and ${leasePeriods.end} > ${q.from}::date
         cross join lateral generate_series(
-          ${bookings.checkIn}::timestamp,
-          (${bookings.checkOut} - 1)::timestamp,
+          greatest(coalesce(${leasePeriods.start}, ${bookings.checkIn}), ${q.from}::date)::timestamp,
+          (least(coalesce(${leasePeriods.end}, ${bookings.checkOut}) - 1, ${q.to}::date))::timestamp,
           interval '1 day'
         ) as gs
         where ${bookings.tenantId} = ${user.tenantId}
-          and ${bookings.kind} = 'reservation'
-          and ${bookings.deletedAt} is null
+          and ${bookings.kind} in ('reservation', 'monthly')
+          and ${occupying()}
           and ${bookings.checkIn} <= ${q.to}::date
           and ${bookings.checkOut} > ${q.from}::date
           ${propertyCond}
@@ -77,9 +87,10 @@ export class ReportsService {
         group by night order by night`),
       this.db.execute<{ key: string; label: string; color: string; revenue: number; room_nights: number }>(sql`
         ${nights}
-        select c.id::text as key, c.name as label, c.color as color,
+        select coalesce(c.id::text, 'monthly') as key, coalesce(c.name, 'Thuê tháng') as label,
+               coalesce(c.color, '#0D9488') as color,
                round(sum(nightly))::float8 as revenue, count(*)::int as room_nights
-        from n join ${salesChannels} c on c.id = n.channel_id ${inRange}
+        from n left join ${salesChannels} c on c.id = n.channel_id ${inRange}
         group by c.id, c.name, c.color order by revenue desc`),
       this.db.execute<{ key: string; label: string; revenue: number; room_nights: number }>(sql`
         ${nights}
@@ -136,7 +147,7 @@ export class ReportsService {
   async today(user: TenantUser, propertyId?: string): Promise<TodaySummary> {
     const date = todayIso();
     const active = occupying();
-    const reservation = eq(bookings.kind, 'reservation');
+    const reservation = inArray(bookings.kind, ['reservation', 'monthly']);
     const pendingClosure = sql`exists (
       select 1 from "booking_channel_closures" c
       where c."booking_id" = ${bookings.id} and c."closed_at" is null
@@ -163,6 +174,17 @@ export class ReportsService {
           this.access.propertyCondition(rooms.propertyId, filter),
         ),
       );
+    const [due] = await this.db
+      .select({ count: sql<number>`count(distinct ${bookings.id})::int` })
+      .from(leasePeriods)
+      .innerJoin(bookings, and(
+        eq(bookings.id, leasePeriods.bookingId), eq(bookings.tenantId, user.tenantId),
+        eq(bookings.propertyId, leasePeriods.propertyId), occupying(),
+      ))
+      .where(and(
+        eq(leasePeriods.tenantId, user.tenantId), this.access.propertyCondition(leasePeriods.propertyId, filter),
+        isNull(leasePeriods.paidAt), lte(leasePeriods.end, date),
+      ));
     const [conflicts] = await this.db
       .select({ value: count() })
       .from(syncConflicts)
@@ -178,6 +200,7 @@ export class ReportsService {
 
     return {
       date,
+      leasesDue: due?.count ?? 0,
       arrivals: arrivals.map(toBooking),
       departures: departures.map(toBooking),
       inHouseCount: inHouse.length,

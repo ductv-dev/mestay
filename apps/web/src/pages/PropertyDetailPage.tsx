@@ -1,4 +1,4 @@
-import { propertyUpdateSchema } from '@mestay/shared';
+import { propertyUpdateSchema, RENTAL_LABELS, type RentalMode } from '@mestay/shared';
 import type { ExtraInfoItem, PropertyDetail, PropertyUpdate, RoomInput } from '@mestay/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Pencil, Plus } from 'lucide-react';
@@ -11,6 +11,7 @@ import { AppDialog } from '@/components/common/app-dialog';
 import { DataTable, EmptyState, ErrorBlock, InfoList, LoadingBlock, PageHeader, Panel, PanelHeader, Pill } from '@/components/common/page';
 import { FormError, FormField } from '@/components/common/form';
 import { ActionButton } from '@/components/common/action-button';
+import { RentalModeField } from '@/components/common/rental-mode';
 import { Button } from '@/components/ui/button';
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
@@ -35,7 +36,7 @@ export function PropertyDetailPage() {
       qc.invalidateQueries({ queryKey: keys.calendar }),
     ]);
 
-  const [roomForm, setRoomForm] = useState({ name: '', floor: '' });
+  const [roomForm, setRoomForm] = useState({ name: '', floor: '', rentalMode: 'daily' as RentalMode });
   const addRoom = useActionMutation({
     mutationFn: (body: RoomInput) => api('/rooms', { method: 'POST', body }),
     onSuccess: async () => {
@@ -59,7 +60,7 @@ export function PropertyDetailPage() {
     if (roomBusy) return;
     const maxSort = Math.max(0, ...data!.rooms.map((r) => r.sortOrder));
     const floor = roomForm.floor.trim() ? Number(roomForm.floor) : null;
-    addRoom.mutate({ propertyId: id, name: roomForm.name, floor, sortOrder: maxSort + 1 });
+    addRoom.mutate({ propertyId: id, name: roomForm.name, floor, rentalMode: roomForm.rentalMode, sortOrder: maxSort + 1 });
   }
 
   return (
@@ -108,6 +109,8 @@ export function PropertyDetailPage() {
               <FormField label="Tầng" className="w-24">
                 <Input disabled={roomBusy} type="number" value={roomForm.floor} onChange={(e) => setRoomForm({ ...roomForm, floor: e.target.value })} />
               </FormField>
+              <RentalModeField value={roomForm.rentalMode} disabled={roomBusy}
+                onChange={(rentalMode) => setRoomForm({ ...roomForm, rentalMode })} />
               <ActionButton loading={addRoom.isPending} type="submit" disabled={roomBusy}>
                 <Plus className="size-4" /> Thêm phòng
               </ActionButton>
@@ -137,6 +140,7 @@ export function PropertyDetailPage() {
                       <Link to={`/rooms/${r.id}`} className="font-medium text-primary hover:underline">
                         {r.name}
                       </Link>
+                      <div className="text-xs text-muted-foreground">{RENTAL_LABELS[r.rentalMode]}</div>
                     </td>
                     <td className="text-muted-foreground max-sm:hidden">{r.floor ?? '—'}</td>
                     <td className="text-muted-foreground max-sm:hidden">{r.capacity ? `${r.capacity} khách` : '—'}</td>

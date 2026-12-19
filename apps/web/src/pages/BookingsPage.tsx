@@ -111,10 +111,10 @@ export function BookingsPage() {
         <Card className="gap-0 py-0">
           <div className="flex flex-wrap gap-x-6 gap-y-1 border-b px-4 py-3 text-sm text-muted-foreground">
             <span>
-              <b className="text-foreground">{reservations.length}</b> booking
+              <b className="text-foreground">{reservations.length}</b> booking theo ngày
             </span>
             <span>
-              Tổng tiền <b className="text-foreground">{formatVND(total)}</b>
+              Tiền thuê ngày <b className="text-foreground">{formatVND(total)}</b>
             </span>
           </div>
           {data.length === 0 ? (

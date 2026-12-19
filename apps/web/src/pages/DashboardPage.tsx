@@ -1,6 +1,7 @@
 import { endOfMonth, startOfMonth, type Booking } from '@mestay/shared';
 import { AlertTriangle, Check } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { BookingDialog } from '@/components/BookingDialog';
 import { BookingList } from '@/components/BookingList';
 import { ChannelBadge } from '@/components/common/channel-badge';
@@ -49,6 +50,13 @@ export function DashboardPage() {
               hint={month ? `Công suất ${formatPercent(month.occupancy)}` : undefined}
             />
           </div>
+
+          {data.leasesDue > 0 && (
+            <Link to="/leases?due=1" className="flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-medium text-amber-900">
+              {data.leasesDue} hợp đồng thuê tháng cần chốt điện hoặc thu tiền
+              <span className="shrink-0 underline">Xem ngay</span>
+            </Link>
+          )}
 
           {data.pendingClosures.length > 0 && (
             <Card className="gap-0 py-0 ring-amber-300">

@@ -4,7 +4,7 @@
 
 **Tenant** (chủ đầu tư, ví dụ NM Home) → **Property** (tòa/home) → **Room** (phòng) → **Booking**.
 
-Không có loại phòng: mỗi phòng có số phòng và thông tin riêng (tầng, sức chứa, giá gốc, wifi, mã cửa, máy giặt/sấy ở tầng nào, thông tin thêm tự do).
+Mỗi phòng có số phòng, hình thức cho thuê và thông tin riêng (tầng, sức chứa, giá gốc, wifi, mã cửa, máy giặt/sấy ở tầng nào, thông tin thêm tự do).
 
 Ở Đà Nẵng thường một chủ đầu tư có nhiều tòa, mỗi tòa nhiều phòng. Hệ thống được thiết kế để nhiều chủ đầu tư cùng dùng (multi-tenant), dữ liệu tách theo `tenant_id`.
 
@@ -39,13 +39,29 @@ Chủ đầu tư vào **Tòa & phòng → chọn tòa → chọn phòng → Xóa
 - Phòng từng có booking, kể cả booking đã hủy hoặc đã chuyển phòng, được xóa mềm. Phòng biến mất khỏi danh sách phòng và lịch, tên phòng được dùng lại. Lịch sử booking và doanh thu vẫn được giữ. Không thể mở lại, tạo hay khôi phục booking vào phòng đã xóa.
 - Máy chủ kiểm tra lại khi xác nhận. Nếu cách xóa thay đổi hoặc có lịch mới, yêu cầu bị từ chối. Nhật ký ghi người thực hiện, phòng, tòa và cách xóa trong cùng giao dịch.
 
+## Thuê tháng
+
+1. Vào **Tòa & phòng** để thêm hoặc sửa phòng. Chọn **Theo ngày** (mặc định của phòng cũ), **Theo tháng** hoặc **Ngày và tháng**. Hình thức này áp dụng khi tạo lượt thuê mới. Khóa phòng vẫn dùng được cho mọi phòng.
+2. Trong **Thuê tháng → Tạo hợp đồng**, chọn phòng, nhập họ tên, điện thoại, WhatsApp nếu có, tổng số người ở và hồ sơ từng người. Tổng số người có thể lớn hơn số hồ sơ đã nhập. Ghi chỉ số điện lúc bàn giao và đơn giá theo tháng. Chọn ngày bắt đầu rồi nhập số tháng và ngày lẻ, hoặc chọn thẳng ngày kết thúc.
+3. Mỗi hợp đồng chiếm một khoảng `[checkIn, checkOut)` trên lịch chung, kể cả khi có nhiều kỳ thu. Lịch tháng, đặt theo ngày và khóa phòng dùng chung ràng buộc chống trùng và nhắc khóa lịch OTA. Quyền sửa theo tòa áp dụng cả với thao tác thu tiền.
+4. Thu vào cuối kỳ theo ngày vào ở. Ví dụ 31/01/2026 → 28/02 → 31/03. Từ ngày kết thúc mỗi kỳ theo giờ Việt Nam, **Tổng quan** và bộ lọc **Cần thu** hiển thị cả kỳ chưa chốt điện và kỳ đã chốt chưa thu, kể cả khi hợp đồng hết hạn.
+5. **Nhập số điện** theo thứ tự kỳ. Chỉ số đầu là chỉ số bàn giao hoặc chỉ số cuối kỳ trước. Số điện cuối phải lớn hơn hoặc bằng số đầu. Có thể chọn **Đã thu đủ tiền kỳ này** lúc chốt hoặc xác nhận sau. Các kỳ chưa thu vẫn có thể sửa tiền. Khi kỳ sau đã chốt, chỉ số nối hai kỳ được giữ cố định. Nếu đánh dấu thu nhầm, mở chi tiết kỳ đã thu và hoàn tác.
+6. **Gia hạn** cộng từ ngày kết thúc cũ, kể cả khi hợp đồng đã hết hạn (chọn **Tất cả hợp đồng**). Nhập 0 tháng và số ngày cần thêm để gia hạn theo ngày. Có thể đặt đơn giá cho riêng thời gian gia hạn. Gia hạn sau kỳ lẻ lấy ngày kết thúc kỳ lẻ làm mốc mới. **Trả phòng sớm** giữ các kỳ đã chốt và rút ngắn phần còn lại. **Hủy hợp đồng** chỉ áp dụng khi chưa chốt kỳ nào, xóa mềm và cho phép chủ đầu tư khôi phục.
+
+### Tính tiền
+
+- Tổng = tiền phòng + (điện cuối − điện đầu) × đơn giá điện + nước + phí dịch vụ − giảm giá. Chỉ số điện là số nguyên kWh. Tiền nước cố định theo phòng hoặc nhân số người của kỳ. Giảm giá là số tiền VND. Không cho tổng âm.
+- Kỳ lẻ chia từng khoản cố định (gồm đơn giá nước, dịch vụ, giảm giá) theo số ngày thực tế / số ngày của kỳ đủ tháng rồi làm tròn đến đồng. Điện luôn theo số kWh thực dùng.
+- **Sửa hợp đồng** cập nhật các mục đơn giá hoặc số người vừa đổi cho mọi kỳ chưa chốt. **Đặt giá kỳ này** đặt trước đơn giá theo tháng cho đúng một kỳ. Khi chốt, có thể sửa trực tiếp số tiền của kỳ sau khi đã chia ngày. Các kỳ đã chốt giữ riêng chỉ số, giá, số người và tổng tiền.
+- Chỉ theo dõi đã thu đủ hoặc chưa thu. Ghi nhận thanh toán trong ứng dụng không thực hiện chuyển tiền.
+
 ## Booking
 
 ### Ngày
 - Ngày lưu trú là chuỗi `YYYY-MM-DD`. Khoảng lưu trú là **`[checkIn, checkOut)`**: số đêm = `checkOut - checkIn`.
 - Khách trả phòng ngày 10 thì khách khác nhận phòng ngày 10 được.
 - "Hôm nay" luôn theo giờ Việt Nam (`todayIso()` trong `shared/src/dates.ts`).
-- Tối đa 365 đêm một booking.
+- Biểu mẫu tạo booking ngày giới hạn 365 đêm. Hợp đồng tháng cho phép tối đa 3.660 ngày mỗi lần ký hoặc gia hạn.
 
 - Nhân viên nhập **ngày đến và ngày đi**, số đêm tự tính.
 - Một booking là một phòng. Khách đặt nhiều phòng = nhiều booking dùng chung mã đặt phòng; chi tiết booking hiện "Cùng mã đặt phòng với: …". Không có đổi phòng giữa chừng: tách thành hai booking.
@@ -53,14 +69,14 @@ Chủ đầu tư vào **Tòa & phòng → chọn tòa → chọn phòng → Xóa
 ### Loại
 - `reservation`: khách thật; bắt buộc có tên khách và kênh bán.
 - `block`: khóa phòng (bảo trì, chủ dùng); không cần tên khách và kênh; tiền luôn 0; không tính doanh thu và không tính là phòng có khách.
+- `monthly` giữ lịch cho hợp đồng thuê tháng, chỉ tạo và sửa qua nghiệp vụ thuê tháng.
 
 ### Không có trạng thái
 Booking **không có trạng thái** (giữ chỗ, đã nhận phòng, đã trả phòng…): booking tồn tại là chiếm phòng. Khách hủy hoặc không đến thì **xóa** booking (kèm lý do), phòng được mở lại.
 
 ### Tiền
 - Nhân viên chọn **nhập tổng tiền** (`rate_mode = 'total'`) hoặc **nhập giá mỗi đêm** (`per_night`). Với `per_night`, API tự tính `total_amount = nightly_rate × số đêm` (database cũng kiểm tra); đổi ngày thì tổng tự tính lại.
-- `total_amount` là **số tiền chủ thực nhận** (với OTA: sau phí kênh). Báo cáo doanh thu chỉ dùng cột này.
-- Chỉ nhập số tiền, **không theo dõi đã thanh toán hay chưa**.
+- Với booking ngày, `total_amount` là **số tiền chủ thực nhận** (với OTA, sau phí kênh). Booking ngày chỉ nhập số tiền, không theo dõi đã thanh toán hay chưa.
 - Ô nhập tiền chỉ nhận chữ số, tự thêm dấu chấm hàng nghìn khi gõ (gõ `2500000` hiện `2.500.000`).
 
 ### Sửa, xóa, khôi phục
@@ -102,13 +118,13 @@ Ba lớp:
 ## Doanh thu và báo cáo
 
 - **Doanh thu tính theo đêm**: `totalAmount` của mỗi booking chia đều cho số đêm; mỗi đêm cộng vào ngày của đêm đó. Booking 30/1 → 2/2 được chia vào cả tháng 1 và tháng 2.
-- Chỉ tính `kind = 'reservation'` chưa xóa.
+- Công suất tính cả `reservation` và `monthly` chưa xóa. Thuê tháng có dòng riêng trong báo cáo theo kênh. Chỉ kỳ đã thu đóng góp doanh thu, tính tiền phòng sau giảm giá (tối thiểu 0), chia đều theo đêm của kỳ. Điện, nước và dịch vụ chỉ nằm trong tổng thu ở màn hình Thuê tháng.
 - Doanh thu theo kênh dùng tên và màu kênh trong `sales_channels`.
 - **Đêm phòng sẵn có** = số phòng đang hoạt động (trong phạm vi) × số ngày của khoảng.
 - **Công suất (occupancy)** = đêm đã bán / đêm sẵn có.
 - **ADR** = doanh thu / đêm đã bán (làm tròn).
 - Booking OTA nhập tay phải nhập số tiền chủ thực nhận thì mới được tính. Chưa tự trừ hoa hồng OTA (`tenant_channels.commission_rate` để dành).
-- Tổng quan hôm nay: khách đến (`checkIn = hôm nay`), khách đi (`checkOut = hôm nay`), đang ở (`checkIn ≤ hôm nay < checkOut`), chỉ tính reservation chưa xóa. Thêm: **booking chưa khóa lịch trên kênh khác** (chưa đến ngày đi).
+- Tổng quan hôm nay tính khách đến (`checkIn = hôm nay`), khách đi (`checkOut = hôm nay`), đang ở (`checkIn ≤ hôm nay < checkOut`) cho cả lượt thuê ngày và tháng chưa xóa. Hiển thị thêm hợp đồng cần thu và booking chưa khóa lịch trên kênh khác.
 
 ## Đăng nhập và bảo mật
 

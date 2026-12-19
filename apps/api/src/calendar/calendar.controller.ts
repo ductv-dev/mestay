@@ -51,6 +51,7 @@ export class CalendarController {
         roomId: rooms.id,
         roomName: rooms.name,
         floor: rooms.floor,
+        rentalMode: rooms.rentalMode,
       })
       .from(rooms)
       .innerJoin(properties, eq(properties.id, rooms.propertyId))
@@ -72,7 +73,7 @@ export class CalendarController {
         p = { id: r.propertyId, name: r.propertyName, readOnly: readOnly.has(r.propertyId), rooms: [] };
         propertyMap.set(r.propertyId, p);
       }
-      p.rooms.push({ id: r.roomId, name: r.roomName, floor: r.floor });
+      p.rooms.push({ id: r.roomId, name: r.roomName, floor: r.floor, rentalMode: r.rentalMode });
     }
     return [...propertyMap.values()];
   }

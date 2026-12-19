@@ -8,6 +8,10 @@ import type {
   CalendarProperty,
   CalendarResponse,
   DeletedBooking,
+  LeaseChange,
+  LeaseDetail,
+  LeaseInput,
+  LeaseSummary,
   PropertyDetail,
   PropertySummary,
   RevenueReport,
@@ -33,6 +37,8 @@ export const keys = {
   roomListings: (id: string) => ['rooms', id, 'listings'] as const,
   roomDeletion: (id: string) => ['rooms', id, 'deletion'] as const,
   bookings: ['bookings'] as const,
+  leases: ['leases'] as const,
+  lease: (id: string) => ['leases', id] as const,
   bookingLists: ['bookings', 'list'] as const,
   booking: (id: string | null) => ['bookings', 'detail', id] as const,
   history: (id: string | null) => ['bookings', 'history', id] as const,
@@ -93,6 +99,40 @@ export const useRoomOptions = () =>
     staleTime: catalogTime,
     queryFn: () => api<CalendarProperty[]>('/calendar/rooms'),
   });
+
+export const useLeases = () =>
+  useQuery({
+    ...bookingSync,
+    queryKey: keys.leases,
+    queryFn: ({ signal }) => api<LeaseSummary[]>('/leases', { signal }),
+  });
+
+export const useLease = (id: string) =>
+  useQuery({
+    ...bookingSync,
+    queryKey: keys.lease(id),
+    queryFn: ({ signal }) => api<LeaseDetail>(`/leases/${id}`, { signal }),
+  });
+
+export function useSaveLease() {
+  const client = useQueryClient();
+  return useActionMutation({
+    mutationFn: (input: { id: string; body: LeaseChange } | { id?: undefined; body: LeaseInput }) =>
+      api<{ id: string }>(input.id ? `/leases/${input.id}` : '/leases', {
+        method: input.id ? 'PATCH' : 'POST', body: input.body,
+      }),
+    onSuccess: async ({ id }, { body }) => {
+      const cancelled = 'action' in body && body.action === 'cancel';
+      const affected = [keys.calendar, keys.reports, keys.bookingLists, keys.history(id), ...(cancelled ? [keys.deleted] : [])];
+      await Promise.all([
+        ...affected.map((queryKey) => client.invalidateQueries({ queryKey })),
+        client.invalidateQueries({ queryKey: keys.leases, exact: true }),
+        ...[keys.booking(id), keys.lease(id)].map((queryKey) =>
+          client.invalidateQueries({ queryKey, refetchType: cancelled ? 'none' : 'active' })),
+      ]);
+    },
+  });
+}
 
 export const useBookings = (query: {
   from: string;
@@ -204,6 +244,9 @@ export async function refreshBookingViews(client: QueryClient, change: BookingCh
     );
     if (change.kind === 'delete' || change.kind === 'restore') {
       refresh.push(client.invalidateQueries({ queryKey: keys.deleted }));
+      if (change.kind === 'restore' && change.booking.kind === 'monthly') {
+        refresh.push(client.invalidateQueries({ queryKey: keys.leases }));
+      }
     }
   }
   await Promise.all(refresh);

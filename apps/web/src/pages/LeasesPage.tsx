@@ -1,0 +1,109 @@
+import type { LeaseSummary } from '@mestay/shared';
+import { ChevronRight, Plus, Search } from 'lucide-react';
+import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { LeaseDialog } from '@/components/LeaseDialog';
+import { LeaseEditor } from '@/components/LeaseForms';
+import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Panel, Pill, StatCard } from '@/components/common/page';
+import { SyncStatus } from '@/components/common/sync-status';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { formatDate, formatVND } from '@/lib/format';
+import { useLeases, useProperties, useRoomOptions } from '@/lib/queries';
+import { useTodayIso } from '@/lib/sync';
+
+const needsPayment = (lease: LeaseSummary) => lease.unpaidCount > 0 || lease.dueCount > 0;
+
+export function LeasesPage() {
+  const query = useLeases();
+  const properties = useProperties();
+  const options = useRoomOptions();
+  const today = useTodayIso();
+  const [params] = useSearchParams();
+  const [propertyId, setPropertyId] = useState('');
+  const [filter, setFilter] = useState(params.has('due') ? 'due' : 'current');
+  const [search, setSearch] = useState('');
+  const [dialog, setDialog] = useState<string | null>(null);
+  const canCreate = options.data?.some((property) => !property.readOnly && property.rooms.some((room) => room.rentalMode !== 'daily'));
+  const leases = (query.data ?? []).filter((lease) => !propertyId || lease.propertyId === propertyId);
+  const due = leases.filter(needsPayment);
+  const current = leases.filter((lease) => lease.checkOut > today || needsPayment(lease));
+  const filtered = filter === 'due' ? due : filter === 'current' ? current : leases;
+  const visible = filtered.filter((lease) =>
+    [lease.guestName, lease.roomName, lease.guestPhone].some((value) => value.toLowerCase().includes(search.trim().toLowerCase())),
+  ).sort((first, second) => Number(needsPayment(second)) - Number(needsPayment(first))
+    || (first.nextDue ?? first.checkOut).localeCompare(second.nextDue ?? second.checkOut));
+
+  return (
+    <>
+      <PageHeader title="Thuê tháng" description="Theo dõi hợp đồng, chốt điện và thu tiền theo kỳ."
+        actions={canCreate && (
+          <Button className="w-full sm:w-auto" size="lg" onClick={() => setDialog('new')}><Plus /> Tạo hợp đồng</Button>
+        )} />
+      {query.error || properties.error || options.error ? <ErrorBlock error={query.error ?? properties.error ?? options.error} />
+        : query.isLoading || options.isLoading ? <LoadingBlock /> : (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+            <StatCard label="Đang thuê" value={leases.filter((lease) => lease.checkIn <= today && lease.checkOut > today).length} />
+            <StatCard label="Kỳ cần chốt điện" value={due.reduce((sum, lease) => sum + lease.dueCount, 0)} />
+            <div className="col-span-2 md:col-span-1">
+              <StatCard label="Đã chốt, chưa thu" value={formatVND(due.reduce((sum, lease) => sum + lease.unpaidAmount, 0))} />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+            <NativeSelect className="w-full min-w-0 sm:w-auto" aria-label="Tòa" value={propertyId} onChange={(event) => setPropertyId(event.target.value)}>
+              <NativeSelectOption value="">Tất cả tòa</NativeSelectOption>
+              {properties.data?.map((property) => <NativeSelectOption key={property.id} value={property.id}>{property.name}</NativeSelectOption>)}
+            </NativeSelect>
+            <NativeSelect className="w-full sm:w-auto" aria-label="Lọc hợp đồng" value={filter} onChange={(event) => setFilter(event.target.value)}>
+              <NativeSelectOption value="current">Đang theo dõi</NativeSelectOption>
+              <NativeSelectOption value="due">Cần thu ({due.length})</NativeSelectOption>
+              <NativeSelectOption value="all">Tất cả hợp đồng</NativeSelectOption>
+            </NativeSelect>
+            <div className="relative col-span-2 sm:w-72">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input type="search" className="pl-8" placeholder="Phòng, tên người thuê, SĐT…" value={search} onChange={(event) => setSearch(event.target.value)} />
+            </div>
+          </div>
+          <SyncStatus query={query} />
+          <Panel>
+            {!visible.length ? (
+              <EmptyState title={filter === 'due' ? 'Không có kỳ cần thu' : 'Chưa có hợp đồng phù hợp'}
+                description={!canCreate ? 'Chọn Theo tháng hoặc Ngày và tháng khi thêm hoặc sửa phòng. Để tạo hợp đồng, bạn cần quyền vận hành tòa.'
+                  : 'Chọn Tất cả hợp đồng để xem hoặc gia hạn cả hợp đồng đã kết thúc.'}
+                action={!canCreate && <Button variant="outline" asChild><Link to="/properties">Tòa & phòng</Link></Button>} />
+            ) : (
+              <ul className="divide-y">
+                {visible.map((lease) => (
+                  <li key={lease.id}>
+                    <button type="button" onClick={() => setDialog(lease.id)}
+                      className="grid w-full grid-cols-[1fr_auto] items-center gap-2 px-4 py-4 text-left text-sm hover:bg-muted/50 md:grid-cols-[1fr_1fr_1fr_auto]">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">{lease.propertyName} · {lease.roomName}</p>
+                        <p className="mt-1 truncate">{lease.guestName} · {lease.guestPhone}</p>
+                      </div>
+                      <div className="col-start-1 text-muted-foreground md:col-start-auto">
+                        <div>{formatDate(lease.checkIn)} → {formatDate(lease.checkOut)}</div>
+                        <div>{formatVND(lease.rent)}/tháng {lease.checkOut <= today && '· Hết hạn'}</div>
+                      </div>
+                      <div className="col-start-1 flex flex-wrap gap-2 md:col-start-auto">
+                        {lease.dueCount > 0 && <Pill tone="amber">{lease.dueCount} kỳ chờ chốt từ {formatDate(lease.nextDue!)}</Pill>}
+                        {lease.unpaidCount > 0 && <Pill tone="red">Chưa thu {formatVND(lease.unpaidAmount)}</Pill>}
+                        {!needsPayment(lease) && (lease.nextDue
+                          ? <Pill tone="blue">Kỳ tới {formatDate(lease.nextDue)}</Pill>
+                          : <Pill tone="green">Đã thu đủ</Pill>)}
+                      </div>
+                      <ChevronRight className="col-start-2 row-start-1 size-4 text-muted-foreground md:col-start-auto md:row-start-auto" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      )}
+      {dialog === 'new' ? <LeaseEditor onClose={() => setDialog(null)} /> : dialog && <LeaseDialog id={dialog} onClose={() => setDialog(null)} />}
+    </>
+  );
+}

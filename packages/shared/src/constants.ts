@@ -12,8 +12,16 @@ export const PROPERTY_ACCESS = ['edit', 'view'] as const;
 export type PropertyAccess = (typeof PROPERTY_ACCESS)[number];
 
 /** reservation = khách đặt thật, block = khóa phòng (bảo trì, chủ dùng, OTA chặn ngày). */
-export const BOOKING_KINDS = ['reservation', 'block'] as const;
+export const BOOKING_KINDS = ['reservation', 'block', 'monthly'] as const;
 export type BookingKind = (typeof BOOKING_KINDS)[number];
+
+export const RENTAL_MODES = ['daily', 'monthly', 'flexible'] as const;
+export type RentalMode = (typeof RENTAL_MODES)[number];
+export const RENTAL_LABELS: Record<RentalMode, string> = {
+  daily: 'Theo ngày',
+  monthly: 'Theo tháng',
+  flexible: 'Ngày và tháng',
+};
 
 /** Cách nhân viên nhập tiền: theo tổng tiền hoặc theo giá mỗi đêm. */
 export const RATE_MODES = ['total', 'per_night'] as const;
@@ -66,6 +74,7 @@ export const ROLE_LABELS: Record<Role, string> = {
 export const KIND_LABELS: Record<BookingKind, string> = {
   reservation: 'Đặt phòng',
   block: 'Khóa phòng',
+  monthly: 'Thuê tháng',
 };
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
