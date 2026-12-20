@@ -1,5 +1,5 @@
 import {
-  lastBillingDay, leaseBill, leaseDue, PAYMENT_LABELS, type InvoiceLanguage, type LeasePeriod, type PaymentMethod,
+  availableCredit, lastBillingDay, leaseBill, PAYMENT_LABELS, type InvoiceLanguage, type LeasePeriod, type PaymentMethod,
   type PaymentOption,
 } from '@mestay/shared';
 
@@ -29,6 +29,12 @@ interface Translation {
   forwarded: string;
   returned: string;
   retained: string;
+  deposit: string;
+  depositUsed: string;
+  damage: string;
+  cleaning: string;
+  refund: string;
+  refunded: string;
   bank: string;
   account: string;
   beneficiary: string;
@@ -37,6 +43,8 @@ interface Translation {
 
 const translations: Record<InvoiceLanguage, Translation> = {
   vi: {
+    deposit: 'Tiền cọc', depositUsed: 'Trừ tiền cọc', damage: 'Phụ phí hư hỏng', cleaning: 'Phụ phí vệ sinh',
+    refund: 'Hoàn cho khách', refunded: 'Đã hoàn cho khách',
     credit: 'Trừ dư kỳ trước', remaining: 'Còn dư', forwarded: 'Chuyển kỳ sau', returned: 'Đã trả lại', retained: 'Chênh lệch',
     bank: 'Ngân hàng', account: 'Số tài khoản', beneficiary: 'Người thụ hưởng',
     title: 'Hóa đơn thuê phòng', guest: 'Người thuê', room: 'Phòng', period: 'Kỳ thuê', issued: 'Ngày lập',
@@ -46,6 +54,8 @@ const translations: Record<InvoiceLanguage, Translation> = {
     confirmed: 'Bạn đã xác nhận hóa đơn. Vui lòng thanh toán số tiền trên.', methods: PAYMENT_LABELS,
   },
   ru: {
+    deposit: 'Залог', depositUsed: 'Зачёт залога', damage: 'Возмещение ущерба', cleaning: 'Дополнительная уборка',
+    refund: 'К возврату', refunded: 'Возвращено арендатору',
     credit: 'Зачёт переплаты', remaining: 'Остаток переплаты', forwarded: 'Перенос на следующий период',
     returned: 'Возвращено', retained: 'Разница', bank: 'Банк', account: 'Номер счёта', beneficiary: 'Получатель',
     title: 'Счёт за аренду', guest: 'Арендатор', room: 'Номер', period: 'Период аренды', issued: 'Дата счёта',
@@ -56,6 +66,8 @@ const translations: Record<InvoiceLanguage, Translation> = {
     methods: { cash: 'Наличные', transfer: 'Банковский перевод', card: 'Карта', wallet: 'Электронный кошелёк', other: 'Другое' },
   },
   en: {
+    deposit: 'Deposit', depositUsed: 'Deposit applied', damage: 'Damage charge', cleaning: 'Extra cleaning',
+    refund: 'Refund due', refunded: 'Refunded',
     credit: 'Previous credit', remaining: 'Remaining credit', forwarded: 'Credit for next period', returned: 'Cash returned',
     retained: 'Overpayment accepted', bank: 'Bank', account: 'Account number', beneficiary: 'Beneficiary',
     title: 'Rental invoice', guest: 'Tenant', room: 'Room', period: 'Rental period', issued: 'Issue date',
@@ -66,6 +78,8 @@ const translations: Record<InvoiceLanguage, Translation> = {
     methods: { cash: 'Cash', transfer: 'Bank transfer', card: 'Card', wallet: 'E-wallet', other: 'Other' },
   },
   zh: {
+    deposit: '押金', depositUsed: '押金抵扣', damage: '损坏赔偿', cleaning: '额外清洁费',
+    refund: '应退金额', refunded: '已退款',
     credit: '上期余额抵扣', remaining: '剩余余额', forwarded: '结转下期', returned: '已退现金', retained: '已确认差额',
     bank: '银行', account: '银行账号', beneficiary: '收款人',
     title: '租房账单', guest: '租客', room: '房号', period: '租赁期间', issued: '开单日期',
@@ -75,6 +89,8 @@ const translations: Record<InvoiceLanguage, Translation> = {
     methods: { cash: '现金', transfer: '银行转账', card: '银行卡', wallet: '电子钱包', other: '其他' },
   },
   ko: {
+    deposit: '보증금', depositUsed: '보증금 차감', damage: '파손 비용', cleaning: '추가 청소비',
+    refund: '환불 금액', refunded: '환불 완료',
     credit: '이전 기간 잔액 차감', remaining: '잔액', forwarded: '다음 기간 이월', returned: '현금 반환', retained: '차액',
     bank: '은행', account: '계좌번호', beneficiary: '예금주',
     title: '월세 청구서', guest: '임차인', room: '호실', period: '임대 기간', issued: '발행일',
@@ -86,8 +102,15 @@ const translations: Record<InvoiceLanguage, Translation> = {
 };
 
 export function invoiceContent(period: LeasePeriod, language: InvoiceLanguage, account?: PaymentOption['account']) {
-  const { invoice, startMeter, endMeter, prices, people, total, paidAt, paymentMethod } = period;
+  const { invoice, startMeter, endMeter, prices, people, total, paidAt, paymentMethod, opening, extras } = period;
   if (!invoice || total === null || startMeter === null || endMeter === null) throw new Error('Kỳ chưa lập hóa đơn');
+  // Thu trước: tiền phòng trên hóa đơn có thể trả cho kỳ sau. null = quyết toán trả phòng, không thu tiền phòng.
+  const rentPeriod = period.rentPeriod === undefined ? period : period.rentPeriod;
+  const settlement = rentPeriod === null;
+  const { credit, collection, depositCharge = 0, depositUsed = 0 } = period;
+  const balance = total - availableCredit(period);
+  const refund = settlement && balance < 0;
+  const due = Math.max(0, balance);
   const labels = translations[language];
   const number = new Intl.NumberFormat(language).format;
   const date = (iso: string) => language === 'vi' || language === 'ru'
@@ -98,32 +121,46 @@ export function invoiceContent(period: LeasePeriod, language: InvoiceLanguage, a
     [labels.room, invoice.roomName],
     [labels.guest, invoice.guestName],
     [labels.period, `${date(period.start)} – ${date(lastBillingDay(period.end))}`],
-    [labels.meter, `${number(startMeter)} → ${number(endMeter)} kWh`],
+    ...(opening ? [] : [[labels.meter, `${number(startMeter)} → ${number(endMeter)} kWh`] as [string, string]]),
   ];
   if (invoice.issuedOn) details.unshift([labels.issued, date(invoice.issuedOn)]);
-  if (account && !paidAt && total > period.credit) {
+  if (account && !paidAt && due > 0) {
     details.push([labels.bank, account.bank], [labels.account, account.number], [labels.beneficiary, account.beneficiary]);
   }
-  const charges: [string, string, string][] = [
-    [labels.rent, number(prices.rent), ''],
-    [labels.electricity, number(electricity), `${number(usage)} kWh × ${number(prices.electricityRate)}`],
-    [labels.water, number(water), prices.waterPerPerson ? `${people} ${unit} × ${number(prices.waterRate)}` : ''],
-    [labels.fee, number(prices.serviceFee), ''],
-    [labels.discount, number(prices.discount ? -prices.discount : 0), ''],
-  ];
-  const { credit, collection } = period;
-  const due = leaseDue(total, credit);
-  if (credit && total) charges.push([labels.credit, number(-Math.min(credit, total)), '']);
-  const amount = number(due) + ' VND';
-  const totalLabel = paidAt ? labels.paid : labels.total;
-  const notes = paidAt ? [labels.paid] : !period.confirmedAt ? [labels.request] : due ? [labels.confirmed] : [];
+  const rentDates = rentPeriod && (rentPeriod.start !== period.start || rentPeriod.end !== period.end)
+    ? `${date(rentPeriod.start)} – ${date(lastBillingDay(rentPeriod.end))}` : '';
+  const charges: [string, string, string][] = [];
+  if (rentPeriod) charges.push([labels.rent, number(prices.rent), rentDates]);
+  if (depositCharge) charges.push([labels.deposit, number(depositCharge), '']);
+  if (!opening) {
+    charges.push(
+      [labels.electricity, number(electricity), `${number(usage)} kWh × ${number(prices.electricityRate)}`],
+      [labels.water, number(water), prices.waterPerPerson ? `${people} ${unit} × ${number(prices.waterRate)}` : ''],
+      [labels.fee, number(prices.serviceFee), ''],
+    );
+  }
+  if (rentPeriod) charges.push([labels.discount, number(prices.discount ? -prices.discount : 0), '']);
+  if (extras?.damage) charges.push([labels.damage, number(extras.damage), '']);
+  if (extras?.cleaning) charges.push([labels.cleaning, number(extras.cleaning), '']);
+  if (credit && (total || settlement)) charges.push([labels.credit, number(-(settlement ? credit : Math.min(credit, total))), '']);
+  if (depositUsed) charges.push([labels.depositUsed, number(-depositUsed), '']);
+  const amount = number(refund ? -balance : due) + ' VND';
+  const totalLabel = refund ? paidAt ? labels.refunded : labels.refund : paidAt ? labels.paid : labels.total;
+  const notes = paidAt ? [refund ? labels.refunded : labels.paid]
+    : !period.confirmedAt ? [labels.request] : due ? [labels.confirmed] : [];
+  if (extras?.note) notes.unshift(extras.note);
   if (paidAt && collection) {
     for (const line of collection.lines) notes.push(`${labels.methods[line.method]} ${number(line.amount)} VND`);
-    if (collection.returned) notes.push(`${labels.returned} ${number(collection.returned)} VND`);
+    // Mã giao dịch hoàn tiền chỉ dùng nội bộ, không in cho khách.
+    if (collection.returned) {
+      notes.push(collection.refund
+        ? `${labels.methods[collection.refund.method]} ${number(collection.returned)} VND`
+        : `${labels.returned} ${number(collection.returned)} VND`);
+    }
     if (collection.forwarded) notes.push(`${labels.forwarded} ${number(collection.forwarded)} VND`);
     if (collection.retained) notes.push(`${labels.retained} ${number(collection.retained)} VND`);
   } else if (paidAt && paymentMethod) notes.push(labels.methods[paymentMethod]);
-  if (!paidAt && credit > total) notes.push(`${labels.remaining} ${number(credit - total)} VND`);
+  if (!paidAt && !settlement && credit > total) notes.push(`${labels.remaining} ${number(credit - total)} VND`);
   const note = notes.join(' · ');
   const text = [
     invoice.propertyName, `${labels.title} · ${invoice.number}`,

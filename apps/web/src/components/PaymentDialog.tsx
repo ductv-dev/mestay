@@ -1,6 +1,6 @@
 import {
-  collectionAmounts, leaseChangeSchema, leaseDue, MAX_RETAINED, PAYMENT_LABELS, PAYMENT_METHODS,
-  type LeaseDetail, type LeasePeriod, type SurplusAction,
+  availableCredit, collectionAmounts, leaseChangeSchema, leaseDue, MAX_RETAINED, PAYMENT_LABELS, PAYMENT_METHODS,
+  type LeaseDetail, type LeasePeriod, type LeaseRefund, type SurplusAction,
 } from '@mestay/shared';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -20,25 +20,34 @@ const emptyLine = (amount: number) => ({ choice: '', amount, reference: '' });
 export function PaymentDialog({ lease, period, onClose }: {
   lease: LeaseDetail; period: LeasePeriod; onClose: () => void;
 }) {
-  const [base] = useState({ version: lease.version, period, next: lease.periods.find((item) => item.start === period.end) });
-  const { total, credit, invoice, start, end } = base.period;
-  const due = leaseDue(total!, credit);
+  const [base] = useState(() => {
+    // Hóa đơn nhận phòng trùng ngày đầu với kỳ đầu: tìm theo cả start và opening, kỳ sau là phần tử kế tiếp.
+    const index = lease.periods.findIndex((item) => item.start === period.start && !!item.opening === !!period.opening);
+    return { version: lease.version, period, next: lease.periods[index + 1] };
+  });
+  const { total, credit, invoice, start, end, opening, depositUsed = 0 } = base.period;
+  const available = availableCredit(base.period);
+  const due = leaseDue(total!, available);
+  // Quyết toán trả phòng: cọc và tiền dư lớn hơn chi phí thì hoàn phần chênh cho khách.
+  const refundDue = base.period.rentPeriod === null && !opening && available > total!;
+  const [refund, setRefund] = useState<LeaseRefund>({ method: 'cash', reference: '' });
   const [lines, setLines] = useState(() => due ? [emptyLine(due)] : []);
   const [action, setAction] = useState<SurplusAction>();
   const options = usePaymentOptions(lease.propertyId);
   const save = useSaveLease();
   const stale = base.version !== lease.version;
   const active = options.data ?? [];
-  const amounts = collectionAmounts(total!, credit, lines, action);
+  const amounts = collectionAmounts(total!, available, lines, refundDue ? 'return' : action);
   const { difference } = amounts;
-  const surplus = action ?? (difference > 0 && difference <= MAX_RETAINED ? 'accept' : undefined);
+  const surplus = refundDue ? 'return' : action ?? (difference > 0 && difference <= MAX_RETAINED ? 'accept' : undefined);
   const canForward = !!base.next && !base.next.paidAt;
   const parsed = leaseChangeSchema.safeParse({
-    action: 'payment', start, version: base.version, surplus,
+    action: 'payment', start, opening, version: base.version, surplus,
     lines: lines.map(({ choice, amount, reference }) => {
       const option = active.find((item) => item.id === choice);
       return { method: option?.method ?? choice, optionId: option?.id, amount, reference };
     }),
+    refund: refundDue ? { method: refund.method, reference: refund.reference?.trim() || undefined } : undefined,
   });
   const blocked = stale || !parsed.success || !!amounts.error || (surplus === 'carry' && !canForward);
   function update(index: number, fields: Partial<ReturnType<typeof emptyLine>>) {
@@ -47,29 +56,50 @@ export function PaymentDialog({ lease, period, onClose }: {
   }
 
   return (
-    <AppDialog open title="Ghi nhận thanh toán" busy={save.isPending} onClose={onClose}
+    <AppDialog open title={refundDue ? 'Hoàn tiền cho khách' : 'Ghi nhận thanh toán'} busy={save.isPending} onClose={onClose}
       description={`${invoice?.guestName} · ${formatBillingPeriod(start, end)}`}
       footer={<>
         {save.error && <ErrorBlock error={save.error} />}
         <Button variant="outline" disabled={save.isPending} onClick={onClose}>Đóng</Button>
         <ActionButton type="submit" form="lease-payment" loading={save.isPending} disabled={blocked}>
-          {due ? 'Xác nhận đã thu đủ' : 'Xác nhận tất toán'}
+          {refundDue ? 'Xác nhận đã hoàn' : due ? 'Xác nhận đã thu đủ' : 'Xác nhận tất toán'}
         </ActionButton>
       </>}>
       <form className="space-y-4" id="lease-payment" onSubmit={(event) => {
         event.preventDefault();
         if (blocked || !parsed.success || save.isPending) return;
         save.mutate({ id: lease.id, body: parsed.data }, { onSuccess: () => {
-          toast.success(surplus === 'carry' ? 'Đã ghi nhận và chuyển tiền dư sang kỳ sau' : 'Đã ghi nhận thanh toán');
+          toast.success(refundDue ? 'Đã ghi nhận hoàn tiền cho khách'
+            : surplus === 'carry' ? 'Đã ghi nhận và chuyển tiền dư sang kỳ sau' : 'Đã ghi nhận thanh toán');
           onClose();
         } });
       }}>
         <div className="space-y-1 rounded-xl bg-muted p-3 text-sm tabular-nums">
           <p className="text-xs text-muted-foreground">{invoice?.number}</p>
-          {!!credit && <p>Chi phí {formatVND(total!)} · Dư kỳ trước {formatVND(credit)}</p>}
-          <p className="flex flex-wrap justify-between gap-1 font-semibold text-primary">Cần thu <span>{formatVND(due)}</span></p>
+          {!!available && <p>
+            Chi phí {formatVND(total!)}
+            {!!depositUsed && ` · Trừ cọc ${formatVND(depositUsed)}`}
+            {!!credit && ` · Dư kỳ trước ${formatVND(credit)}`}
+          </p>}
+          <p className="flex flex-wrap justify-between gap-1 font-semibold text-primary">
+            {refundDue ? 'Hoàn cho khách' : 'Cần thu'} <span>{formatVND(refundDue ? amounts.returned : due)}</span>
+          </p>
         </div>
-        {options.error && <ErrorBlock error={options.error} />}
+        {refundDue && <div className="space-y-3 rounded-xl border p-3">
+          <FormField label="Hoàn bằng">
+            <NativeSelect className="w-full" value={refund.method}
+              onChange={(event) => setRefund({ ...refund, method: event.target.value as LeaseRefund['method'] })}>
+              <NativeSelectOption value="cash">{PAYMENT_LABELS.cash}</NativeSelectOption>
+              <NativeSelectOption value="transfer">{PAYMENT_LABELS.transfer}</NativeSelectOption>
+            </NativeSelect>
+          </FormField>
+          <FormField label={refund.method === 'transfer' ? 'Mã giao dịch chuyển khoản' : 'Ghi chú'}
+            hint="Dùng để đối soát, chỉ hiển thị nội bộ.">
+            <Input maxLength={160} value={refund.reference ?? ''} onChange={(event) => setRefund({ ...refund, reference: event.target.value })} />
+          </FormField>
+          <p className="text-sm text-muted-foreground">Chỉ xác nhận sau khi đã hoàn {formatVND(amounts.returned)} cho khách.</p>
+        </div>}
+        {options.error && !refundDue && <ErrorBlock error={options.error} />}
         {lines.map((line, index) => {
           const option = active.find((item) => item.id === line.choice);
           return (
@@ -112,7 +142,7 @@ export function PaymentDialog({ lease, period, onClose }: {
             setAction(undefined);
           }}><Plus /> Thêm khoản thu</Button>}
         </>}
-        <div className="space-y-2 rounded-xl bg-muted p-3 text-sm tabular-nums" aria-live="polite">
+        {!refundDue && <div className="space-y-2 rounded-xl bg-muted p-3 text-sm tabular-nums" aria-live="polite">
           <div className="flex justify-between gap-2">Khách đưa <b>{formatVND(amounts.tendered)}</b></div>
           {difference < 0 && <p className="text-destructive">Còn thiếu {formatVND(-difference)}</p>}
           {difference > 0 && <>
@@ -134,7 +164,7 @@ export function PaymentDialog({ lease, period, onClose }: {
           {difference >= 0 && <div className="flex justify-between gap-2 font-semibold text-primary">Thực thu <span>{formatVND(amounts.received)}</span></div>}
           {difference >= 0 && <FormError message={amounts.error} />}
           {!parsed.success && lines.every((line) => line.choice) && <FormError message={parsed.error.issues[0]?.message} />}
-        </div>
+        </div>}
         {stale && !save.isPending && <FormError message="Hợp đồng vừa thay đổi. Hãy đóng và kiểm tra lại." />}
       </form>
     </AppDialog>

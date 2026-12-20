@@ -28,7 +28,7 @@ function setup() {
     where: vi.fn().mockReturnThis(), orderBy: vi.fn().mockResolvedValue(periods),
     for: vi.fn().mockResolvedValue([{ booking, lease, active: true, propertyActive: true }]),
     update: vi.fn().mockReturnThis(), set: vi.fn().mockReturnThis(), returning: vi.fn().mockResolvedValue([booking]),
-    insert: vi.fn().mockReturnThis(), values: vi.fn(),
+    insert: vi.fn().mockReturnThis(), values: vi.fn(), delete: vi.fn().mockReturnThis(),
   };
   const db = { transaction: (run: (transaction: typeof tx) => Promise<unknown>) => run(tx) };
   const access = {
@@ -37,7 +37,7 @@ function setup() {
   const audit = { log: vi.fn() };
   const bookings = { rebuildClosures: vi.fn() };
   const args = [db, access, audit, bookings] as unknown as ConstructorParameters<typeof LeasesService>;
-  return { service: new LeasesService(...args), access, audit, tx, periods, booking, lease };
+  return { service: new LeasesService(...args), access, audit, tx, periods, booking, lease, bookings };
 }
 
 describe('Hợp đồng thuê tháng', () => {
@@ -271,5 +271,73 @@ describe('Hợp đồng thuê tháng', () => {
       expect.objectContaining({ start: '2020-04-30', end: '2020-05-03', fullEnd: '2020-05-31' }),
     ]);
     expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  const contact = { guestName: 'Minh', guestPhone: '0900000000', notes: '', whatsapp: '', people: 2, occupants: [] };
+  const edit = { action: 'edit', version: 3, prices, contact, initialMeter: 300 } satisfies LeaseChange;
+
+  it('sửa ngày nhập nhầm: bỏ mọi kỳ kể cả đã thu, lập lại từ ngày mới và giữ bản cũ trong nhật ký', async () => {
+    const { service, tx, audit, periods, bookings } = setup();
+    Object.assign(periods[0]!, { paidAt: new Date('2020-03-01T03:00:00Z') });
+    await service.change(user, 'booking', { ...edit, initialMeter: 250, checkIn: '2020-02-15', checkOut: '2020-04-15' });
+    expect(tx.delete).toHaveBeenCalledTimes(1);
+    expect(tx.values).toHaveBeenCalledWith([
+      expect.objectContaining({ start: '2020-02-15', end: '2020-03-15', rentStart: '2020-02-15', opening: false }),
+      expect.objectContaining({ start: '2020-03-15', end: '2020-04-15', rentStart: '2020-03-15', people: 2 }),
+    ]);
+    expect(tx.set).toHaveBeenCalledWith(expect.objectContaining({
+      initialMeter: 250, anchorDay: 15, advanceFrom: null, externalDeposit: 0,
+    }));
+    expect(tx.set).toHaveBeenCalledWith(expect.objectContaining({ checkIn: '2020-02-15', checkOut: '2020-04-15', version: 4 }));
+    expect(bookings.rebuildClosures).toHaveBeenCalledTimes(1);
+    const entry = audit.log.mock.calls[0]![2];
+    expect(entry.changes).toMatchObject({ checkIn: ['2020-01-31', '2020-02-15'], checkOut: ['2020-03-31', '2020-04-15'] });
+    expect(entry.snapshot.removedPeriods).toEqual([
+      expect.objectContaining({ start: '2020-01-31', total: 3_430_000, paidAt: '2020-03-01T03:00:00.000Z' }),
+      expect.objectContaining({ start: '2020-02-29', total: null }),
+    ]);
+  });
+
+  it('sửa ngày hợp đồng thu trước giữ hóa đơn nhận phòng và số cọc cũ', async () => {
+    const { service, tx, periods, lease } = setup();
+    Object.assign(lease, { advanceFrom: '2020-01-31' });
+    (periods as Record<string, unknown>[]).unshift({ ...periods[0]!, opening: true, depositCharge: 5_000_000 });
+    await service.change(user, 'booking', { ...edit, checkIn: '2020-03-10', checkOut: '2020-05-10' });
+    expect(tx.values).toHaveBeenCalledWith([
+      expect.objectContaining({ start: '2020-03-10', opening: true, depositCharge: 5_000_000, rentStart: '2020-03-10' }),
+      expect.objectContaining({ start: '2020-03-10', end: '2020-04-10', opening: false, rentStart: '2020-04-10' }),
+      expect.objectContaining({ start: '2020-04-10', end: '2020-05-10', rentStart: null, rent: 0 }),
+    ]);
+    expect(tx.set).toHaveBeenCalledWith(expect.objectContaining({ advanceFrom: '2020-03-10', anchorDay: 10 }));
+  });
+
+  it('giữ nguyên các kỳ khi không đổi ngày, không đổi ngày khi phòng tạm dừng', async () => {
+    const { service, tx, booking, lease, bookings } = setup();
+    await service.change(user, 'booking', { ...edit, checkIn: booking.checkIn, checkOut: booking.checkOut });
+    await expect(service.change(user, 'booking', { ...edit, initialMeter: 250 })).rejects.toThrow('chỉ số điện ban đầu');
+    expect(tx.delete).not.toHaveBeenCalled();
+    expect(bookings.rebuildClosures).not.toHaveBeenCalled();
+    tx.for.mockResolvedValue([{ booking, lease, active: false, propertyActive: true }]);
+    await expect(service.change(user, 'booking', { ...edit, checkIn: '2020-02-15', checkOut: '2020-04-15' }))
+      .rejects.toThrow('tạm dừng');
+    expect(tx.delete).not.toHaveBeenCalled();
+  });
+
+  it('hoàn cọc khi quyết toán phải ghi phương thức và mã giao dịch', async () => {
+    const { service, tx, periods, lease } = setup();
+    Object.assign(lease, { advanceFrom: '2020-01-31', externalDeposit: 5_000_000 });
+    Object.assign(periods[0]!, { paidAt: new Date() });
+    Object.assign(periods[1]!, {
+      rentStart: null, total: 3_000_000, depositUsed: 5_000_000, startMeter: 400, endMeter: 430,
+      sentAt: new Date(), confirmedAt: new Date(),
+    });
+    const payment = { action: 'payment', start: periods[1]!.start, version: 3, lines: [] } satisfies LeaseChange;
+    await expect(service.change(user, 'booking', payment)).rejects.toThrow('hoàn lại');
+    const refund = { method: 'transfer', reference: 'FT-001' } as const;
+    await service.change(user, 'booking', { ...payment, refund });
+    expect(tx.set).toHaveBeenCalledWith(expect.objectContaining({
+      paymentMethod: null,
+      collection: { lines: [], received: -2_000_000, returned: 2_000_000, forwarded: 0, retained: 0, refund },
+    }));
   });
 });

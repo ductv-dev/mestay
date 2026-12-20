@@ -61,3 +61,35 @@ it('chỉ in tài khoản được chọn, trừ dư kỳ trước và phân bi�
   expect(receipt.text).toContain('Cash returned 100,000 VND');
   expect(receipt.text).not.toMatch(/001234|PRIVATE/);
 });
+
+it('hóa đơn nhận phòng gồm tiền phòng kỳ đầu và tiền cọc, không tính điện nước', () => {
+  const content = invoiceContent({
+    ...period, opening: true, startMeter: 120, endMeter: 120, total: 9_000_000, depositCharge: 6_000_000,
+    prices: { ...period.prices, electricityRate: 0, waterRate: 0, serviceFee: 0, discount: 0 },
+    rentPeriod: { start: period.start, end: period.end, fullEnd: period.fullEnd },
+  }, 'vi');
+  expect(content.charges.map(([label]) => label)).toEqual(['Tiền phòng', 'Tiền cọc', 'Giảm giá']);
+  expect(content.text).not.toContain('kWh');
+  expect(content.amount.replace(/\D/g, '')).toBe('9000000');
+});
+
+it('thu trước ghi khoảng thuê của tiền phòng, quyết toán trừ cọc và báo hoàn tiền không lộ mã giao dịch', () => {
+  const advance = invoiceContent({ ...period, rentPeriod: { start: '2026-09-09', end: '2026-10-09', fullEnd: '2026-10-09' } }, 'vi');
+  expect(advance.charges[0]).toEqual(['Tiền phòng', '3.000.000', '09/09/2026 – 08/10/2026']);
+  const settlement = {
+    ...period, rentPeriod: null, total: 460_000, depositUsed: 3_000_000, confirmedAt: '2026-09-09T02:00:00.000Z',
+    prices: { ...period.prices, rent: 0, discount: 0 }, extras: { damage: 100_000, cleaning: 0, note: 'Vỡ cốc' },
+  };
+  const due = invoiceContent(settlement, 'en');
+  expect(due.charges.map(([label]) => label)).toEqual(['Electricity', 'Water', 'Service fee', 'Damage charge', 'Deposit applied']);
+  expect(due.totalLabel).toBe('Refund due');
+  expect(due.amount.replace(/\D/g, '')).toBe('2540000');
+  const refunded = invoiceContent({
+    ...settlement, paidAt: '2026-09-10T03:00:00.000Z',
+    collection: { lines: [], received: -2_540_000, returned: 2_540_000, forwarded: 0, retained: 0, refund: { method: 'transfer', reference: 'FT-PRIVATE' } },
+  }, 'en');
+  expect(refunded.text).toContain('Refunded: 2,540,000 VND');
+  expect(refunded.text).toContain('Bank transfer 2,540,000 VND');
+  expect(refunded.text).toContain('Vỡ cốc');
+  expect(refunded.text).not.toContain('FT-PRIVATE');
+});

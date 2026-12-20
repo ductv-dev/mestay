@@ -1,5 +1,6 @@
 import { addDays, diffDays, endOfMonth } from './dates';
 import type { LeasePrices } from './schemas';
+import type { LeaseBillingDates, LeaseDates, LeasePeriod } from './types';
 
 export function lastBillingDay(endExclusive: string) {
   return addDays(endExclusive, -1);
@@ -26,27 +27,40 @@ export function leaseSchedule(start: string, checkOut: string, anchorDay = Numbe
   return periods;
 }
 
-export function periodPrices(
-  prices: LeasePrices,
-  period: { start: string; end: string; fullEnd: string },
-): LeasePrices {
-  const days = diffDays(period.start, period.end);
-  const fullDays = diffDays(period.start, period.fullEnd);
-  const prorate = (amount: number) => Math.round(amount * days / fullDays);
+export function leaseDueDate(period: Pick<LeaseBillingDates, 'start' | 'end' | 'opening'>) {
+  return period.opening ? period.start : lastBillingDay(period.end);
+}
+
+function prorate(amount: number, period: LeaseDates) {
+  return Math.round(amount * diffDays(period.start, period.end) / diffDays(period.start, period.fullEnd));
+}
+
+export function periodPrices(prices: LeasePrices, period: LeaseBillingDates): LeasePrices {
+  const rentPeriod = period.rentPeriod === undefined ? period : period.rentPeriod;
+  const fee = (amount: number, key: 'water' | 'service') => {
+    if (period.opening) return 0;
+    if (!period.fees) return prorate(amount, period);
+    return period.fees[key] === 'full' ? amount : Math.round(amount * diffDays(period.start, period.end) / 30);
+  };
   return {
     ...prices,
-    rent: prorate(prices.rent),
-    waterRate: prorate(prices.waterRate),
-    serviceFee: prorate(prices.serviceFee),
-    discount: prorate(prices.discount),
+    rent: rentPeriod ? prorate(prices.rent, rentPeriod) : 0,
+    discount: rentPeriod ? prorate(prices.discount, rentPeriod) : 0,
+    electricityRate: period.opening ? 0 : prices.electricityRate,
+    waterRate: fee(prices.waterRate, 'water'),
+    serviceFee: fee(prices.serviceFee, 'service'),
   };
 }
 
-export function leaseBill(prices: LeasePrices, people: number, startMeter: number, endMeter: number) {
+type Adjustments = Pick<LeasePeriod, 'depositCharge' | 'extras'>;
+
+export function leaseBill(prices: LeasePrices, people: number, startMeter: number, endMeter: number, adjustments: Adjustments = {}) {
   const usage = endMeter - startMeter;
   const electricity = usage * prices.electricityRate;
   const water = prices.waterRate * (prices.waterPerPerson ? people : 1);
-  const total = prices.rent + electricity + water + prices.serviceFee - prices.discount;
+  const { depositCharge = 0, extras } = adjustments;
+  const total = prices.rent + electricity + water + prices.serviceFee - prices.discount
+    + depositCharge + (extras?.damage ?? 0) + (extras?.cleaning ?? 0);
   const error = usage < 0 ? 'Chỉ số điện cuối kỳ phải bằng hoặc lớn hơn đầu kỳ'
     : total < 0 ? 'Giảm giá vượt quá tổng chi phí'
     : !Number.isSafeInteger(total) || total > 99_999_999_999_999 ? 'Tổng tiền vượt giới hạn cho phép'
@@ -55,11 +69,11 @@ export function leaseBill(prices: LeasePrices, people: number, startMeter: numbe
 }
 
 export function nextLeaseBill(
-  next: { prices: LeasePrices; people: number; startMeter: number | null; endMeter: number | null },
+  next: Adjustments & { prices: LeasePrices; people: number; startMeter: number | null; endMeter: number | null },
   startMeter: number,
 ) {
   if (next.endMeter === null || next.startMeter === startMeter) return null;
-  const bill = leaseBill(next.prices, next.people, startMeter, next.endMeter);
+  const bill = leaseBill(next.prices, next.people, startMeter, next.endMeter, next);
   const error = bill.usage < 0 ? `Chỉ số mới không được vượt quá số cuối kỳ sau (${next.endMeter} kWh)`
     : bill.error ? `Kỳ sau không hợp lệ. ${bill.error}` : null;
   return { ...bill, error };

@@ -7,6 +7,8 @@ import {
   RATE_MODES,
   RENTAL_MODES,
   ROLES,
+  type CheckoutFees,
+  type CheckoutExtras,
   type LeaseContact,
   type InvoiceHeader,
   type LeaseCollection,
@@ -438,11 +440,14 @@ export const leases = pgTable('leases', {
   occupants: jsonb('occupants').$type<LeaseContact['occupants']>().notNull(),
   initialMeter: integer('initial_meter').notNull(),
   anchorDay: smallint('anchor_day').notNull(),
+  advanceFrom: date('advance_from', { mode: 'string' }),
+  externalDeposit: money('external_deposit').notNull().default(0),
   ...leasePrices(),
 }, (table) => [
   index('leases_scope_idx').on(table.tenantId, table.propertyId),
   check('leases_meter_check', sql`${table.initialMeter} >= 0`),
   check('leases_anchor_check', sql`${table.anchorDay} between 1 and 31`),
+  check('leases_deposit_check', sql`${table.externalDeposit} >= 0`),
 ]);
 
 export const leasePaymentOptions = pgTable('lease_payment_options', {
@@ -463,6 +468,14 @@ export const leasePeriods = pgTable('lease_periods', {
   start: date('start_date', { mode: 'string' }).notNull(),
   end: date('end_date', { mode: 'string' }).notNull(),
   fullEnd: date('full_end', { mode: 'string' }).notNull(),
+  opening: boolean('opening').notNull().default(false),
+  rentStart: date('rent_start', { mode: 'string' }),
+  rentEnd: date('rent_end', { mode: 'string' }),
+  rentFullEnd: date('rent_full_end', { mode: 'string' }),
+  fees: jsonb('checkout_fees').$type<CheckoutFees>(),
+  depositCharge: money('deposit_charge').notNull().default(0),
+  depositUsed: money('deposit_used').notNull().default(0),
+  extras: jsonb('checkout_extras').$type<CheckoutExtras>(),
   people: smallint('people').notNull(),
   ...leasePrices(),
   startMeter: integer('start_meter'),
@@ -479,7 +492,27 @@ export const leasePeriods = pgTable('lease_periods', {
   collectedBy: text('collected_by'),
   paidAt: ts('paid_at'),
 }, (table) => [
-  primaryKey({ columns: [table.bookingId, table.start] }),
+  primaryKey({ columns: [table.bookingId, table.start, table.opening] }),
+  uniqueIndex('lease_periods_rent_unique').on(table.bookingId, table.rentStart),
+  check('lease_periods_deposit_check', sql`
+    ${table.depositCharge} >= 0 and ${table.depositUsed} >= 0
+    and (${table.opening} or ${table.depositCharge} = 0)
+    and (${table.rentStart} is null or ${table.depositUsed} = 0)
+    and (${table.total} is not null or ${table.depositUsed} = 0)
+  `),
+  check('lease_periods_rent_dates_check', sql`
+    (case when ${table.rentStart} is null then
+      not ${table.opening} and ${table.rentEnd} is null and ${table.rentFullEnd} is null
+      and ${table.rent} = 0 and ${table.discount} = 0
+    else
+      ${table.rentEnd} is not null and ${table.rentFullEnd} is not null
+      and ${table.rentStart} < ${table.rentEnd} and ${table.rentEnd} <= ${table.rentFullEnd}
+      and (${table.rentStart} = ${table.start} or ${table.rentStart} = ${table.end})
+    end)
+    and (not ${table.opening} or (${table.rentStart} = ${table.start}
+      and ${table.waterRate} = 0 and ${table.serviceFee} = 0 and ${table.electricityRate} = 0
+      and ${table.startMeter} is not distinct from ${table.endMeter}))
+  `),
   index('lease_periods_due_idx').on(table.tenantId, table.propertyId, table.end).where(sql`${table.paidAt} is null`),
   check('lease_periods_dates_check', sql`${table.start} < ${table.end} and ${table.end} <= ${table.fullEnd}`),
   check('lease_periods_invoice_check', sql`
@@ -501,7 +534,7 @@ export const leasePeriods = pgTable('lease_periods', {
       and (${table.collection}->>'returned')::numeric >= 0
       and (${table.collection}->>'forwarded')::numeric >= 0
       and (${table.collection}->>'retained')::numeric between 0 and 10000
-      and (${table.collection}->>'received')::numeric + ${table.credit}
+      and (${table.collection}->>'received')::numeric + ${table.credit} + ${table.depositUsed}
         = ${table.total} + (${table.collection}->>'forwarded')::numeric + (${table.collection}->>'retained')::numeric
     ))
   `),
@@ -515,6 +548,8 @@ export const leasePeriods = pgTable('lease_periods', {
     and ${table.total} = ${table.rent} + (${table.endMeter} - ${table.startMeter}) * ${table.electricityRate}
       + ${table.waterRate} * (case when ${table.waterPerPerson} then ${table.people} else 1 end)
       + ${table.serviceFee} - ${table.discount}
+      + ${table.depositCharge} + coalesce((${table.extras}->>'damage')::numeric, 0)
+      + coalesce((${table.extras}->>'cleaning')::numeric, 0)
   )`),
 ]);
 

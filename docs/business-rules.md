@@ -62,17 +62,25 @@ Trong booking ngày hoặc **Sửa hợp đồng** tháng, người có quyền 
 **Tổng quan → Nhắc hạn** cho phép lọc theo loại và mở trực tiếp booking hoặc hợp đồng. Ngày tính theo giờ Việt Nam.
 
 - Hợp đồng sắp hết hạn tính từ 7 ngày trước ngày cuối tính tiền đến hết ngày đó.
-- Tiền phòng tính từ 3 ngày trước ngày cuối mỗi kỳ thuê tháng. Kỳ quá hạn vẫn được nhắc đến khi thu hoặc hủy hợp đồng. Bộ lọc **Sắp đến kỳ** và **Sắp hết hạn** nằm ở trang **Thuê tháng**.
+- Tiền phòng nhắc từ 3 ngày trước hạn mỗi hóa đơn thuê tháng: ngày bắt đầu với hóa đơn nhận phòng, ngày cuối kỳ với các kỳ khác. Kỳ quá hạn vẫn được nhắc đến khi thu hoặc hủy hợp đồng. Bộ lọc **Sắp đến kỳ** và **Sắp hết hạn** nằm ở trang **Thuê tháng**.
 - Visa, đăng ký lưu trú và tạm trú được nhắc trước 7 ngày nếu khách đang ở và hạn đã nhập sớm hơn ngày trả phòng. Khi quá hạn vẫn nhắc đến khi cập nhật hoặc trả phòng. Bỏ trống ngày hết hạn thì không có nhắc hạn tương ứng. Đây là nhắc việc trên giao diện, nhân viên tự liên hệ khách và thực hiện thủ tục bên ngoài.
 
 ## Thuê tháng
 
 1. Bấm ô trống trên **Lịch phòng** và chọn **Thuê ngày**, **Thuê tháng** hoặc **Khóa phòng**. Biểu mẫu giữ sẵn phòng và ngày đã chọn. Cũng có thể bắt đầu từ trang chi tiết phòng.
-2. Trong **Thuê tháng → Tạo hợp đồng**, chọn phòng, nhập họ tên, điện thoại, WhatsApp nếu có, tổng số người ở và hồ sơ từng người. Tổng số người có thể lớn hơn số hồ sơ đã nhập. Ghi chỉ số điện lúc bàn giao và đơn giá theo tháng. Chọn ngày bắt đầu rồi nhập số tháng và ngày lẻ, hoặc chọn thẳng ngày kết thúc.
+2. Trong **Thuê tháng → Tạo hợp đồng**, chọn phòng, nhập họ tên, điện thoại, WhatsApp nếu có, tổng số người ở và hồ sơ từng người. Tổng số người có thể lớn hơn số hồ sơ đã nhập. Ghi chỉ số điện lúc bàn giao, đơn giá theo tháng và tiền cọc (mặc định bằng một tháng tiền phòng). Chọn ngày bắt đầu rồi nhập số tháng và ngày lẻ, hoặc chọn thẳng ngày kết thúc.
 3. Mỗi hợp đồng chiếm một khoảng `[checkIn, checkOut)` trên lịch chung, kể cả khi có nhiều kỳ thu. Lịch tháng, đặt theo ngày và khóa phòng dùng chung ràng buộc chống trùng và nhắc khóa lịch OTA. Quyền sửa theo tòa áp dụng cả với thao tác thu tiền.
-4. Kỳ thuê tính cả ngày đầu và ngày cuối ghi trên hóa đơn. Khách vào 09/08, thuê hai tháng có các kỳ 09/08–08/09 và 09/09–08/10, trả phòng 09/10. Tháng ngắn lấy ngày cuối tháng làm mốc bắt đầu kỳ sau nếu không có ngày tương ứng. Từ ngày cuối kỳ theo giờ Việt Nam, **Tổng quan** và bộ lọc **Cần thu** hiển thị các kỳ chưa thu, kể cả khi hợp đồng hết hạn.
+4. Kỳ thuê tính cả ngày đầu và ngày cuối ghi trên hóa đơn. Khách vào 09/08, thuê hai tháng có các kỳ 09/08–08/09 và 09/09–08/10, trả phòng 09/10. Tháng ngắn lấy ngày cuối tháng làm mốc bắt đầu kỳ sau nếu không có ngày tương ứng. Từ ngày cuối kỳ theo giờ Việt Nam (hóa đơn nhận phòng từ ngày bắt đầu), **Tổng quan** và bộ lọc **Cần thu** hiển thị các kỳ chưa thu, kể cả khi hợp đồng hết hạn.
 5. **Nhập số điện** theo thứ tự kỳ. Chỉ số đầu là chỉ số bàn giao hoặc chỉ số cuối kỳ trước. Số điện cuối phải lớn hơn hoặc bằng số đầu. Muốn chỉnh chỉ số đã nhập, mở **Sửa hóa đơn** ở kỳ ghi sai.
-6. **Gia hạn** cộng từ ngày trả cũ, kể cả khi hợp đồng đã hết hạn (chọn **Tất cả hợp đồng**). Nhập 0 tháng và số ngày cần thêm để gia hạn theo ngày. Có thể đặt đơn giá cho riêng thời gian gia hạn. Gia hạn sau kỳ lẻ lấy ngày trả cũ làm mốc mới. **Trả phòng sớm** giữ các kỳ đã lập hóa đơn và rút ngắn phần còn lại. **Hủy hợp đồng** chỉ áp dụng khi chưa lập hóa đơn, xóa mềm và cho phép chủ đầu tư khôi phục.
+6. **Gia hạn** cộng từ ngày trả cũ, kể cả khi hợp đồng đã hết hạn (chọn **Tất cả hợp đồng**). Nhập 0 tháng và số ngày cần thêm để gia hạn theo ngày. Có thể đặt đơn giá cho riêng thời gian gia hạn. Gia hạn sau kỳ lẻ lấy ngày trả cũ làm mốc mới. Hợp đồng thu trước cộng tiền phòng kỳ gia hạn đầu tiên vào hóa đơn cuối kỳ hiện tại. Nếu đã thu quyết toán, kỳ gia hạn có hóa đơn nhận phòng mới gồm tiền phòng và cọc mới. Nếu đã lập quyết toán mà chưa thu, phải thu xong trước khi gia hạn. **Trả phòng sớm** chọn kỳ trả và số ngày ở, giữ các kỳ đã lập hóa đơn và bỏ phần còn lại. Kỳ bị rút ngắn chọn tính nước và dịch vụ theo ngày (số ngày/30) hoặc đủ tháng. **Hủy hợp đồng** chỉ áp dụng khi chưa lập hóa đơn, xóa mềm và cho phép chủ đầu tư khôi phục.
+7. **Sửa ngày nhập nhầm**: mở **Sửa hợp đồng**, sửa ngày bắt đầu hoặc ngày trả phòng ở mục **Ngày hợp đồng**. Khi lưu, MeStay bỏ toàn bộ kỳ thu cũ, kể cả hóa đơn đã gửi và đã thu, rồi lập lại các kỳ từ ngày mới theo đơn giá mặc định. Khoản đã thu bị gỡ khỏi đối soát, cần lập hóa đơn, gửi khách và ghi nhận thu lại. Giá riêng từng kỳ và chỉ số điện đã chốt bị bỏ, chỉ số điện ban đầu sửa được cùng lúc. Hợp đồng thu trước giữ cách thu và số cọc của hóa đơn nhận phòng. Hợp đồng đã ghi nhận cọc và tiền phòng thu bên ngoài trở về thu cuối kỳ, cần ghi nhận lại. Biểu mẫu cảnh báo số hóa đơn sẽ hết hiệu lực và hỏi xác nhận trước khi lưu. Nhật ký lưu bản chụp các kỳ đã bỏ. Không đổi ngày được khi tòa hoặc phòng đang tạm dừng. Ngày mới trùng lịch phòng thì báo lỗi, không thay đổi gì.
+
+### Thu tiền phòng trước và tiền cọc
+
+1. Hợp đồng tạo mới thu tiền phòng trước. **Hóa đơn nhận phòng** đến hạn từ ngày bắt đầu, gồm tiền phòng kỳ đầu và tiền cọc, không tính điện nước. Hóa đơn cuối mỗi kỳ gồm điện, nước, dịch vụ đã dùng trong kỳ cộng tiền phòng kỳ sau.
+2. Hóa đơn kỳ cuối là **quyết toán trả phòng**: không thu thêm tiền phòng, có thể cộng phụ phí hư hỏng, vệ sinh kèm diễn giải và trừ toàn bộ tiền cọc đang giữ. Phụ phí chỉ áp dụng ở hóa đơn này. Cần lập và thu hóa đơn nhận phòng trước khi lập quyết toán, thu xong mọi hóa đơn trước đó rồi mới ghi nhận quyết toán.
+3. Nếu cọc lớn hơn chi phí quyết toán, chọn **Hoàn tiền**, chọn hoàn bằng tiền mặt hoặc chuyển khoản, nhập mã giao dịch hoặc ghi chú để đối soát. Chỉ xác nhận sau khi đã trả khách. Khoản hoàn hiện trong **Đối soát thu tiền** là số âm theo phương thức đã chọn.
+4. Hợp đồng tạo trước khi có tính năng này vẫn thu tiền phòng cuối mỗi kỳ. Nếu khách đã trả cọc và tiền phòng bên ngoài MeStay, chọn **Ghi nhận cọc và tiền phòng đã thu bên ngoài**, chọn kỳ chưa lập hóa đơn đầu tiên đã nhận tiền phòng và nhập số cọc đang giữ. Các hóa đơn đã lập giữ nguyên, không ghi thu lần hai. Từ kỳ đã chọn, mỗi hóa đơn chỉ tính điện, nước, dịch vụ và tiền phòng kỳ tiếp theo. Khoản nhận bên ngoài không được cộng vào đối soát.
 
 ### Quyền thuê tháng
 
@@ -95,7 +103,7 @@ Trong booking ngày hoặc **Sửa hợp đồng** tháng, người có quyền 
 2. Gửi hóa đơn cho khách qua ứng dụng nhắn tin, bấm **Đã gửi cho khách**. Khi khách phản hồi đồng ý, nhân viên bấm **Khách đã xác nhận → Chốt hóa đơn**. MeStay lưu thời điểm của từng bước. Sửa hóa đơn chưa thu sẽ tạo mã mới, cần gửi và xác nhận lại.
 3. Trong **Thuê tháng → Phương thức thu**, chủ chọn tòa rồi **Thêm phương thức** để đặt tên riêng hoặc lưu tài khoản nhận. Chuyển khoản bắt buộc có ngân hàng, số tài khoản và tên người thụ hưởng. Muốn thay tài khoản, ngừng dùng thông tin cũ rồi thêm mới. Hóa đơn đã thu giữ thông tin lúc thu. Khi xuất hóa đơn chưa thanh toán, người có quyền vận hành có thể chọn một tài khoản để in cho khách.
 4. **Thu tiền** cho phép chọn nhiều khoản trên cùng hóa đơn. Nhập số nhận từng khoản, thêm mã giao dịch hoặc ghi chú nếu cần. Chọn **Thêm khoản thu** để điền sẵn phần còn thiếu. Chỉ lưu khi tổng đã đủ. Tên người thu, tên nội bộ của phương thức và mã giao dịch chỉ hiển thị nội bộ. Nếu ghi nhầm, chọn **Hoàn tác đã thu** ở kỳ tương ứng. Nhật ký giữ lịch sử thay đổi.
-5. Chủ chọn **Thuê tháng → Đối soát thu tiền** để lọc theo tháng thực thu ở Việt Nam, tòa, phương thức, tài khoản, mã hóa đơn, khách, phòng, mã giao dịch hoặc người thu. Lọc theo phương thức chỉ cộng các khoản khớp. Tổng thực thu đã trừ tiền mặt trả lại, bao gồm tiền dư nhận ở kỳ gốc. Báo cáo doanh thu vẫn chỉ tính tiền phòng sau giảm giá theo đêm ở.
+5. Chủ chọn **Thuê tháng → Đối soát thu tiền** để lọc theo tháng thực thu ở Việt Nam, tòa, phương thức, tài khoản, mã hóa đơn, khách, phòng, mã giao dịch hoặc người thu. Lọc theo phương thức chỉ cộng các khoản khớp. Tổng thực thu đã trừ tiền trả lại và tiền hoàn cọc, bao gồm tiền dư nhận ở kỳ gốc. Báo cáo doanh thu vẫn chỉ tính tiền phòng sau giảm giá theo đêm ở.
 
 ### Tiền dư
 
@@ -106,7 +114,7 @@ Trong booking ngày hoặc **Sửa hợp đồng** tháng, người có quyền 
 
 ### Tính tiền
 
-- Tổng = tiền phòng + (điện cuối − điện đầu) × đơn giá điện + nước + phí dịch vụ − giảm giá. Chỉ số điện là số nguyên kWh. Tiền nước cố định theo phòng hoặc nhân số người của kỳ. Giảm giá là số tiền VND. Không cho tổng âm.
+- Tổng = tiền phòng + (điện cuối − điện đầu) × đơn giá điện + nước + phí dịch vụ − giảm giá + tiền cọc (chỉ hóa đơn nhận phòng) + phụ phí hư hỏng và vệ sinh (chỉ quyết toán). Số cần thu trừ thêm tiền dư kỳ trước và tiền cọc dùng khi quyết toán. Chỉ số điện là số nguyên kWh. Tiền nước cố định theo phòng hoặc nhân số người của kỳ. Giảm giá là số tiền VND. Không cho tổng âm.
 - Kỳ lẻ chia từng khoản cố định (gồm đơn giá nước, dịch vụ, giảm giá) theo số ngày thực tế / số ngày của kỳ đủ tháng rồi làm tròn đến đồng. Điện luôn theo số kWh thực dùng.
 - **Sửa hợp đồng** cập nhật các mục đơn giá hoặc số người vừa đổi cho mọi kỳ chưa lập hóa đơn. **Đặt giá kỳ này** đặt trước đơn giá theo tháng cho đúng một kỳ. Khi lập hóa đơn, có thể sửa trực tiếp số tiền của kỳ sau khi đã chia ngày. Các kỳ đã lập hóa đơn giữ riêng chỉ số, giá, số người và tổng tiền.
 - Chỉ theo dõi đã thu đủ hoặc chưa thu. Ghi nhận thanh toán trong ứng dụng không thực hiện chuyển tiền.
@@ -174,7 +182,7 @@ Ba lớp:
 ## Doanh thu và báo cáo
 
 - **Doanh thu tính theo đêm**: `totalAmount` của mỗi booking chia đều cho số đêm; mỗi đêm cộng vào ngày của đêm đó. Booking 30/1 → 2/2 được chia vào cả tháng 1 và tháng 2.
-- Công suất tính cả `reservation` và `monthly` chưa xóa. Thuê tháng có dòng riêng trong báo cáo theo kênh. Chỉ kỳ đã thu đóng góp doanh thu, tính tiền phòng sau giảm giá (tối thiểu 0), chia đều theo đêm của kỳ. Điện, nước và dịch vụ chỉ nằm trong tổng thu ở màn hình Thuê tháng.
+- Công suất tính cả `reservation` và `monthly` chưa xóa. Thuê tháng có dòng riêng trong báo cáo theo kênh. Chỉ tiền phòng trên hóa đơn đã thu đóng góp doanh thu, tính sau giảm giá (tối thiểu 0), chia đều theo đêm của kỳ mà khoản tiền phòng đó trả cho. Hợp đồng thu trước ghi tiền phòng của kỳ trên hóa đơn nhận phòng hoặc hóa đơn kỳ trước. Tiền cọc và phụ phí không tính vào doanh thu. Điện, nước và dịch vụ chỉ nằm trong tổng thu ở màn hình Thuê tháng.
 - Doanh thu theo kênh dùng tên và màu kênh trong `sales_channels`.
 - **Đêm phòng sẵn có** = số phòng đang hoạt động (trong phạm vi) × số ngày của khoảng.
 - **Công suất (occupancy)** = đêm đã bán / đêm sẵn có.

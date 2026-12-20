@@ -8,6 +8,10 @@ export function leaseDue(total: number, credit: number) {
   return Math.max(0, total - credit);
 }
 
+export function availableCredit(period: Pick<LeaseSettlement, 'credit' | 'depositUsed'>) {
+  return period.credit + (period.depositUsed ?? 0);
+}
+
 export function collectionAmounts(
   total: number, credit: number, lines: Pick<PaymentLineInput, 'amount'>[], surplus?: SurplusAction,
 ) {
@@ -36,11 +40,12 @@ export function paymentEntries(payment: LeaseSettlement & { total: number | null
       label: undefined, account: undefined, refund: false,
     }];
   }
-  const { lines, returned } = payment.collection;
+  const { lines, returned, refund } = payment.collection;
   return [
     ...lines.map((line) => ({ ...line, refund: false })),
     ...(returned ? [{
-      method: 'cash' as const, amount: -returned, reference: null, label: undefined, account: undefined, refund: true,
+      method: refund?.method ?? 'cash' as const, amount: -returned, reference: refund?.reference ?? null,
+      label: undefined, account: undefined, refund: true,
     }] : []),
   ];
 }

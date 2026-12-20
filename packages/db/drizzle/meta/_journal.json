@@ -78,6 +78,13 @@
       "when": 1797734453864,
       "tag": "0010_flexible_rooms_and_residence",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797736527265,
+      "tag": "0011_advance_rent_and_checkout",
+      "breakpoints": true
     }
   ]
 }

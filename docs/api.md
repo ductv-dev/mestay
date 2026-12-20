@@ -43,9 +43,9 @@
 | GET | `/leases/payment-options/:propertyId` | Tenant (edit) | Danh sách `PaymentOption[]` còn dùng tại tòa. |
 | POST | `/leases/payment-options/:propertyId` | owner | `paymentOptionSchema` nhận `method`, `label` và riêng chuyển khoản bắt buộc `account: { bank, number, beneficiary }`. Tên trùng trong tòa trả 409. |
 | DELETE | `/leases/payment-options/:propertyId/:id` | owner | Ngừng dùng phương thức, giữ lịch sử thu. Trả 204. |
-| GET | `/leases/:id` | Tenant | `LeaseDetail` kèm `readOnly`, `canExtend`, hồ sơ, đơn giá và các kỳ. `id` là UUID booking. `period.end` là mốc loại trừ, ngày cuối ghi trên hóa đơn là `lastBillingDay(period.end)`. |
-| POST | `/leases` | Tenant (edit) | `leaseInputSchema` gồm `roomId`, `checkIn`, `checkOut`, `initialMeter`, `contact`, `prices`. Trả `{ id }`. |
-| PATCH | `/leases/:id` | Tenant (edit) | `leaseChangeSchema` bắt buộc `version` và `action` thuộc `edit`, `extend`, `shorten`, `prices`, `bill`, `sent`, `confirm`, `payment`, `undoPayment`, `cancel`. Trả `{ id }` hoặc 409 nếu trùng lịch hay phiên bản đã đổi. |
+| GET | `/leases/:id` | Tenant | `LeaseDetail` kèm `readOnly`, `canExtend`, `advanceFrom` (ngày bắt đầu thu tiền phòng trước, `null` nếu thu cuối kỳ), `depositHeld` (cọc đang giữ), hồ sơ, đơn giá và các kỳ. `id` là UUID booking. `period.end` là mốc loại trừ, ngày cuối ghi trên hóa đơn là `lastBillingDay(period.end)`. Mỗi kỳ có `opening` (hóa đơn nhận phòng), `rentPeriod` (khoảng thuê mà tiền phòng trên hóa đơn trả cho, `null` ở quyết toán), `depositCharge`, `depositUsed`, `fees`, `extras`. Hạn của kỳ là `leaseDueDate(period)`. |
+| POST | `/leases` | Tenant (edit) | `leaseInputSchema` gồm `roomId`, `checkIn`, `checkOut`, `initialMeter`, `contact`, `prices`, `deposit?` (mặc định bằng `prices.rent`). Tạo hợp đồng thu trước với hóa đơn nhận phòng. Trả `{ id }`. |
+| PATCH | `/leases/:id` | Tenant (edit) | `leaseChangeSchema` bắt buộc `version` và `action` thuộc `edit`, `extend`, `advance`, `shorten`, `prices`, `bill`, `sent`, `confirm`, `payment`, `undoPayment`, `cancel`. Trả `{ id }` hoặc 409 nếu trùng lịch hay phiên bản đã đổi. |
 | GET | `/calendar/rooms` | Tenant | `CalendarProperty[]` gồm các tòa và phòng đang hoạt động trong phạm vi được phân, kèm `readOnly` trên từng tòa, `rentalMode` trên từng phòng. Không tải booking. |
 | GET | `/calendar` | Tenant | Query `dateRangeQuerySchema` → `CalendarResponse` (tòa → phòng đang hoạt động, booking còn chiếm phòng, số kênh chưa khóa) |
 | GET | `/reports/revenue` | Tenant | Query `dateRangeQuerySchema` → `RevenueReport` (`byChannel`, `byProperty`) |
@@ -77,14 +77,22 @@ Mỗi người có `name`, `type` (`vietnamese` hoặc `foreign`), `registeredOn
 
 Mỗi nhắc hạn có `bookingId, propertyName, roomName, name, kind, date`. Loại `payment` nhắc trước 3 ngày, `lease`, `visa`, `registration` và `temporaryResidence` trước 7 ngày. Quyền chỉ xem có hai loại `payment` và `lease`.
 
+### Sửa ngày và cách thu hợp đồng
+
+- `edit` nhận thêm `checkIn` và `checkOut` (gửi cả hai hoặc không gửi). Nếu khác ngày hiện tại, máy chủ xóa mọi kỳ của hợp đồng, kể cả kỳ đã lập hóa đơn và đã thu, rồi lập lại từ ngày mới theo `prices` và `contact.people`. Hợp đồng có `advanceFrom = checkIn` giữ cách thu trước và `depositCharge` của hóa đơn nhận phòng. Hợp đồng khác về thu cuối kỳ với `advanceFrom = null`, `externalDeposit = 0`. Cho đổi `initialMeter` dù đã lập hóa đơn. Nhật ký ghi `changes.checkIn/checkOut` và `snapshot.removedPeriods`. Tòa hoặc phòng tạm dừng trả 400, trùng lịch trả 409.
+- `advance` nhận `from` (ngày đầu một kỳ chưa lập hóa đơn) và `deposit` (cọc đang giữ bên ngoài). Chỉ dùng cho hợp đồng chưa thu trước. Từ kỳ `from`, mỗi kỳ mang tiền phòng của kỳ sau, kỳ cuối thành quyết toán.
+- `extend` với hợp đồng thu trước: nếu kỳ cuối chưa lập hóa đơn, cộng tiền phòng kỳ gia hạn đầu vào kỳ cuối. Nếu kỳ cuối đã thu, tạo hóa đơn nhận phòng mới với cọc bằng `prices.rent`. Đã lập mà chưa thu trả 409.
+- `shorten` nhận thêm `fees: { water, service }` mỗi trường `daily` (số ngày/30) hoặc `full`, áp dụng cho kỳ bị rút ngắn.
+- `bill` ở quyết toán nhận thêm `extras: { damage, cleaning, note }`. Hóa đơn nhận phòng giữ `endMeter` bằng chỉ số bàn giao.
+
 ### Hóa đơn thuê tháng
 
-Gửi từng thao tác qua `PATCH /leases/:id` kèm ngày đầu kỳ `start` và phiên bản hiện tại. Đọc lại chi tiết sau mỗi lần ghi.
+Gửi từng thao tác qua `PATCH /leases/:id` kèm ngày đầu kỳ `start` và phiên bản hiện tại. Hóa đơn nhận phòng trùng `start` với kỳ đầu nên gửi thêm `opening: true`. Đọc lại chi tiết sau mỗi lần ghi.
 
 1. `bill` nhận `endMeter`, `prices` và `people`. Máy chủ tính tổng, tạo mã hóa đơn. Lập lại trước khi thu sẽ xóa dấu gửi và xác nhận của bản cũ. Khi đổi `endMeter` và kỳ liền sau đã lập hóa đơn, máy chủ cập nhật cả `startMeter`, tổng, mã và trạng thái gửi, xác nhận của kỳ sau trong cùng giao dịch. Kỳ sau giữ số cuối, số người và giá thực tế. Hợp đồng tăng `version` một lần. Nếu chỉ số hoặc tổng tiền của một trong hai kỳ không hợp lệ, trả 400. Nếu kỳ cần sửa đã thu, trả 409 và yêu cầu `undoPayment` ở kỳ đó trước.
 2. `sent` ghi nhận nhân viên đã gửi bên ngoài, kèm `language` thuộc `vi`, `ru`, `en`, `zh`, `ko`.
 3. `confirm` ghi nhận khách đã xác nhận hóa đơn vừa gửi.
-4. `payment` nhận `lines` gồm tối đa 20 dòng `{ method, amount, optionId?, reference? }`. Mỗi dòng có số tiền nguyên dương VND và phương thức `cash`, `transfer`, `card`, `wallet` hoặc `other`. Chuyển khoản bắt buộc có `optionId`. Máy chủ tra cứu đúng tòa và loại thanh toán. Mã giao dịch tối đa 160 ký tự. Chỉ gửi mảng rỗng khi không cần thu thêm.
+4. `payment` nhận `lines` gồm tối đa 20 dòng `{ method, amount, optionId?, reference? }`. Mỗi dòng có số tiền nguyên dương VND và phương thức `cash`, `transfer`, `card`, `wallet` hoặc `other`. Chuyển khoản bắt buộc có `optionId`. Máy chủ tra cứu đúng tòa và loại thanh toán. Mã giao dịch tối đa 160 ký tự. Chỉ gửi mảng rỗng khi không cần thu thêm. Ở quyết toán trả phòng, nếu cọc và tiền dư lớn hơn chi phí, bắt buộc gửi `refund: { method: 'cash' | 'transfer', reference? }` với `lines: []`. Máy chủ ghi `collection.returned` là số hoàn, `received` âm và `refund`. Gửi `refund` khi không cần hoàn trả 400.
 5. Nếu dư, `surplus` nhận `accept` (mặc định, tối đa 10.000 đ), `return` (trả tiền mặt) hoặc `carry` (chuyển kỳ sau chưa thu). Thiếu tiền, vượt ngưỡng mà chưa chọn cách xử lý hoặc chưa có kỳ để chuyển sẽ trả 400. `undoPayment` hoàn tác cả khoản thu và số dư đã chuyển. Nếu kỳ nhận đã thu, chuyển hoặc hoàn tác tiền dư trả 409.
 
 `total` luôn là chi phí gốc của kỳ. `credit` là số dư nhận từ kỳ trước. `collection` gồm các dòng `lines` đã chụp thông tin phương thức, `received` thực thu sau khi trả lại, `returned` trả lại, `forwarded` chuyển tiếp và `retained` chênh lệch được chấp nhận. Hóa đơn cũ có thể có `collection = null`, khi đó đọc `paymentMethod`, `paymentReference` và `total`. Tổng chưa thu trong danh sách đã trừ `credit` từng kỳ.

@@ -16,7 +16,7 @@ import {
   type Database,
 } from '@mestay/db';
 import {
-  addDays, diffDays, lastBillingDay, PAYMENT_NOTICE_DAYS, STAY_NOTICE_DAYS, stayReminders,
+  addDays, diffDays, PAYMENT_NOTICE_DAYS, STAY_NOTICE_DAYS, stayReminders,
   type StayReminder,
   todayIso,
   type DateRangeQuery,
@@ -56,15 +56,19 @@ export class ReportsService {
                ${bookings.channelId} as channel_id,
                gs::date as night,
                case when ${bookings.kind} = 'monthly' then
-                 case when ${leasePeriods.paidAt} is null then 0
-                      else greatest(0, ${leasePeriods.rent} - ${leasePeriods.discount})
+                 case when income.paid_at is null then 0
+                      else greatest(0, income.rent - income.discount)
                         / (${leasePeriods.end} - ${leasePeriods.start}) end
                else ${bookings.totalAmount}::numeric / (${bookings.checkOut} - ${bookings.checkIn}) end as nightly
         from ${bookings}
         left join ${leasePeriods} on ${leasePeriods.bookingId} = ${bookings.id}
           and ${leasePeriods.tenantId} = ${bookings.tenantId}
           and ${leasePeriods.propertyId} = ${bookings.propertyId}
+          and not ${leasePeriods.opening}
           and ${leasePeriods.start} <= ${q.to}::date and ${leasePeriods.end} > ${q.from}::date
+        left join ${leasePeriods} income on income.booking_id = ${bookings.id}
+          and income.tenant_id = ${bookings.tenantId} and income.property_id = ${bookings.propertyId}
+          and income.rent_start = ${leasePeriods.start}
         cross join lateral generate_series(
           greatest(coalesce(${leasePeriods.start}, ${bookings.checkIn}), ${q.from}::date)::timestamp,
           (least(coalesce(${leasePeriods.end}, ${bookings.checkOut}) - 1, ${q.to}::date))::timestamp,
@@ -187,8 +191,9 @@ export class ReportsService {
       ));
     const reminders = stays.flatMap((stay) =>
       stayReminders(date, stay, readOnly.has(stay.propertyId) ? [] : stay.residents));
+    const dueDate = sql`case when ${leasePeriods.opening} then ${leasePeriods.start} else ${leasePeriods.end} - 1 end`;
     const due = await this.db
-      .select({ ...location, bookingId: bookings.id, end: leasePeriods.end })
+      .select({ ...location, bookingId: bookings.id, date: sql<string>`(${dueDate})::text` })
       .from(leasePeriods)
       .innerJoin(bookings, and(
         eq(bookings.id, leasePeriods.bookingId), eq(bookings.tenantId, user.tenantId),
@@ -197,10 +202,10 @@ export class ReportsService {
       .innerJoin(rooms, roomJoin).innerJoin(properties, propertyJoin)
       .where(and(
         eq(leasePeriods.tenantId, user.tenantId), this.access.propertyCondition(leasePeriods.propertyId, filter),
-        isNull(leasePeriods.paidAt), lte(leasePeriods.end, addDays(date, PAYMENT_NOTICE_DAYS + 1)),
+        isNull(leasePeriods.paidAt), sql`${dueDate} <= ${addDays(date, PAYMENT_NOTICE_DAYS)}`,
       ));
-    const payments = due.map(({ end, guestName, ...room }): StayReminder => ({
-      ...room, kind: 'payment', name: guestName ?? '', date: lastBillingDay(end),
+    const payments = due.map(({ guestName, ...room }): StayReminder => ({
+      ...room, kind: 'payment', name: guestName ?? '',
     }));
     const [conflicts] = await this.db
       .select({ value: count() })

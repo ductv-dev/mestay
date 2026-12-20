@@ -33,7 +33,7 @@ export function LeasePayments({ propertyId, onClose }: { propertyId: string; onC
     return [{ ...row, entries, amount: entries.reduce((sum, entry) => sum + entry.amount, 0) }];
   });
   return (
-    <AppDialog open size="lg" title="Đối soát thu tiền" description="Thực thu theo tháng, đã trừ tiền mặt trả lại. Tiền chuyển kỳ sau chỉ tính một lần khi nhận."
+    <AppDialog open size="lg" title="Đối soát thu tiền" description="Thực thu theo tháng, đã trừ tiền trả lại hoặc hoàn cọc cho khách. Tiền chuyển kỳ sau chỉ tính một lần khi nhận."
       onClose={onClose} footer={<Button variant="outline" onClick={onClose}>Đóng</Button>}>
       <div className="grid grid-cols-2 gap-2">
         <Input type="month" aria-label="Tháng thu" value={month} onChange={(event) => event.target.value && setMonth(event.target.value)} />
@@ -73,7 +73,7 @@ export function LeasePayments({ propertyId, onClose }: { propertyId: string; onC
                   <div key={index} className="space-y-1 rounded-lg bg-muted/50 p-2 wrap-anywhere">
                     <div className="flex flex-wrap items-center justify-between gap-1">
                       <Pill tone={line.refund ? 'amber' : 'green'}>
-                        {line.refund ? 'Trả lại tiền mặt' : line.method ? PAYMENT_LABELS[line.method] : 'Chưa có phương thức'}
+                        {line.refund ? `Hoàn khách · ${PAYMENT_LABELS[line.method ?? 'cash']}` : line.method ? PAYMENT_LABELS[line.method] : 'Chưa có phương thức'}
                       </Pill>
                       {formatVND(line.amount)}
                     </div>

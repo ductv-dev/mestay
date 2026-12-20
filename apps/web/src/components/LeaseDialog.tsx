@@ -1,4 +1,4 @@
-import { diffDays, lastBillingDay, leaseDue, paymentEntries, PAYMENT_LABELS, type LeaseDetail, type LeasePeriod } from '@mestay/shared';
+import { availableCredit, diffDays, leaseDueDate, leaseDue, paymentEntries, PAYMENT_LABELS, type LeaseDetail, type LeasePeriod } from '@mestay/shared';
 import { CalendarPlus, Check, FileText, Pencil, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -12,7 +12,7 @@ import { formatBillingPeriod, formatDate, formatDateTime, formatNumber, formatVN
 import { languageNames } from '@/lib/lease-invoice';
 import { useBooking, useLease, useSaveLease, useSetClosure } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
-import { BillEditor, ChargeLines, LeaseEditor, PeriodEditor, TermEditor } from './LeaseForms';
+import { AdvanceEditor, BillEditor, BillingRanges, ChargeLines, EarlyCheckoutEditor, LeaseEditor, PeriodEditor, TermEditor } from './LeaseForms';
 import { InvoiceDialog } from './LeaseInvoice';
 import { PaymentDialog } from './PaymentDialog';
 
@@ -29,9 +29,8 @@ export function LeaseDialog({ id, onClose }: { id: string; onClose: () => void }
 }
 
 function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void }) {
-  const [editor, setEditor] = useState<'edit' | 'extend' | 'shorten' |
-    { start: string; mode: 'prices' | 'bill' | 'payment' } |
-    { start: string; mode: 'invoice'; afterVersion?: number } | null>(null);
+  const [editor, setEditor] = useState<'edit' | 'extend' | 'shorten' | 'advance' |
+    { start: string; opening?: boolean; mode: 'prices' | 'bill' | 'payment' | 'invoice'; afterVersion?: number } | null>(null);
   const today = useTodayIso();
   const { confirm, element } = useConfirm();
   const { id, version, periods, contact, prices, readOnly } = lease;
@@ -40,16 +39,17 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
   const save = useSaveLease();
   const busy = save.isPending || closure.isPending;
   const closeEditor = () => setEditor(null);
-  const outstanding = periods.filter((period) => !period.paidAt && lastBillingDay(period.end) <= today);
-  const upcoming = periods.filter((period) => lastBillingDay(period.end) > today);
+  const outstanding = periods.filter((period) => !period.paidAt && (period.total !== null || leaseDueDate(period) <= today));
+  const upcoming = periods.filter((period) => period.total === null && leaseDueDate(period) > today);
   const paid = periods.filter((period) => period.paidAt).reverse();
   const lastBilled = periods.filter((period) => period.total !== null).at(-1);
-  const fullMonths = periods.filter((period) => period.end === period.fullEnd).length;
-  const extraDays = periods.reduce((sum, period) =>
+  const stays = periods.filter((period) => !period.opening);
+  const fullMonths = stays.filter((period) => period.end === period.fullEnd).length;
+  const extraDays = stays.reduce((sum, period) =>
     sum + (period.end === period.fullEnd ? 0 : diffDays(period.start, period.end)), 0);
   const duration = [fullMonths && `${fullMonths} tháng`, extraDays && `${extraDays} ngày`].filter(Boolean).join(' ');
   const confirmed = outstanding.filter((period) => period.confirmedAt);
-  const balance = confirmed.reduce((sum, period) => sum + leaseDue(period.total!, period.credit), 0);
+  const balance = confirmed.reduce((sum, period) => sum + leaseDue(period.total!, availableCredit(period)), 0);
 
   async function cancelLease() {
     const reason = await confirm({
@@ -63,7 +63,7 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
 
   async function confirmAction(period: LeasePeriod, action: 'confirm' | 'undoPayment') {
     const undo = action === 'undoPayment';
-    const amount = period.collection?.received ?? leaseDue(period.total!, period.credit);
+    const amount = period.collection?.received ?? leaseDue(period.total!, availableCredit(period));
     const summary = `${period.invoice?.number} · ${formatBillingPeriod(period.start, period.end)} · ${formatVND(amount)}`;
     const creditWarning = period.collection?.forwarded
       ? ' Tiền dư sẽ được rút khỏi kỳ sau. Nếu đã lập hóa đơn kỳ sau, cần gửi lại cho khách xác nhận.' : '';
@@ -75,52 +75,56 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
       confirmText: undo ? 'Chuyển về chưa thu' : 'Chốt hóa đơn', destructive: undo,
     });
     if (result === null) return;
-    save.mutate({ id, body: { action, version, start: period.start } }, {
+    save.mutate({ id, body: { action, version, start: period.start, opening: period.opening } }, {
       onSuccess: () => toast.success(undo ? 'Đã chuyển về chưa thu' : 'Đã ghi nhận khách xác nhận'),
     });
   }
 
   if (!readOnly && editor === 'edit') return <LeaseEditor lease={lease} onClose={closeEditor} />;
-  if (!readOnly && (editor === 'shorten' || editor === 'extend')) {
-    return <TermEditor lease={lease} shorten={editor === 'shorten'} onClose={closeEditor} />;
-  }
+  if (!readOnly && editor === 'advance') return <AdvanceEditor lease={lease} onClose={closeEditor} />;
+  if (!readOnly && editor === 'extend') return <TermEditor lease={lease} onClose={closeEditor} />;
+  if (!readOnly && editor === 'shorten') return <EarlyCheckoutEditor lease={lease} onClose={closeEditor}
+    onBill={(start) => setEditor({ start, mode: 'bill', afterVersion: version })} />;
   if (editor && typeof editor !== 'string') {
-    if (editor.mode === 'invoice' && editor.afterVersion !== undefined && version <= editor.afterVersion) {
+    if (editor.afterVersion !== undefined && version <= editor.afterVersion) {
       return <AppDialog open title="Đang tải hóa đơn mới" onClose={closeEditor}><LoadingBlock /></AppDialog>;
     }
-    const period = periods.find((item) => item.start === editor.start);
+    const period = periods.find((item) => item.start === editor.start && !!item.opening === !!editor.opening);
     if (period) {
       const props = { lease, period, onClose: closeEditor };
       if (editor.mode === 'invoice' && period.invoice) return <InvoiceDialog {...props} />;
       if (!readOnly && editor.mode === 'payment') return <PaymentDialog {...props} />;
       if (!readOnly && editor.mode === 'prices') return <PeriodEditor {...props} />;
       if (!readOnly && editor.mode === 'bill') {
-        return <BillEditor {...props} onSaved={() => setEditor({ start: period.start, mode: 'invoice', afterVersion: version })} />;
+        return <BillEditor {...props} onSaved={() => setEditor({ start: period.start, opening: period.opening, mode: 'invoice', afterVersion: version })} />;
       }
     }
   }
 
   function periodRow(period: LeasePeriod) {
-    const { start, end, total, startMeter, endMeter, paidAt, sentAt, confirmedAt, credit, collection } = period;
+    const { start, end, total, startMeter, endMeter, paidAt, sentAt, confirmedAt, credit, collection, opening } = period;
+    const due = (total ?? 0) - availableCredit(period);
+    const refund = period.rentPeriod === null && due < 0;
     return (
-      <li className="space-y-2 py-3 text-sm" key={start}>
+      <li className="space-y-2 py-3 text-sm" key={start + (opening ? '-opening' : '')}>
         <div className="flex flex-wrap items-center justify-between gap-1">
-          <span className="font-medium tabular-nums">{formatBillingPeriod(start, end)}</span>
-          {paidAt ? <Pill tone="green">Đã thu</Pill> : confirmedAt ? <Pill tone="amber">{total! > credit ? 'Đã chốt, chưa thu' : 'Chờ tất toán'}</Pill>
+          <span className="font-medium tabular-nums">{opening ? 'Nhận phòng' : period.rentPeriod === null ? 'Trả phòng' : 'Chốt kỳ'} · {formatDate(leaseDueDate(period))}</span>
+          {paidAt ? <Pill tone="green">{refund ? 'Đã hoàn' : 'Đã thu'}</Pill> : confirmedAt ? <Pill tone="amber">{refund ? 'Chờ hoàn tiền' : due > 0 ? 'Đã chốt, chưa thu' : 'Chờ tất toán'}</Pill>
             : sentAt ? <Pill tone="blue">Chờ khách xác nhận</Pill> : total !== null ? <Pill tone="amber">Chưa gửi</Pill>
-            : lastBillingDay(end) <= today ? <Pill tone="red">Cần lập hóa đơn</Pill> : <Pill>Chưa đến hạn</Pill>}
+            : leaseDueDate(period) <= today ? <Pill tone="red">Cần lập hóa đơn</Pill> : <Pill>Chưa đến hạn</Pill>}
         </div>
+        <BillingRanges period={period} />
         {credit > 0 && <p className="text-xs text-primary">Dư kỳ trước {formatVND(credit)}</p>}
         {total !== null ? (
           <details>
             <summary className="cursor-pointer py-1 text-primary">
               <span className="font-semibold">
                 {collection && collection.received < 0 ? `Hoàn khách ${formatVND(-collection.received)}`
-                  : `${paidAt ? 'Thực thu ' : ''}${formatVND(collection?.received ?? leaseDue(total, credit))}`}
+                  : refund ? `Cần hoàn ${formatVND(-due)}` : `${paidAt ? 'Thực thu ' : ''}${formatVND(collection?.received ?? Math.max(0, due))}`}
               </span> · Xem chi tiết
-              <span className="mt-1 block text-xs text-muted-foreground">
+              {!opening && <span className="mt-1 block text-xs text-muted-foreground">
                 Điện {formatNumber(startMeter!)} → {formatNumber(endMeter!)} kWh
-              </span>
+              </span>}
             </summary>
             <div className="my-2 text-xs text-muted-foreground">
               <div>{period.invoice?.number}</div>
@@ -131,7 +135,7 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
                 {period.collectedBy && ` · ${period.collectedBy}`}
                 {paymentEntries(period).map((line, index) => (
                   <div className="mt-1 wrap-anywhere" key={index}>
-                    {line.refund ? 'Trả lại tiền mặt' : line.label ?? (line.method ? PAYMENT_LABELS[line.method] : 'Chưa có phương thức')}
+                    {line.refund ? `Hoàn · ${PAYMENT_LABELS[line.method!]}` : line.label ?? (line.method ? PAYMENT_LABELS[line.method] : 'Chưa có phương thức')}
                     {' · '}{formatVND(line.amount)} {line.reference}
                     {line.account && <p>{line.account.bank} · {line.account.number} · {line.account.beneficiary}</p>}
                   </div>
@@ -140,16 +144,17 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
                 {!!collection?.retained && <div>Chênh lệch {formatVND(collection.retained)}</div>}
               </div>}
             </div>
-            <ChargeLines prices={period.prices} people={period.people} startMeter={startMeter!} endMeter={endMeter!} credit={credit} />
+            <ChargeLines prices={period.prices} people={period.people} startMeter={startMeter!} endMeter={endMeter!} period={period} />
           </details>
         ) : (
           <p className="text-muted-foreground">
-            Phòng {formatVND(period.prices.rent)} · {startMeter === null ? 'Chờ chỉ số kỳ trước' : `Điện đầu kỳ ${formatNumber(startMeter)} kWh`}
+            {period.rentPeriod && `Phòng ${formatVND(period.prices.rent)} · `}
+            {opening ? `Cọc ${formatVND(period.depositCharge ?? 0)}` : startMeter === null ? 'Chờ chỉ số kỳ trước' : `Điện đầu kỳ ${formatNumber(startMeter)} kWh`}
           </p>
         )}
         <div className="flex flex-wrap gap-2">
           {period.invoice && (
-            <Button variant={paidAt || sentAt ? 'outline' : 'default'} size="lg" onClick={() => setEditor({ start, mode: 'invoice' })}>
+            <Button variant={paidAt || sentAt ? 'outline' : 'default'} size="lg" onClick={() => setEditor({ start, opening, mode: 'invoice' })}>
               <FileText /> Xuất hóa đơn
             </Button>
           )}
@@ -164,16 +169,16 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
                 <Check /> Khách đã xác nhận
               </ActionButton>
             )}
-            {confirmedAt && <Button size="lg" onClick={() => setEditor({ start, mode: 'payment' })}>
-              {total! > credit ? 'Thu tiền' : 'Tất toán'}
+            {confirmedAt && <Button size="lg" onClick={() => setEditor({ start, opening, mode: 'payment' })}>
+              {refund ? 'Hoàn tiền' : due > 0 ? 'Thu tiền' : 'Tất toán'}
             </Button>}
-            {lastBillingDay(end) <= today && startMeter !== null && (
-              <Button variant={total === null ? 'default' : 'outline'} size="lg" onClick={() => setEditor({ start, mode: 'bill' })}>
-                <Zap /> {total === null ? 'Nhập số điện' : 'Sửa hóa đơn'}
+            {(opening || leaseDueDate(period) <= today) && startMeter !== null && (
+              <Button variant={total === null ? 'default' : 'outline'} size="lg" onClick={() => setEditor({ start, opening, mode: 'bill' })}>
+                {opening ? <FileText /> : <Zap />} {total !== null ? 'Sửa hóa đơn' : opening ? 'Lập hóa đơn nhận phòng' : 'Nhập số điện'}
               </Button>
             )}
             {total === null && (
-              <Button variant="outline" size="lg" onClick={() => setEditor({ start, mode: 'prices' })}>Đặt giá kỳ này</Button>
+              <Button variant="outline" size="lg" onClick={() => setEditor({ start, opening, mode: 'prices' })}>Đặt giá kỳ này</Button>
             )}
           </>}
         </div>
@@ -199,6 +204,11 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
           </div>
           {!readOnly && <Button variant="outline" onClick={() => setEditor('edit')}><Pencil /> Sửa hợp đồng</Button>}
         </div>
+        {lease.advanceFrom ? <div className="rounded-lg bg-muted p-3 text-sm">
+          Thu phòng trước từ {formatDate(lease.advanceFrom)} · <b>Cọc đang giữ {formatVND(lease.depositHeld)}</b>
+        </div> : !readOnly && stays.some((item) => item.total === null) && (
+          <Button variant="outline" className="h-auto min-h-11 whitespace-normal" onClick={() => setEditor('advance')}>Ghi nhận cọc và tiền phòng đã thu bên ngoài</Button>
+        )}
         {lease.residents?.map((person, index) => (
           <div key={index} className="rounded-lg bg-muted/60 p-3 text-sm wrap-anywhere">
             <b>{person.name}</b>
@@ -257,7 +267,8 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
         )}
         {!readOnly && (
           <div className="flex flex-wrap gap-2">
-            {lastBilled?.end !== lease.checkOut && <Button variant="outline" onClick={() => setEditor('shorten')}>Trả phòng sớm</Button>}
+            {stays.some((item) => item.total === null && diffDays(item.start, lease.checkOut) > 1) &&
+              <Button variant="outline" onClick={() => setEditor('shorten')}>Trả phòng sớm</Button>}
             {!lastBilled && <Button variant="destructive" onClick={cancelLease}>Hủy hợp đồng</Button>}
           </div>
         )}

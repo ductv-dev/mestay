@@ -315,6 +315,7 @@ export type LeaseContact = z.infer<typeof contactSchema>;
 
 const leaseDate = isoDateSchema.refine((date) => date >= '1000-01-01' && date < '9999-01-01', 'Năm không hợp lệ');
 export const leaseInputSchema = z.strictObject({
+  deposit: leaseMoney.optional(),
   residents: residentsSchema.optional(),
   roomId: z.uuid('Chọn phòng cho thuê'),
   checkIn: leaseDate,
@@ -352,28 +353,50 @@ const paymentLineSchema = z.strictObject({
 });
 export type PaymentLineInput = z.infer<typeof paymentLineSchema>;
 
+const checkoutFeeSchema = z.enum(['daily', 'full']);
+export const checkoutFeesSchema = z.strictObject({ water: checkoutFeeSchema, service: checkoutFeeSchema });
+export type CheckoutFees = z.infer<typeof checkoutFeesSchema>;
+const checkoutExtrasSchema = z.strictObject({
+  damage: leaseMoney, cleaning: leaseMoney, note: z.string().trim().max(500),
+});
+export type CheckoutExtras = z.infer<typeof checkoutExtrasSchema>;
+const refundSchema = z.strictObject({
+  method: z.enum(['cash', 'transfer']), reference: z.string().trim().max(160).optional(),
+});
+export type LeaseRefund = z.infer<typeof refundSchema>;
+
+const invoiceKey = { start: leaseDate, opening: z.boolean().optional() };
 export const leaseChangeSchema = z.discriminatedUnion('action', [
+  // Gửi checkIn/checkOut khác ngày hiện tại để sửa ngày nhập nhầm: mọi kỳ thu được lập lại từ đầu.
   z.strictObject({
     action: z.literal('edit'), version, contact: contactSchema, initialMeter: meter, prices: pricesSchema,
-    residents: residentsSchema.optional(),
-  }),
+    residents: residentsSchema.optional(), checkIn: leaseDate.optional(), checkOut: leaseDate.optional(),
+  }).refine((input) => !input.checkIn === !input.checkOut, {
+    path: ['checkOut'], message: 'Nhập cả ngày bắt đầu và ngày trả phòng',
+  }).refine(validStay, { path: ['checkOut'], message: 'Ngày trả phòng phải sau ngày bắt đầu' })
+    .refine((input) => !input.checkIn || !input.checkOut || diffDays(input.checkIn, input.checkOut) <= 3660, {
+      path: ['checkOut'], message: 'Tối đa 10 năm mỗi lần ký',
+    }),
   z.strictObject({ action: z.literal('extend'), version, checkOut: leaseDate, prices: pricesSchema }),
-  z.strictObject({ action: z.literal('shorten'), version, checkOut: leaseDate }),
-  z.strictObject({ action: z.literal('prices'), version, start: leaseDate, prices: pricesSchema, people }),
+  z.strictObject({ action: z.literal('advance'), version, from: leaseDate, deposit: leaseMoney }),
+  z.strictObject({ action: z.literal('shorten'), version, checkOut: leaseDate, fees: checkoutFeesSchema.optional() }),
+  z.strictObject({ action: z.literal('prices'), version, ...invoiceKey, prices: pricesSchema, people }),
   z.strictObject({
-    action: z.literal('bill'), version, start: leaseDate, endMeter: meter, prices: pricesSchema, people,
+    action: z.literal('bill'), version, ...invoiceKey, endMeter: meter, prices: pricesSchema, people,
+    extras: checkoutExtrasSchema.optional(),
   }),
   z.strictObject({
-    action: z.literal('sent'), version, start: leaseDate,
+    action: z.literal('sent'), version, ...invoiceKey,
     language: z.enum(INVOICE_LANGUAGES, { error: 'Chọn ngôn ngữ hóa đơn' }),
   }),
-  z.strictObject({ action: z.literal('confirm'), version, start: leaseDate }),
+  z.strictObject({ action: z.literal('confirm'), version, ...invoiceKey }),
   z.strictObject({
-    action: z.literal('payment'), version, start: leaseDate,
+    action: z.literal('payment'), version, ...invoiceKey,
     lines: z.array(paymentLineSchema).max(20, 'Tối đa 20 khoản thu cho mỗi hóa đơn'),
     surplus: z.enum(['accept', 'return', 'carry']).optional(),
+    refund: refundSchema.optional(),
   }),
-  z.strictObject({ action: z.literal('undoPayment'), version, start: leaseDate }),
+  z.strictObject({ action: z.literal('undoPayment'), version, ...invoiceKey }),
   z.strictObject({ action: z.literal('cancel'), version, reason: z.string().trim().max(500) }),
 ]);
 export type LeaseChange = z.infer<typeof leaseChangeSchema>;

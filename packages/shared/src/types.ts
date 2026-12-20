@@ -1,4 +1,4 @@
-import type { LeaseInput, LeasePrices, PaymentLineInput, PaymentOptionInput, Resident, RoomDeleteInput } from './schemas';
+import type { CheckoutExtras, CheckoutFees, LeaseInput, LeasePrices, LeaseRefund, PaymentLineInput, PaymentOptionInput, Resident, RoomDeleteInput } from './schemas';
 import type {
   AuditAction,
   BookingKind,
@@ -287,6 +287,7 @@ export interface PaymentLine extends PaymentLineInput {
 }
 
 export interface LeaseCollection {
+  refund?: LeaseRefund;
   lines: PaymentLine[];
   received: number;
   returned: number;
@@ -295,6 +296,8 @@ export interface LeaseCollection {
 }
 
 export interface LeaseSettlement {
+  depositCharge?: number;
+  depositUsed?: number;
   credit: number;
   collection: LeaseCollection | null;
   paymentMethod: PaymentMethod | null;
@@ -303,16 +306,28 @@ export interface LeaseSettlement {
 }
 
 export interface LeasePayment extends InvoiceHeader, LeaseSettlement {
+  opening: boolean;
+  rentPeriod: LeaseDates | null;
   start: string;
   lastDay: string;
   total: number;
   paidAt: string;
 }
 
-export interface LeasePeriod extends LeaseSettlement {
+export interface LeaseDates {
   start: string;
   end: string;
   fullEnd: string;
+}
+
+export interface LeaseBillingDates extends LeaseDates {
+  opening?: boolean;
+  rentPeriod?: LeaseDates | null;
+  fees?: CheckoutFees | null;
+}
+
+export interface LeasePeriod extends LeaseSettlement, LeaseBillingDates {
+  extras?: CheckoutExtras | null;
   prices: LeasePrices;
   monthlyPrices: LeasePrices | null;
   people: number;
@@ -327,6 +342,8 @@ export interface LeasePeriod extends LeaseSettlement {
 }
 
 export interface LeaseDetail extends LeaseInput {
+  advanceFrom: string | null;
+  depositHeld: number;
   canExtend: boolean;
   id: string;
   propertyId: string;

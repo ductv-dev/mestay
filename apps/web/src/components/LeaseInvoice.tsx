@@ -1,5 +1,5 @@
 import {
-  INVOICE_LANGUAGES, type InvoiceLanguage, type LeaseDetail, type LeasePeriod,
+  availableCredit, INVOICE_LANGUAGES, type InvoiceLanguage, type LeaseDetail, type LeasePeriod,
 } from '@mestay/shared';
 import { Copy, Download, Printer, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -27,7 +27,7 @@ export function InvoiceDialog({ lease, period, onClose }: InvoiceProps) {
   const stale = lease.version !== base.version;
   const save = useSaveLease();
   const [optionId, setOptionId] = useState('');
-  const options = usePaymentOptions(!lease.readOnly && !base.period.paidAt && base.period.total! > base.period.credit
+  const options = usePaymentOptions(!lease.readOnly && !base.period.paidAt && base.period.total! > availableCredit(base.period)
     ? lease.propertyId : '');
   const accounts = options.data?.filter((option) => option.account) ?? [];
   const account = accounts.find((option) => option.id === optionId)?.account;
@@ -60,14 +60,16 @@ export function InvoiceDialog({ lease, period, onClose }: InvoiceProps) {
   }
 
   function markSent() {
-    save.mutate({ id: lease.id, body: { action: 'sent', start: base.period.start, version: base.version, language } }, {
+    save.mutate({ id: lease.id, body: {
+      action: 'sent', start: base.period.start, opening: base.period.opening, version: base.version, language,
+    } }, {
       onSuccess: () => { toast.success('Đã ghi nhận gửi hóa đơn'); onClose(); },
     });
   }
 
   return (
     <AppDialog open title="Xuất hóa đơn" busy={save.isPending} onClose={onClose}
-      description={formatBillingPeriod(base.period.start, base.period.end)}
+      description={`${base.period.opening ? 'Nhận phòng · ' : base.period.rentPeriod === null ? 'Trả phòng · ' : ''}${formatBillingPeriod(base.period.start, base.period.end)}`}
       footer={<>
         {save.error && <ErrorBlock error={save.error} />}
         <Button variant="outline" disabled={save.isPending} onClick={onClose}>Đóng</Button>
