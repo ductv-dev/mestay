@@ -58,6 +58,7 @@ export class PropertiesService {
       .select({
         id: properties.id,
         name: properties.name,
+        purpose: properties.purpose,
         signName: properties.signName,
         address: properties.address,
         city: properties.city,
@@ -85,6 +86,7 @@ export class PropertiesService {
     return {
       id: p.id,
       name: p.name,
+      purpose: p.purpose,
       signName: p.signName,
       address: p.address,
       city: p.city,

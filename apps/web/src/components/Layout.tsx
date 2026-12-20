@@ -4,6 +4,7 @@ import {
   Building2,
   CalendarDays,
   House,
+  ContactRound,
   LayoutDashboard,
   ListChecks,
   LogOut,
@@ -17,6 +18,7 @@ import {
 import { useState } from 'react';
 import { NavLink, Outlet, useMatch } from 'react-router';
 import { AppUpdate } from '@/components/common/app-update';
+import { HomeLogo } from '@/components/common/image-field';
 import { Spinner } from '@/components/common/page';
 import { usePullToRefresh } from '@/components/common/sync-status';
 import { InstallAppButton } from '@/components/common/install-app';
@@ -58,6 +60,7 @@ export function Layout() {
           ...(user.role === 'owner'
             ? [
                 { to: '/users', label: 'Nhân viên', icon: Users },
+                { to: '/home', label: 'Hồ sơ Home', icon: ContactRound },
                 { to: '/channels', label: 'Kênh bán', icon: Radio },
                 { to: '/bookings/deleted', label: 'Booking đã xóa', icon: Trash2 },
               ]
@@ -65,8 +68,8 @@ export function Layout() {
         ];
 
   const brand = (
-    <div className="flex items-center gap-2">
-      <img src="/favicon.svg" alt="" className="size-7" />
+    <div className="flex min-w-0 items-center gap-2">
+      <HomeLogo id={user.logoId} />
       <div className="min-w-0 leading-tight">
         <div className="text-sm font-semibold">MeStay</div>
         <div className="truncate text-xs text-muted-foreground">{user.tenantName ?? 'Quản trị hệ thống'}</div>

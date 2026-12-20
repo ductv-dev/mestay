@@ -4,7 +4,7 @@ packages:
 
 allowBuilds:
   esbuild: true
-  # sharp chỉ dùng để tối ưu ảnh của Astro; landing không dùng nên không cần build native.
+  # API dùng thư viện native dựng sẵn từ @img/sharp-* cho từng nền tảng.
   sharp: false
 
 minimumReleaseAgeExclude:

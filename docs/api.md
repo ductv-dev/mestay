@@ -13,7 +13,11 @@
 | GET | `/auth/me` | Đã đăng nhập | `AuthUser` kèm `propertyAccess` giống lúc đăng nhập. Quản lý và lễ tân nhận ánh xạ ID tòa sang `edit` hoặc `view`. Chủ đầu tư và quản trị hệ thống nhận `null`. |
 | GET | `/channels` | Tenant | `TenantChannel[]`: mọi kênh đang hoạt động kèm `enabled` của tenant |
 | PUT | `/channels/enabled` | owner | `tenantChannelsInputSchema` (`enabledChannelIds`) |
-| GET | `/properties` | Tenant | `PropertySummary[]` (kèm `readOnly`) |
+| GET | `/home` | owner | Hồ sơ Home đang đăng nhập gồm `name`, `phone`, `email`, `address`, `logoId`. |
+| PUT | `/home` | owner | Thay hồ sơ theo `homeInputSchema`, bắt buộc tên và điện thoại. Hoàn tất thiết lập Home. |
+| POST | `/images` | owner hoặc Tenant (edit) | Multipart một trường `file`, query `kind=logo` (owner) hoặc `kind=idFront\|idBack\|visa\|passport` kèm `propertyId`. Trả `{ id }` của bản nháp. |
+| GET | `/images/:id` | Tenant | Ảnh WebP, `Cache-Control: private, no-store`. Logo đã lưu dành cho cùng Home. Giấy tờ cần quyền vận hành tòa, bản nháp còn yêu cầu đúng người tải. |
+| GET | `/properties` | Tenant | `PropertySummary[]` kèm `readOnly`, `purpose` (mô tả tòa, tối đa 160 ký tự, có thể tạo và sửa). |
 | GET | `/properties/:id` | Tenant | `PropertyDetail` (thông tin tòa, danh sách phòng) |
 | POST | `/properties` | owner | `propertyInputSchema` |
 | PATCH | `/properties/:id` | owner | `propertyUpdateSchema`, dùng `isActive` để tạm dừng hoặc mở lại. |
@@ -57,7 +61,7 @@
 | PATCH | `/users/:id` | owner | `userUpdateSchema` yêu cầu `fullName`, `email`, `role` (`manager` hoặc `staff`), `propertyIds` và `viewPropertyIds`. Thay toàn bộ phân công tòa. Thành công trả 204, trùng email trả 409. |
 | PATCH | `/users/:id/active` | owner | `{ isActive: boolean }` |
 | GET | `/admin/tenants` | super_admin | `TenantSummary[]` |
-| POST | `/admin/tenants` | super_admin | `tenantInputSchema` (tạo tenant kèm owner, bật sẵn kênh mặc định) |
+| POST | `/admin/tenants` | super_admin | `tenantInputSchema` gồm `slug`, `owner`, `name?`. Tạo Home có `homePending=true` kèm chủ, bật sẵn kênh mặc định. |
 | GET | `/admin/tenants/:tenantId/users` | super_admin | `AdminUserDirectory` gồm danh sách tài khoản chưa xóa và danh sách tòa chỉ có ID, tên. Thời điểm khóa tạm `lockedUntil` có thể null. |
 | POST | `/admin/tenants/:tenantId/users` | super_admin | `adminUserInputSchema` gồm email, họ tên, mật khẩu, vai trò và phân công tòa. Trả `UserSummary`. |
 | PATCH | `/admin/tenants/:tenantId/users/:id` | super_admin | `adminUserUpdateSchema` gồm `email`, `fullName`, `role`, `propertyIds`, `viewPropertyIds`. Vai trò owner gửi hai mảng rỗng. Trả 204. |
@@ -68,6 +72,12 @@
 | POST | `/admin/channels` | super_admin | `salesChannelInputSchema` |
 | PATCH | `/admin/channels/:id` | super_admin | `salesChannelUpdateSchema` (không đổi được `code`) |
 | GET | `/ical/rooms/:token.ics` | Công khai | Lịch iCal của phòng; `?channel=<mã kênh>` để bỏ booking kéo về từ kênh đó |
+
+### Thiết lập Home và tải ảnh
+
+`AuthUser` trả thêm `homePending` và `logoId`. Khi chờ thiết lập, chỉ cho phép xem phiên `/auth/me`, chủ cập nhật `/home` và xử lý logo. Gọi lại `/auth/me` sau khi lưu để cập nhật giao diện.
+
+Tải từng ảnh JPG, PNG hoặc WebP tĩnh tối đa 8 MB, 36 megapixel. Gắn UUID nhận được vào `logoId` hoặc `residents[].documents` theo khóa `idFront`, `idBack`, `passport`, `visa` trong 24 giờ. Không dùng lại một ảnh cho nhiều vị trí. Giữ UUID hiện tại để giữ ảnh, thay bằng UUID mới để đổi ảnh, bỏ khóa tương ứng để gỡ giấy tờ hoặc đặt `logoId=null` để gỡ logo. Liên kết được cập nhật cùng giao dịch lưu hồ sơ.
 
 ### Hồ sơ lưu trú
 

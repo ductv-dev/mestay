@@ -20,6 +20,7 @@ import { useFormChanged } from '@/lib/form-changes';
 import { formatBillingPeriod, formatDate, formatNumber, formatVND } from '@/lib/format';
 import { useRoomOptions, useSaveLease } from '@/lib/queries';
 import { ResidentFields } from './ResidentFields';
+import { useUploadingImage } from '@/components/common/image-field';
 
 const emptyPrices: LeasePrices = {
   rent: 0, waterRate: 0, waterPerPerson: false, electricityRate: 0, serviceFee: 0, discount: 0,
@@ -42,7 +43,8 @@ function LeaseForm({ title, description, submit, id, body, onClose, onSaved, bef
   const save = useSaveLease();
   const [validation, setValidation] = useState('');
   const changed = useFormChanged('action' in body ? leaseChangeSchema : leaseInputSchema, body);
-  const blocked = disabled || save.isPending || ('action' in body && ['edit', 'prices'].includes(body.action) && !changed);
+  const uploading = useUploadingImage();
+  const blocked = disabled || uploading || save.isPending || ('action' in body && ['edit', 'prices'].includes(body.action) && !changed);
 
   async function submitForm() {
     if (blocked) return;
@@ -66,10 +68,10 @@ function LeaseForm({ title, description, submit, id, body, onClose, onSaved, bef
   }
 
   return (
-    <AppDialog open size="lg" title={title} description={description} busy={save.isPending} onClose={onClose}
+    <AppDialog open size="lg" title={title} description={description} busy={save.isPending || uploading} onClose={onClose}
       footer={<>
         <FormError message={validation || (save.error && errorMessage(save.error))} />
-        <Button variant="outline" disabled={save.isPending} onClick={onClose}>Đóng</Button>
+        <Button variant="outline" disabled={save.isPending || uploading} onClick={onClose}>Đóng</Button>
         <ActionButton type="submit" loading={save.isPending} disabled={blocked} form="lease-form">{submit}</ActionButton>
       </>}>
       <form id="lease-form" className="space-y-5" onSubmit={(event) => { event.preventDefault(); void submitForm(); }}>
@@ -274,6 +276,7 @@ export function LeaseEditor({ lease, defaults, onClose }: {
       </>}
       <ContactFields contact={contact} update={setContact} />
       <ResidentFields residents={residents} onChange={setResidents}
+        propertyId={base?.propertyId ?? rooms.data?.find((p) => p.rooms.some((r) => r.id === roomId))?.id}
         names={[contact.guestName, ...contact.occupants.map((person) => person.name)]} />
       <div className="space-y-3 border-t pt-4">
         <h3 className="text-sm font-semibold">Chỉ số đầu và đơn giá mặc định mỗi tháng</h3>

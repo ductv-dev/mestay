@@ -110,6 +110,7 @@ export class AuthService {
         sessionVersion: users.sessionVersion,
         passwordChangedAt: users.passwordChangedAt,
         tenantActive: tenants.isActive,
+        homePending: tenants.homePending,
       })
       .from(users)
       .leftJoin(tenants, eq(tenants.id, users.tenantId))
@@ -119,7 +120,7 @@ export class AuthService {
     if (row.passwordChangedAt && payload.iat && payload.iat * 1000 < row.passwordChangedAt.getTime() - 1000) {
       return null;
     }
-    return { id: row.id, tenantId: row.tenantId, role: row.role, fullName: row.fullName };
+    return { id: row.id, tenantId: row.tenantId, role: row.role, fullName: row.fullName, homePending: !!row.homePending };
   }
 
   async me(userId: string): Promise<AuthUser> {
@@ -160,7 +161,7 @@ export class AuthService {
     fullName: string;
     role: AuthUser['role'];
     tenantId: string | null;
-    tenant: { name: string } | null;
+    tenant: { name: string; homePending: boolean; logoId: string | null } | null;
   }): Promise<AuthUser> {
     const grants = user.tenantId
       ? await this.access.grants({ id: user.id, tenantId: user.tenantId, role: user.role })
@@ -172,6 +173,8 @@ export class AuthService {
       role: user.role,
       tenantId: user.tenantId,
       tenantName: user.tenant?.name ?? null,
+      homePending: !!user.tenant?.homePending,
+      logoId: user.tenant?.logoId ?? null,
       propertyAccess: grants ? Object.fromEntries([...grants].sort()) : null,
     };
   }

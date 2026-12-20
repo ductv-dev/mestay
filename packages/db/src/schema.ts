@@ -9,6 +9,7 @@ import {
   ROLES,
   type CheckoutFees,
   type CheckoutExtras,
+  type ImageUpload,
   type LeaseContact,
   type InvoiceHeader,
   type LeaseCollection,
@@ -77,6 +78,11 @@ const extraInfo = () =>
 // ---------- Tenant, người dùng, đăng nhập ----------
 
 export const tenants = pgTable('tenants', {
+  homePending: boolean('home_pending').notNull().default(false),
+  phone: text('phone'),
+  email: text('email'),
+  address: text('address'),
+  logoId: uuid('logo_id'),
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
   slug: text('slug').notNull().unique(),
@@ -204,6 +210,7 @@ export const properties = pgTable(
     name: text('name').notNull(),
     /** Tên biển hiệu cho khách. */
     signName: text('sign_name'),
+    purpose: text('purpose'),
     address: text('address'),
     city: text('city').notNull().default('Đà Nẵng'),
     mapUrl: text('map_url'),
@@ -422,6 +429,19 @@ export const bookings = pgTable(
     // và drizzle/0002_remove_booking_status.sql
   ],
 );
+
+// Tệp riêng tư, chỉ gắn chính thức khi lưu hồ sơ Home hoặc khách lưu trú.
+export const privateImages = pgTable('private_images', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  propertyId: uuid('property_id').references(() => properties.id),
+  bookingId: uuid('booking_id').references(() => bookings.id),
+  createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+  kind: text('kind').$type<ImageUpload['kind']>().notNull(),
+  backend: text('backend', { enum: ['local', 'r2'] }).notNull(),
+  state: text('state', { enum: ['draft', 'linked', 'retired'] }).notNull().default('draft'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, (t) => [index('private_images_cleanup_idx').on(t.state, t.createdAt)]);
 
 const leasePrices = () => ({
   rent: money('rent').notNull(),

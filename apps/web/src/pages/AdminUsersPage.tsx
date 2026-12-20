@@ -28,7 +28,8 @@ export function AdminUsersPage() {
 
   return (
     <>
-      <PageHeader title="Người dùng" description="Chọn khách hàng để quản lý tài khoản và quyền theo tòa." />
+      <PageHeader title="Người dùng" description="Thêm người dùng vào Home đang chọn hoặc tạo Home riêng cho chủ mới."
+        actions={<Button asChild variant="outline"><Link to="/admin/tenants?create=1"><Plus /> Tạo Home và tài khoản chủ</Link></Button>} />
       {tenants.error ? <ErrorBlock error={tenants.error} /> : tenants.isLoading ? <LoadingBlock /> : !tenants.data?.length ? (
         <EmptyState title="Chưa có khách hàng" description="Tạo khách hàng cùng tài khoản chủ đầu tư trước."
           action={<Button asChild><Link to="/admin/tenants">Khách hàng</Link></Button>} />

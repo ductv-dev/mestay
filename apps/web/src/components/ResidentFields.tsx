@@ -1,11 +1,27 @@
-import { STAY_NOTICE_DAYS, type Resident } from '@mestay/shared';
+import { documentKinds, STAY_NOTICE_DAYS, type DocumentKind, type Resident } from '@mestay/shared';
 import { Plus, Trash2 } from 'lucide-react';
 import { FormField } from '@/components/common/form';
+import { ImageField, ImageViewer } from '@/components/common/image-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
-export function ResidentFields({ residents, names, onChange }: {
+const documentLabels: Record<DocumentKind, string> = {
+  idFront: 'CCCD mặt trước', idBack: 'CCCD mặt sau', passport: 'Hộ chiếu', visa: 'Visa',
+};
+
+export function ResidentDocuments({ person }: { person: Resident }) {
+  if (!person.documents || !Object.keys(person.documents).length) return null;
+  return <div className="mt-2 flex flex-wrap gap-2">
+    {documentKinds.map((kind) => {
+      const id = person.documents?.[kind];
+      return id && <ImageViewer key={kind} id={id} label={documentLabels[kind]} showLabel />;
+    })}
+  </div>;
+}
+
+export function ResidentFields({ residents, names, onChange, propertyId }: {
+  propertyId?: string;
   residents: Resident[];
   names: string[];
   onChange: (value: Resident[]) => void;
@@ -28,7 +44,7 @@ export function ResidentFields({ residents, names, onChange }: {
             </FormField>
             <FormField label="Quốc tịch">
               <NativeSelect className="w-full" value={person.type} onChange={(event) => {
-                const common = { name, registeredOn, registeredUntil };
+                const common = { name, registeredOn, registeredUntil, documents: person.documents };
                 update(event.target.value === 'foreign'
                   ? { ...common, type: 'foreign', visaNumber: '', visaExpiry: null }
                   : { ...common, type: 'vietnamese' });
@@ -55,6 +71,19 @@ export function ResidentFields({ residents, names, onChange }: {
               <Input type="date" min={registeredOn ?? undefined} value={registeredUntil ?? ''}
                 onChange={(event) => update({ ...person, registeredUntil: event.target.value || null })} />
             </FormField>
+            {propertyId ? <>
+              {documentKinds.filter((kind) => person.documents?.[kind] || foreign === (kind === 'visa' || kind === 'passport'))
+                .map((kind) => <ImageField key={kind} label={documentLabels[kind]} target={{ kind, propertyId }}
+                  value={person.documents?.[kind]} onChange={(id) => {
+                    const documents = { ...person.documents };
+                    if (id) documents[kind] = id;
+                    else delete documents[kind];
+                    update({ ...person, documents });
+                  }} />)}
+              <p className="col-span-full text-xs text-muted-foreground">
+                Ảnh riêng tư · JPG, PNG hoặc WebP, tối đa 8 MB mỗi ảnh. Thay đổi có hiệu lực khi lưu hồ sơ.
+              </p>
+            </> : <p className="col-span-full text-xs text-muted-foreground">Chọn phòng trước khi tải giấy tờ lên.</p>}
             <Button type="button" variant="ghost" className="w-fit text-destructive"
               onClick={() => onChange(residents.filter((_, position) => position !== index))}>
               <Trash2 /> Bỏ hồ sơ

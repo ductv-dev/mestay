@@ -2,6 +2,7 @@ import { ForbiddenException } from '@nestjs/common';
 import type { Role } from '@mestay/shared';
 
 export interface RequestUser {
+  homePending?: boolean;
   id: string;
   tenantId: string | null;
   role: Role;

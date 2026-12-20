@@ -8,6 +8,9 @@ import { CommonModule } from './common/common.module';
 import { ConfigModule } from './config/config.module';
 import { DbModule } from './db/db.module';
 import { HealthController } from './health.controller';
+import { HomeController } from './home/home.controller';
+import { ImageStorage } from './images/image-storage';
+import { ImagesController } from './images/images.controller';
 import { IcalModule } from './ical/ical.module';
 import { LeasesModule } from './leases/leases.module';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -34,6 +37,7 @@ import { UsersModule } from './users/users.module';
     UsersModule,
     AdminModule,
   ],
-  controllers: [HealthController],
+  controllers: [HealthController, HomeController, ImagesController],
+  providers: [ImageStorage],
 })
 export class AppModule {}

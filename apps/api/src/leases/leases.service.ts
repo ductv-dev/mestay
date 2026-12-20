@@ -15,6 +15,7 @@ import { AuditService, diffRecords, snapshotOf } from '../common/audit.service';
 import { rethrowPgError } from '../common/pg-errors';
 import type { TenantUser } from '../common/request-user';
 import { DB } from '../db/db.module';
+import { linkDocuments } from '../images/links';
 import { readPaymentOptions } from './payment-options.service';
 
 type Period = typeof leasePeriods.$inferSelect;
@@ -369,6 +370,7 @@ export class LeasesService {
           createdById: user.id, updatedById: user.id, residents: input.residents,
         }).returning();
         const scope = { tenantId, propertyId, bookingId: booking!.id };
+        await linkDocuments(tx, user, booking!);
         await tx.insert(leases).values({
           ...scope, ...prices, advanceFrom: checkIn, anchorDay, initialMeter, whatsapp: contact.whatsapp, occupants: contact.occupants,
         });
@@ -552,6 +554,7 @@ export class LeasesService {
         const [after] = await tx.update(bookings).set(patch).where(and(
           eq(bookings.id, id), eq(bookings.tenantId, tenantId), eq(bookings.propertyId, propertyId), occupying(),
         )).returning();
+        if (patch.residents) await linkDocuments(tx, user, after!, booking);
         if (patch.checkIn || patch.checkOut) await this.bookingsService.rebuildClosures(tx, after!);
         const snapshot = snapshotOf(change);
         if (removedPeriods.length) snapshot.removedPeriods = removedPeriods.map(snapshotOf);

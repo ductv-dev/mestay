@@ -1,7 +1,7 @@
 import { loginSchema, type AuthUser, type LoginInput, type LoginResponse } from '@mestay/shared';
 import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
-import { CurrentUser, Public } from '../common/decorators';
+import { CurrentUser, DuringHomeSetup, Public } from '../common/decorators';
 import type { RequestUser } from '../common/request-user';
 import { ZodPipe } from '../common/zod.pipe';
 import { AuthService } from './auth.service';
@@ -22,6 +22,7 @@ export class AuthController {
   }
 
   @Get('me')
+  @DuringHomeSetup()
   me(@CurrentUser() user: RequestUser): Promise<AuthUser> {
     return this.auth.me(user.id);
   }

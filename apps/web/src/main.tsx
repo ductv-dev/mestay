@@ -17,6 +17,7 @@ import { AdminChannelsPage, ChannelsPage } from '@/pages/ChannelsPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { DeletedBookingsPage } from '@/pages/DeletedBookingsPage';
 import { LoginPage } from '@/pages/LoginPage';
+import { HomePage } from '@/pages/HomePage';
 import { LeasesPage } from '@/pages/LeasesPage';
 import { PropertiesPage } from '@/pages/PropertiesPage';
 import { PropertyDetailPage } from '@/pages/PropertyDetailPage';
@@ -48,6 +49,7 @@ function RequireAuth({ children, superAdmin = false }: { children: ReactNode; su
   if (!user) return <Navigate to="/login" replace />;
   const isSuper = user.role === 'super_admin';
   if (superAdmin !== isSuper) return <Navigate to={isSuper ? '/admin/tenants' : '/'} replace />;
+  if (user.homePending) return <HomePage setup />;
   return <Fragment key={accessScope(user)}>{children}</Fragment>;
 }
 
@@ -72,6 +74,7 @@ function App() {
         <Route path="bookings" element={<BookingsPage />} />
         <Route path="leases" element={<LeasesPage />} />
         <Route element={<OwnerRoutes />}>
+          <Route path="home" element={<HomePage />} />
           <Route path="bookings/deleted" element={<DeletedBookingsPage />} />
           <Route path="channels" element={<ChannelsPage />} />
           <Route path="users" element={<UsersPage />} />

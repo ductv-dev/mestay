@@ -8,7 +8,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { Role } from '@mestay/shared';
 import type { Request } from 'express';
-import { IS_PUBLIC, ROLES_KEY } from '../common/decorators';
+import { DURING_HOME_SETUP, IS_PUBLIC, ROLES_KEY } from '../common/decorators';
 import type { RequestUser } from '../common/request-user';
 import { AuthService, type ClientInfo } from './auth.service';
 
@@ -49,6 +49,9 @@ export class JwtAuthGuard implements CanActivate {
     if (!token) throw new UnauthorizedException('Vui lòng đăng nhập');
     const user = await this.auth.verify(token);
     if (!user) throw new UnauthorizedException('Phiên đăng nhập đã hết hạn');
+    if (user.homePending && !this.reflector.getAllAndOverride(DURING_HOME_SETUP, [ctx.getHandler(), ctx.getClass()])) {
+      throw new ForbiddenException('Chủ Home cần hoàn tất thông tin trước khi sử dụng');
+    }
     req.user = { ...user, ...clientInfo(req) };
     return true;
   }

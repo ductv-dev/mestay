@@ -21,6 +21,8 @@ export interface AuthUser {
   role: Role;
   tenantId: string | null;
   tenantName: string | null;
+  homePending: boolean;
+  logoId: string | null;
   propertyAccess: Record<string, PropertyAccess> | null;
 }
 
@@ -68,6 +70,7 @@ export interface ChannelRef {
 // ---------- Tòa và phòng ----------
 
 export interface PropertySummary {
+  purpose: string | null;
   id: string;
   name: string;
   signName: string | null;
@@ -449,6 +452,7 @@ export interface AdminUserDirectory {
 }
 
 export interface TenantSummary {
+  homePending: boolean;
   id: string;
   name: string;
   slug: string;

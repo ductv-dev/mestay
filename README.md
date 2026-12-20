@@ -18,7 +18,7 @@ packages/
   db/         Drizzle ORM: schema, migration, seed
 ```
 
-Mô hình dữ liệu: `tenant` (chủ đầu tư) → `property` (tòa) → `room_type` → `room` → `booking`. Mọi bảng nghiệp vụ có `tenant_id`.
+Mỗi `tenant` (Home) có nhiều `property` (tòa), mỗi tòa có nhiều `room` (phòng) và mỗi phòng có nhiều `booking`. Mọi bảng nghiệp vụ có `tenant_id`.
 
 ## Chạy local
 
@@ -52,6 +52,10 @@ Lệnh khác:
 | `staff` | Lễ tân: chỉ các tòa được gán; xem lịch, tạo/sửa booking |
 
 ## Thuê tháng
+
+Super Admin chọn **Người dùng → Tạo Home và tài khoản chủ** để tạo khách hàng mới. Lần đầu đăng nhập, chủ nhập tên Home và số điện thoại, rồi tạo từng tòa với tên và mô tả riêng. Chủ có thể đổi thông tin và logo ở **Hồ sơ Home**.
+
+Trong booking ngày hoặc hợp đồng tháng, chọn **Thêm hồ sơ lưu trú** để lưu giấy tờ riêng cho từng khách. Cần [cấu hình R2 riêng tư](docs/deployment.md#kho-ảnh-riêng-tư) để dùng ảnh trên production.
 
 Chủ chọn **Thuê tháng → Phương thức thu** để thêm tài khoản nhận chuyển khoản và phương thức riêng cho từng tòa. Khi thu, có thể chia một hóa đơn thành nhiều khoản và [xử lý tiền dư](docs/business-rules.md#tiền-dư).
 

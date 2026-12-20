@@ -15,6 +15,7 @@ import { useTodayIso } from '@/lib/sync';
 import { AdvanceEditor, BillEditor, BillingRanges, ChargeLines, EarlyCheckoutEditor, LeaseEditor, PeriodEditor, TermEditor } from './LeaseForms';
 import { InvoiceDialog } from './LeaseInvoice';
 import { PaymentDialog } from './PaymentDialog';
+import { ResidentDocuments } from './ResidentFields';
 
 export function LeaseDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const query = useLease(id);
@@ -215,6 +216,7 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
             {person.type === 'foreign' && <p>Visa {person.visaNumber || '—'} · Hạn {person.visaExpiry ? formatDate(person.visaExpiry) : '—'}</p>}
             <p>{person.type === 'foreign' ? 'Lưu trú' : 'Tạm trú'} · {person.registeredOn ? formatDate(person.registeredOn) : '—'}
               {' → '}{person.registeredUntil ? formatDate(person.registeredUntil) : 'Chưa nhập hạn'}</p>
+            <ResidentDocuments person={person} />
           </div>
         ))}
         {booking.data && booking.data.closures.length > 0 && (

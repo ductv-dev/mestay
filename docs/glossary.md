@@ -2,8 +2,9 @@
 
 | Tiếng Việt (giao diện) | Tiếng Anh | Trong code |
 |---|---|---|
-| Khách hàng / chủ đầu tư | Tenant / investor | `tenants`, `tenantId` |
-| Tòa, home | Property | `properties`, `propertyId` |
+| Home của khách hàng / chủ đầu tư | Tenant | `tenants`, `tenantId` |
+| Tòa | Property | `properties`, `propertyId` |
+| Ảnh riêng tư | Private image | `private_images` |
 | Phòng | Room / unit | `rooms`, `roomId` |
 | Hình thức cho thuê | Rental mode | `rentalMode` |
 | Hợp đồng thuê tháng | Monthly lease | `leases`, `bookings.kind = 'monthly'` |

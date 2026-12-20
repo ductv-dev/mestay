@@ -3,6 +3,8 @@ import type { Role } from '@mestay/shared';
 import { asTenantUser, type RequestUser } from './request-user';
 
 export const IS_PUBLIC = 'isPublic';
+export const DURING_HOME_SETUP = 'duringHomeSetup';
+export const DuringHomeSetup = () => SetMetadata(DURING_HOME_SETUP, true);
 /** Bỏ qua kiểm tra đăng nhập. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 

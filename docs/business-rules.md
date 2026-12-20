@@ -2,7 +2,7 @@
 
 ## Phân cấp dữ liệu
 
-**Tenant** (chủ đầu tư, ví dụ NM Home) → **Property** (tòa/home) → **Room** (phòng) → **Booking**.
+**Tenant** (Home, ví dụ NM Home) → **Property** (tòa) → **Room** (phòng) → **Booking**.
 
 Mỗi phòng có số phòng và thông tin riêng (tầng, sức chứa, giá gốc, wifi, mã cửa, máy giặt/sấy ở tầng nào, thông tin thêm tự do). Mọi phòng nhận cả khách ngày và tháng theo từng lượt thuê trên cùng một lịch.
 
@@ -40,6 +40,13 @@ Trong **Quản trị hệ thống → Người dùng**, chọn khách hàng ho�
 - **Xóa** thu hồi quyền tòa và phiên đăng nhập, ẩn tài khoản khỏi danh sách và giải phóng email. Booking và nhật ký vẫn giữ liên kết với tài khoản cũ. Tạo lại cùng email sẽ có ID mới.
 - Khi khóa, xóa hoặc đổi vai trò của chủ đầu tư đang hoạt động cuối cùng, giao diện cảnh báo trước khi lưu. Quản trị hệ thống vẫn có thể tạo chủ mới trong mục **Người dùng**.
 
+## Hồ sơ Home
+
+- Super Admin chọn **Tạo Home và tài khoản chủ** trong **Người dùng** hoặc **Thêm khách hàng** trong **Khách hàng**. Mã khách hàng là duy nhất. Có thể gợi ý tên để chủ xác nhận.
+- Trong lần đăng nhập đầu, chủ phải lưu tên Home và điện thoại liên hệ. Email, địa chỉ và logo tùy chọn. Nhân viên chờ chủ hoàn tất hồ sơ. API kiểm tra trạng thái này ở mỗi request.
+- Chủ chỉnh sửa trong **Hồ sơ Home**. Tất cả tài khoản cùng Home dùng chung tên và logo. Thêm tài khoản vào Home đã thiết lập không yêu cầu khai lại. Các Home có trước migration 0012 vẫn dùng bình thường.
+- Khi thêm hoặc sửa tòa, chủ có thể điền **Mô tả** để giới thiệu vị trí, tiện ích hoặc đặc điểm riêng của tòa. Nội dung này không giới hạn việc nhận khách theo ngày hay tháng.
+
 ## Quản lý tòa và tạo phòng
 
 - Chủ đầu tư có thể **Tạm dừng tòa** rồi **Mở lại tòa**. Khi tạm dừng, tòa ẩn khỏi lịch phòng, ngừng nhập iCal và không nhận lượt thuê mới, khôi phục lịch hay gia hạn. Vẫn xử lý được khách đang ở, trả sớm, hồ sơ, nhắc hạn và thu tiền. Khi mở lại, phòng đã tạm dừng riêng vẫn tạm dừng.
@@ -56,6 +63,10 @@ Chủ đầu tư vào **Tòa & phòng → chọn tòa → menu ⋯ của phòng 
 - Máy chủ kiểm tra lại khi xác nhận. Nếu cách xóa thay đổi hoặc có lịch mới, yêu cầu bị từ chối. Nhật ký ghi người thực hiện, phòng, tòa và cách xóa trong cùng giao dịch.
 
 ## Hồ sơ lưu trú và nhắc hạn
+
+Mỗi người có thể lưu ảnh CCCD hai mặt hoặc hộ chiếu và visa. Chủ và người có quyền vận hành tại tòa được xem, tải lên, thay và gỡ ảnh. Lưu booking hoặc hợp đồng để áp dụng. Đóng biểu mẫu mà không lưu sẽ giữ nguyên ảnh cũ. Nhân viên chỉ xem và Super Admin không được mở giấy tờ.
+
+Ảnh đi theo booking khi chuyển tòa. Xóa mềm booking sẽ chặn xem ảnh, khôi phục booking sẽ cho phép truy cập lại theo quyền hiện tại. Khi trả phòng, giấy tờ vẫn thuộc hồ sơ khách cho đến khi người có quyền gỡ ảnh.
 
 Trong booking ngày hoặc **Sửa hợp đồng** tháng, người có quyền vận hành tòa dùng **Thêm hồ sơ lưu trú** để khai báo riêng từng người. Với khách Việt Nam, nhập ngày đăng ký và hạn tạm trú. Với khách nước ngoài, nhập số visa, ngày hết hạn visa, ngày đăng ký và hạn lưu trú. Cập nhật ngày mới khi gia hạn hoặc đăng ký lại. Hồ sơ và nhắc hạn giấy tờ chỉ hiện cho người có quyền vận hành tòa.
 

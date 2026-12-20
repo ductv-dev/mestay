@@ -28,6 +28,7 @@ export class AdminController {
         id: tenants.id,
         name: tenants.name,
         slug: tenants.slug,
+        homePending: tenants.homePending,
         isActive: tenants.isActive,
         createdAt: tenants.createdAt,
         // Viết tên bảng tường minh: drizzle bỏ tiền tố bảng trong select một bảng.
@@ -46,7 +47,9 @@ export class AdminController {
     const passwordHash = await bcrypt.hash(body.owner.password, 10);
     try {
       return await this.db.transaction(async (tx) => {
-        const [tenant] = await tx.insert(tenants).values({ name: body.name, slug: body.slug }).returning();
+        const [tenant] = await tx.insert(tenants).values({
+          name: body.name || body.slug, slug: body.slug, homePending: true,
+        }).returning();
         const [owner] = await tx.insert(users).values({
           tenantId: tenant!.id,
           email: body.owner.email,
@@ -57,7 +60,7 @@ export class AdminController {
         await this.channels.enableDefaults(tx, tenant!.id);
         const admin = { ...actor, tenantId: tenant!.id };
         await this.audit.log(tx, admin, {
-          action: 'create', entityType: 'tenant', entityId: tenant!.id, snapshot: { name: body.name, slug: body.slug },
+          action: 'create', entityType: 'tenant', entityId: tenant!.id, snapshot: { name: tenant!.name, slug: body.slug },
         });
         await this.audit.log(tx, admin, {
           action: 'create', entityType: 'user', entityId: owner!.id,

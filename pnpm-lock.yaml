@@ -35,6 +35,9 @@ importers:
       '@nestjs/platform-express':
         specifier: ^11.2.14
         version: 11.2.14(@nestjs/common@11.2.14(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@11.2.14)(supports-color@8.1.1)
+      aws4fetch:
+        specifier: ^1.0.20
+        version: 1.0.20
       bcryptjs:
         specifier: ^3.0.3
         version: 3.0.3
@@ -44,6 +47,9 @@ importers:
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
+      sharp:
+        specifier: 0.34.5
+        version: 0.34.5
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -71,7 +77,7 @@ importers:
         version: 5.3.1
       astro:
         specifier: ^5.18.2
-        version: 5.18.2(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)(rollup@4.71.1)(supports-color@8.1.1)(terser@5.51.4)(tsx@4.23.16)(typescript@5.9.3)
+        version: 5.18.2(@types/node@24.19.5)(aws4fetch@1.0.20)(jiti@2.7.0)(lightningcss@1.33.0)(rollup@4.71.1)(supports-color@8.1.1)(terser@5.51.4)(tsx@4.23.16)(typescript@5.9.3)
     devDependencies:
       '@tailwindcss/vite':
         specifier: ^4.3.5
@@ -2784,6 +2790,9 @@ packages:
   atomically@1.7.0:
     resolution: {integrity: sha512-Xcz9l0z7y9yQ9rdDaxlmaI4uJHf/T8g9hOEzJcsEqX2SjCj4J20uK7+ldkDHMbpJDK76wF7xEIgxc/vSlsfw5w==}
     engines: {node: '>=10.12.0'}
+
+  aws4fetch@1.0.20:
+    resolution: {integrity: sha512-/djoAN709iY65ETD6LKCtyyEI04XIBP5xVvfmNxsEP0uJB5tyaGBztSryRr4HqMStr9R06PisQE7m9zDTXKu6g==}
 
   axobject-query@4.1.0:
     resolution: {integrity: sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ==}
@@ -6305,8 +6314,7 @@ snapshots:
 
   '@fontsource/be-vietnam-pro@5.3.1': {}
 
-  '@img/colour@1.1.0':
-    optional: true
+  '@img/colour@1.1.0': {}
 
   '@img/sharp-darwin-arm64@0.34.5':
     optionalDependencies:
@@ -8044,7 +8052,7 @@ snapshots:
     dependencies:
       tslib: 2.9.1
 
-  astro@5.18.2(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)(rollup@4.71.1)(supports-color@8.1.1)(terser@5.51.4)(tsx@4.23.16)(typescript@5.9.3):
+  astro@5.18.2(@types/node@24.19.5)(aws4fetch@1.0.20)(jiti@2.7.0)(lightningcss@1.33.0)(rollup@4.71.1)(supports-color@8.1.1)(terser@5.51.4)(tsx@4.23.16)(typescript@5.9.3):
     dependencies:
       '@astrojs/compiler': 2.13.1
       '@astrojs/internal-helpers': 0.7.6
@@ -8099,7 +8107,7 @@ snapshots:
       ultrahtml: 1.7.0
       unifont: 0.7.5
       unist-util-visit: 5.2.0
-      unstorage: 1.17.6
+      unstorage: 1.17.6(aws4fetch@1.0.20)
       vfile: 6.0.3
       vite: 6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.16)
       vitefu: 1.1.4(vite@6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.16))
@@ -8147,6 +8155,8 @@ snapshots:
       - yaml
 
   atomically@1.7.0: {}
+
+  aws4fetch@1.0.20: {}
 
   axobject-query@4.1.0: {}
 
@@ -10479,7 +10489,6 @@ snapshots:
       '@img/sharp-win32-arm64': 0.34.5
       '@img/sharp-win32-ia32': 0.34.5
       '@img/sharp-win32-x64': 0.34.5
-    optional: true
 
   shebang-command@2.0.0:
     dependencies:
@@ -10896,7 +10905,7 @@ snapshots:
 
   unpipe@1.0.0: {}
 
-  unstorage@1.17.6:
+  unstorage@1.17.6(aws4fetch@1.0.20):
     dependencies:
       anymatch: 3.1.3
       chokidar: 5.0.0
@@ -10906,6 +10915,8 @@ snapshots:
       node-fetch-native: 1.6.7
       ofetch: 1.5.1
       ufo: 1.6.4
+    optionalDependencies:
+      aws4fetch: 1.0.20
 
   update-browserslist-db@1.4.0(browserslist@4.29.6):
     dependencies:

@@ -10,7 +10,7 @@
 | PostgreSQL | Railway | nội bộ |
 | DNS, SSL | Cloudflare | `mestay.io.vn` |
 
-Chi phí ước tính lúc chỉ có NM Home: khoảng $5–10/tháng (Railway Hobby), Cloudflare miễn phí.
+Chi phí ước tính lúc chỉ có NM Home khoảng $5–10/tháng (Railway Hobby), cộng chi phí nếu vượt hạn mức miễn phí của Cloudflare.
 
 ## Biến môi trường API
 
@@ -28,6 +28,23 @@ Kiểm tra lúc khởi động trong [`apps/api/src/config/env.ts`](../apps/api/
 | `ICAL_SYNC_INTERVAL_MINUTES` | | 5 | |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | | | Cảnh báo trùng phòng |
 | `SEED_*` | Chỉ khi seed | | Không đặt trên production. `SEED_SAMPLE_DATA` (true/false) ép tạo hoặc bỏ tòa mẫu; không đặt thì chỉ tạo khi database ở localhost |
+
+## Kho ảnh riêng tư
+
+1. [Kích hoạt R2](https://developers.cloudflare.com/r2/get-started/) và tạo bucket **Standard** riêng cho MeStay. Giữ [truy cập công khai](https://developers.cloudflare.com/r2/buckets/public-buckets/) ở trạng thái tắt, kể cả `r2.dev`. Dùng bucket riêng cho từng môi trường.
+2. Tạo [khóa S3 cho R2](https://developers.cloudflare.com/r2/api/tokens/) với quyền **Object Read and Write**, chỉ áp dụng cho bucket này. Đặt cả bốn biến dưới đây trong service **API** trên Railway. Giữ khóa ở máy chủ, tránh đưa vào Git, biến `VITE_*`, Pages hay Wrangler của web.
+
+   | Biến | Giá trị |
+   |---|---|
+   | `R2_ACCOUNT_ID` | Account ID của Cloudflare |
+   | `R2_BUCKET` | Tên bucket |
+   | `R2_ACCESS_KEY_ID` | Access Key ID của khóa S3 |
+   | `R2_SECRET_ACCESS_KEY` | Secret Access Key tương ứng |
+
+3. Chạy migration 0012 trước khi khởi động bản API mới. API từ chối cấu hình R2 thiếu biến. Nếu thiếu cả bốn, production trả 503 cho thao tác lưu ảnh, các chức năng khác vẫn hoạt động. Chỉ môi trường phát triển và kiểm thử mới được lưu tại `apps/api/.private-images` hoặc đường dẫn `LOCAL_IMAGE_DIR`. Dùng ảnh giả để thử. Đổi cấu hình không tự chuyển ảnh cũ giữa các kho.
+4. Kiểm tra bằng ảnh mẫu. Đăng nhập với chủ, lưu logo và giấy tờ, mở lại sau khi tải trang. Kiểm tra tài khoản chỉ xem bị từ chối khi mở giấy tờ. Gỡ ảnh và lưu, kiểm tra URL API cũ trả 404. Máy chủ dọn ảnh đã gỡ và bản nháp quá 24 giờ theo đợt 5 phút, thử lại nếu kho tạm lỗi. Tránh đặt quy tắc hết hạn chung cho bucket vì có thể xóa ảnh đang sử dụng.
+
+[R2 Standard](https://developers.cloudflare.com/r2/pricing/) có hạn mức miễn phí hằng tháng gồm 10 GB-tháng lưu trữ, 1 triệu thao tác loại A và 10 triệu thao tác loại B. Theo dõi mức dùng để kiểm soát phí vượt hạn mức. Ảnh đi qua API nên cần theo dõi cả lưu lượng Railway.
 
 ## Biến môi trường web (lúc build)
 
@@ -89,7 +106,7 @@ Nameserver `mestay.io.vn` trỏ về Cloudflare. Apex và `www` gắn vào proje
 
 ## Sao lưu
 
-Chưa làm. Kế hoạch: job `pg_dump` hằng ngày đẩy lên Cloudflare R2, giữ 30 bản.
+Chưa triển khai sao lưu tự động. Bản `pg_dump` chỉ chứa thông tin liên kết ảnh. Cần sao lưu tệp R2 riêng và kiểm tra việc khôi phục đồng bộ với PostgreSQL.
 
 ## Trạng thái kiểm chứng
 

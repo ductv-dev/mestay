@@ -17,6 +17,7 @@ import { History, RotateCcw, Trash2 } from 'lucide-react';
 import { ClosureChecklist } from './common/closure-checklist';
 import { LeaseDialog } from './LeaseDialog';
 import { ResidentFields } from './ResidentFields';
+import { useUploadingImage } from '@/components/common/image-field';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { ChannelIcon } from '@/components/common/channel-icon';
@@ -211,7 +212,8 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
   const conflict = !!base && !!booking && base.version !== booking.version;
   const denied = detail.error instanceof ApiError && [403, 404].includes(detail.error.status);
   const unavailable = denied || (isEdit && !base && !!detail.error);
-  const busy = save.isPending || remove.isPending || restore.isPending || setClosure.isPending || reloading;
+  const uploading = useUploadingImage();
+  const busy = uploading || save.isPending || remove.isPending || restore.isPending || setClosure.isPending || reloading;
   const checking = !!uncertain && (!receipt.isSuccess || receipt.isFetching || !!verifiedId);
 
   function loadBooking(next: BookingDetail) {
@@ -707,6 +709,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
               </>
             )}
             {!isBlock && !readOnly && <ResidentFields residents={form.residents} names={[form.guestName]}
+              propertyId={roomProperty?.id ?? booking?.propertyId}
               onChange={(value) => set('residents', value)} />}
             <FormField label="Ghi chú" htmlFor="b-notes" error={errors.notes} className="col-span-2">
               <Textarea

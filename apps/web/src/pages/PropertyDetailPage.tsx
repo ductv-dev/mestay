@@ -138,6 +138,7 @@ export function PropertyDetailPage() {
           <InfoList
             items={[
               ['Tên biển hiệu', data.signName],
+              ['Mô tả', data.purpose],
               ['Nhận / trả phòng', `${data.checkInTime} / ${data.checkOutTime}`],
               ['Điện thoại', data.phone],
               ['Mã cổng', data.gateCode],
@@ -245,6 +246,7 @@ function PropertyEditDialog({
 }) {
   const [form, setForm] = useState({
     name: property.name,
+    purpose: property.purpose ?? '',
     signName: property.signName ?? '',
     address: property.address ?? '',
     city: property.city,
@@ -306,6 +308,9 @@ function PropertyEditDialog({
           </FormField>
           <FormField label="Tên biển hiệu">
             <Input {...field('signName')} />
+          </FormField>
+          <FormField label="Mô tả" className="sm:col-span-2">
+            <Input {...field('purpose')} maxLength={160} placeholder="Căn hộ gần biển, có thang máy…" />
           </FormField>
           <FormField label="Địa chỉ" className="sm:col-span-2">
             <Input {...field('address')} />

@@ -50,6 +50,7 @@ import { rethrowPgError } from '../common/pg-errors';
 import type { TenantUser } from '../common/request-user';
 import { channelRefColumns, ChannelsService, toChannelRef } from '../channels/channels.service';
 import { DB } from '../db/db.module';
+import { linkDocuments } from '../images/links';
 import { hhmm } from '../properties/properties.service';
 
 const MAX_LIST = 1000;
@@ -333,6 +334,7 @@ export class BookingsService {
             updatedById: user.id,
           })
           .returning();
+        await linkDocuments(tx, user, row!);
         await this.rebuildClosures(tx, row!);
         await this.audit.log(tx, user, {
           action: 'create',
@@ -421,6 +423,7 @@ export class BookingsService {
           .returning();
         if (!after) throw new ConflictException(STALE_VERSION);
 
+        await linkDocuments(tx, user, after, current);
         const changes = diffRecords(current, after);
         if (!changes && !requestId) return;
         if (changes && (changes.roomId || changes.checkIn || changes.checkOut || changes.channelId)) {

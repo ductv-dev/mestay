@@ -2,7 +2,7 @@ import type { TenantInput, TenantSummary } from '@mestay/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Input } from '@/components/ui/input';
 import { AppDialog } from '@/components/common/app-dialog';
 import { DataTable, ErrorBlock, LoadingBlock, PageHeader, Panel, Pill } from '@/components/common/page';
@@ -17,7 +17,8 @@ import { useActionMutation } from '@/lib/use-action-mutation';
 /** Quản trị hệ thống: các khách hàng (chủ đầu tư) đang dùng MeStay. */
 export function AdminTenantsPage() {
   const { data = [], isLoading, error } = useQuery({ queryKey: keys.tenants, queryFn: () => api<TenantSummary[]>('/admin/tenants') });
-  const [open, setOpen] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const open = params.has('create');
 
   return (
     <>
@@ -25,7 +26,7 @@ export function AdminTenantsPage() {
         title="Khách hàng"
         description="Mỗi khách hàng là một chủ đầu tư, có các tòa và phòng riêng."
         actions={
-          <Button disabled={isLoading} onClick={() => setOpen(true)}>
+            <Button disabled={isLoading} onClick={() => setParams({ create: '1' })}>
             <Plus className="size-4" /> Thêm khách hàng
           </Button>
         }
@@ -41,8 +42,8 @@ export function AdminTenantsPage() {
               <tr>
                 <th>Tên</th>
                 <th className="max-sm:hidden">Mã</th>
-                <th className="text-right">Tòa</th>
-                <th className="text-right">Phòng</th>
+                <th className="text-right max-sm:hidden">Tòa</th>
+                <th className="text-right max-sm:hidden">Phòng</th>
                 <th className="max-sm:hidden">Ngày tạo</th>
                 <th>Trạng thái</th>
               </tr>
@@ -51,23 +52,27 @@ export function AdminTenantsPage() {
               {data.map((t) => (
                 <tr key={t.id}>
                   <td className="font-medium">
-                    {t.name}
+                    <span className="wrap-anywhere">{t.name}</span>
+                    <div className="mt-1 text-xs font-normal text-muted-foreground sm:hidden">
+                      {t.propertyCount} tòa · {t.roomCount} phòng
+                    </div>
                     <Link className="block py-1 text-sm text-primary hover:underline" to={`/admin/users?tenantId=${t.id}`}>
                       Người dùng
                     </Link>
                   </td>
                   <td className="text-muted-foreground max-sm:hidden">{t.slug}</td>
-                  <td className="text-right tabular-nums">{t.propertyCount}</td>
-                  <td className="text-right tabular-nums">{t.roomCount}</td>
+                  <td className="text-right tabular-nums max-sm:hidden">{t.propertyCount}</td>
+                  <td className="text-right tabular-nums max-sm:hidden">{t.roomCount}</td>
                   <td className="text-muted-foreground max-sm:hidden">{formatDateTime(t.createdAt)}</td>
-                  <td>{t.isActive ? <Pill tone="green">Hoạt động</Pill> : <Pill tone="red">Tạm ngưng</Pill>}</td>
+                  <td>{!t.isActive ? <Pill tone="red">Tạm ngưng</Pill> : t.homePending
+                    ? <Pill tone="gray">Chờ thiết lập Home</Pill> : <Pill tone="green">Hoạt động</Pill>}</td>
                 </tr>
               ))}
             </tbody>
           </DataTable>
         </Panel>
       )}
-      <CreateTenantDialog open={open} onClose={() => setOpen(false)} />
+      <CreateTenantDialog open={open} onClose={() => setParams({}, { replace: true })} />
     </>
   );
 }
@@ -98,6 +103,7 @@ function CreateTenantDialog({ open, onClose }: { open: boolean; onClose: () => v
       busy={create.isPending}
       onClose={onClose}
       title="Thêm khách hàng"
+      description="Chủ đầu tư sẽ xác nhận tên Home và nhập điện thoại liên hệ trong lần đăng nhập đầu tiên."
       footer={
         <>
           <Button variant="outline" disabled={create.isPending} onClick={onClose}>
@@ -112,8 +118,8 @@ function CreateTenantDialog({ open, onClose }: { open: boolean; onClose: () => v
       <form id="tenant-form" onSubmit={onSubmit} className="space-y-4">
         <FormError message={create.error ? errorMessage(create.error) : null} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <FormField label="Tên khách hàng">
-            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+          <FormField label="Tên Home gợi ý">
+            <Input value={form.name ?? ''} placeholder="Không bắt buộc" maxLength={120} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </FormField>
           <FormField label="Mã (a-z, 0-9, -)">
             <Input value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} required />

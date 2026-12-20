@@ -16,7 +16,15 @@ const envSchema = z.object({
   ICAL_SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(1).max(1440).default(5),
   TELEGRAM_BOT_TOKEN: z.string().optional(),
   TELEGRAM_CHAT_ID: z.string().optional(),
-});
+  R2_ACCOUNT_ID: z.string().regex(/^([a-f0-9]{32})?$/i).optional(),
+  R2_BUCKET: z.string().regex(/^([a-z0-9][a-z0-9-]{1,61}[a-z0-9])?$/).optional(),
+  R2_ACCESS_KEY_ID: z.string().trim().optional(),
+  R2_SECRET_ACCESS_KEY: z.string().trim().optional(),
+  LOCAL_IMAGE_DIR: z.string().optional(),
+}).refine((env) => {
+  const values = [env.R2_ACCOUNT_ID, env.R2_BUCKET, env.R2_ACCESS_KEY_ID, env.R2_SECRET_ACCESS_KEY];
+  return !values.some(Boolean) || values.every(Boolean);
+}, 'Cần cấu hình đủ 4 biến R2 hoặc để trống cả 4');
 
 export type Env = z.infer<typeof envSchema>;
 

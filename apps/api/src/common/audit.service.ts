@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { rethrowPgError } from './pg-errors';
 import type { RequestUser } from './request-user';
 
-export type AuditEntity = 'booking' | 'room' | 'property' | 'user' | 'tenant' | 'sales_channel';
+export type AuditEntity = 'booking' | 'room' | 'property' | 'user' | 'tenant' | 'sales_channel' | 'image';
 
 export interface AuditEntry {
   action: AuditAction | 'set_listings' | 'close_channel' | 'reopen_channel' | 'set_channels';

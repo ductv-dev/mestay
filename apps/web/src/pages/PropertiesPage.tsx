@@ -55,6 +55,7 @@ export function PropertiesPage() {
                       <h3 className="truncate font-semibold">{p.name}</h3>
                       {!p.isActive && <Pill tone="gray">Tạm dừng</Pill>}
                     </div>
+                    {p.purpose && <p className="mt-1 text-sm wrap-anywhere">{p.purpose}</p>}
                     <p className="mt-0.5 truncate text-sm text-muted-foreground">{[p.address, p.city].filter(Boolean).join(', ')}</p>
                     <p className="mt-3 text-sm">
                       <b>{p.roomCount}</b> phòng
@@ -110,6 +111,10 @@ function CreatePropertyDialog({ open, onClose }: { open: boolean; onClose: () =>
         <FormError message={create.error ? errorMessage(create.error) : null} />
         <FormField label="Tên tòa">
           <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required autoFocus />
+        </FormField>
+        <FormField label="Mô tả">
+          <Input value={form.purpose ?? ''} maxLength={160} placeholder="Căn hộ gần biển, có thang máy…"
+            onChange={(e) => setForm({ ...form, purpose: e.target.value })} />
         </FormField>
         <FormField label="Địa chỉ">
           <Input value={form.address ?? ''} onChange={(e) => setForm({ ...form, address: e.target.value })} />

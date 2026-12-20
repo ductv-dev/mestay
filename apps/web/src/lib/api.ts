@@ -25,7 +25,7 @@ type Query = Record<string, string | number | undefined | null>;
 
 export async function api<T>(
   path: string,
-  options: { method?: string; body?: unknown; query?: Query; signal?: AbortSignal } = {},
+  options: { method?: string; body?: unknown; query?: Query; signal?: AbortSignal; image?: boolean } = {},
 ): Promise<T> {
   if (!navigator.onLine || !onlineManager.isOnline()) {
     throw new ApiError(0, 'Mất kết nối. Hãy thử lại khi có mạng.');
@@ -39,7 +39,8 @@ export async function api<T>(
   const cancel = () => controller.abort();
   if (options.signal?.aborted) cancel();
   else options.signal?.addEventListener('abort', cancel, { once: true });
-  const timer = setTimeout(() => controller.abort(), 15_000);
+  const multipart = options.body instanceof FormData;
+  const timer = setTimeout(() => controller.abort(), multipart ? 60_000 : 15_000);
   const writing = (options.method ?? 'GET') !== 'GET';
   try {
     const res = await fetch(url, {
@@ -47,16 +48,20 @@ export async function api<T>(
       cache: 'no-store',
       method: options.method ?? 'GET',
       headers: {
-        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.body !== undefined && !multipart ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body: options.body instanceof FormData ? options.body : JSON.stringify(options.body),
     });
     if (res.status === 401 && token && tokenStore.get() === token) {
       tokenStore.clear();
       window.dispatchEvent(new Event('mestay:unauthorized'));
     }
     if (res.status === 204) return undefined as T;
+    if (options.image && res.ok) return await res.blob() as T;
+    if ((multipart || options.image) && res.status === 503) {
+      throw new ApiError(503, 'Kho ảnh chưa sẵn sàng. Vui lòng kiểm tra cấu hình lưu ảnh hoặc thử lại sau.');
+    }
     if (res.status >= 500 || res.status === 408) {
       throw new ApiError(res.status, 'Máy chủ MeStay tạm thời không phản hồi. Vui lòng thử lại.', [], writing);
     }

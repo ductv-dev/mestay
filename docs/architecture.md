@@ -10,9 +10,10 @@ Trình duyệt (lễ tân, chủ đầu tư)
    │  HTTPS
    ▼
 apps/web  ── React SPA, build tĩnh, host trên Cloudflare Pages (app.mestay.io.vn)
-   │  fetch JSON, header Authorization: Bearer <JWT>
+   │  fetch JSON, multipart, WebP, header Authorization: Bearer <JWT>
    ▼
 apps/api  ── NestJS, host trên Railway (api.mestay.io.vn), tiền tố /api
+   ├── sharp xử lý ảnh ── aws4fetch ký yêu cầu S3 ── Cloudflare R2 riêng tư
    │  postgres.js (pool 10 kết nối)
    ▼
 PostgreSQL 17 (Railway)

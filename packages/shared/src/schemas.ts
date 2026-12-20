@@ -49,8 +49,27 @@ export const extraInfoSchema = z
   )
   .max(30);
 
+export const homeInputSchema = z.strictObject({
+  name: z.string().trim().min(1, 'Nhập tên Home').max(120),
+  phone: z.string().trim().max(30).refine((value) => /^\+?\d{7,15}$/.test(value.replace(/[ .()-]/g, '')), 'Nhập số điện thoại liên hệ hợp lệ'),
+  email: z.union([z.literal(''), emailSchema]).default(''),
+  address: z.string().trim().max(255).default(''),
+  logoId: z.uuid().nullable().default(null),
+});
+export type HomeInput = z.output<typeof homeInputSchema>;
+
+export const documentKinds = ['idFront', 'idBack', 'passport', 'visa'] as const;
+export type DocumentKind = typeof documentKinds[number];
+export const imageUploadSchema = z.union([
+  z.strictObject({ kind: z.literal('logo') }),
+  z.strictObject({ kind: z.enum(documentKinds), propertyId: z.uuid() }),
+]);
+export type ImageUpload = z.infer<typeof imageUploadSchema>;
+export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+
 // ---------- Tòa nhà (property) ----------
 const propertyFields = {
+  purpose: clearableText(160),
   name: z.string().trim().min(1, 'Vui lòng nhập tên tòa').max(120),
   signName: clearableText(120),
   address: clearableText(255),
@@ -181,6 +200,7 @@ const guestEmail = z
 
 const documentDate = isoDateSchema.refine((value) => value >= '1000-01-01', 'Năm không hợp lệ').nullable();
 const residentFields = {
+  documents: z.partialRecord(z.enum(documentKinds), z.uuid()).optional(),
   name: z.string().trim().min(1, 'Nhập họ tên người lưu trú').max(120),
   registeredOn: documentDate,
   registeredUntil: documentDate,
@@ -486,7 +506,7 @@ export type DeletedBookingsQuery = z.infer<typeof deletedBookingsQuerySchema>;
 
 // ---------- Quản trị hệ thống: tạo khách hàng (tenant) ----------
 export const tenantInputSchema = z.object({
-  name: z.string().trim().min(1).max(120),
+  name: z.string().trim().max(120).optional(),
   slug: z
     .string()
     .trim()
