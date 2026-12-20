@@ -51,16 +51,16 @@ Mọi bảng nghiệp vụ có `tenant_id` (xóa tenant thì xóa dây chuyền)
 `(tenant_id, channel_id), is_enabled, commission_rate`: kênh mỗi tenant đang dùng. Tenant mới được bật sẵn `DEFAULT_TENANT_CHANNEL_CODES` (Airbnb, Booking.com, Agoda, Khách trực tiếp). `commission_rate` để dành cho tính hoa hồng (P2).
 
 ### `properties`: tòa / home
-`id, tenant_id, name, sign_name, address, city (mặc định 'Đà Nẵng'), map_url, phone, check_in_time (14:00), check_out_time (12:00), gate_code, lobby_wifi_name, lobby_wifi_password, parking_note, notes, extra_info, sort_order, is_active`. Unique `(tenant_id, name)`.
+`id, tenant_id, name, sign_name, address, city (mặc định 'Đà Nẵng'), map_url, phone, check_in_time (14:00), check_out_time (12:00), gate_code, lobby_wifi_name, lobby_wifi_password, parking_note, notes, extra_info, sort_order, is_active, deleted_at`. Unique `(tenant_id, name)` khi `deleted_at IS NULL`. Tòa tạm dừng có `is_active=false`. Xóa mềm còn đặt `deleted_at` trên tòa và các phòng, gỡ phân quyền trên tòa trong cùng giao dịch.
 
 ### `rooms`
 `id, tenant_id, property_id, name, floor, capacity, base_price, rental_mode, wifi_name, wifi_password, door_code, washer_floor, dryer_floor, notes, extra_info, sort_order, is_active, deleted_at, ical_export_token`.
-- `rental_mode` nằm trên từng phòng. `daily` cho thuê ngày, `monthly` cho thuê tháng, `flexible` cho phép cả hai.
+- `rental_mode` mặc định là `flexible` cho cả phòng mới và phòng đã chuyển đổi. Loại lượt thuê thực tế nằm ở `bookings.kind`.
 - Unique `(property_id, name)` khi `deleted_at IS NULL`. Phòng bị xóa mềm phải có `is_active=false`.
 - `extra_info` (cả ở `properties`): `jsonb` dạng `[{ label, value }]` cho thông tin tự do.
 - `ical_export_token`: chuỗi hex 64 ký tự ngẫu nhiên, nằm trong link iCal xuất cho OTA.
 - Ngừng hoạt động đặt `is_active=false` và vẫn mở lại được. Xóa phòng có lịch sử đặt thêm `deleted_at`. Chỉ phòng chưa có lịch sử mới xóa hẳn. Khóa ngoại từ booking sang phòng dùng `ON DELETE NO ACTION`.
-- Khi xóa, API khóa dòng phòng bằng `FOR UPDATE` trước khi kiểm tra booking. Trigger `bookings_room_not_deleted` lấy khóa `FOR KEY SHARE` trên phòng cùng tòa và tenant khi ghi lịch hoặc khôi phục, tránh nhận thêm booking vào phòng vừa xóa.
+- Khi xóa, API khóa dòng tòa hoặc phòng bằng `FOR UPDATE` trước khi kiểm tra booking. Trigger `bookings_room_not_deleted` lấy khóa `FOR SHARE` trên tòa rồi phòng cùng tenant khi ghi lịch hoặc khôi phục. Tòa hoặc phòng đã xóa không nhận lịch. Tạm dừng chặn thêm, khôi phục, chuyển vào và mở rộng ngày thuê.
 
 ### `room_channel_listings`
 `room_id, channel_id, listing_ref, is_active`: phòng đang đăng bán trên kênh nào. Unique `(room_id, channel_id)`. Dùng để nhắc khóa lịch trên các kênh khác khi có booking.
@@ -72,6 +72,7 @@ Một booking là **một phòng**. Khách đặt nhiều phòng = nhiều booki
 |---|---|
 | `room_id`, `property_id` | `property_id` lưu thừa để lọc theo tòa nhanh; luôn bằng tòa của phòng |
 | `kind` | `reservation` (khách thuê ngày), `monthly` (hợp đồng tháng) hoặc `block` (khóa phòng) |
+| `residents` | Mảng JSONB hồ sơ lưu trú, mặc định `[]`. Mỗi phần tử có tên, loại khách, ngày đăng ký và hạn. Khách nước ngoài có thêm số và hạn visa. Nhật ký chỉ ghi số hồ sơ khi thay đổi. |
 | `channel_id` | FK `sales_channels`. Bắt buộc với `reservation`, null với `monthly` và khóa phòng thủ công |
 | `external_ref` | Mã đặt phòng trên kênh, nhập tay, chữ in hoa |
 | `check_in`, `check_out` | `date`; ngày đến, ngày đi; khoảng `[check_in, check_out)` |
@@ -138,6 +139,6 @@ Sự kiện iCal từ OTA không ghi được vì phòng đã có booking: `room
 4. Thứ Drizzle không biểu diễn được (EXCLUDE, trigger, extension, dữ liệu ban đầu) thì tạo migration rỗng: `pnpm --filter @mestay/db exec drizzle-kit generate --custom --name <tên>` rồi viết SQL tay.
 5. `pnpm db:migrate`. Production chạy tự động trước mỗi lần deploy (pre-deploy command của Railway).
 
-Các migration gồm `0000_init` (khởi tạo), `0001_constraints_and_seed` (chống trùng lịch, trigger nhật ký, 15 kênh bán), `0002_remove_booking_status` (bỏ trạng thái và tiền đã trả, chuyển booking đã hủy/không đến thành đã xóa), `0003_booking_request_id` (mã lần lưu booking), `0004_room_deletion` (xóa phòng), `0005_guard_deleted_rooms` (bảo vệ khi ghi lịch đồng thời), `0006_monthly_leases` (hình thức cho thuê, hợp đồng và kỳ thu), `0007_lease_invoices` (hóa đơn, xác nhận và đối soát) và `0008_lease_collections` (thu nhiều phương thức và chuyển dư). Migration `0009_admin_user_management` bổ sung xóa mềm người dùng và phiên bản đăng nhập. Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
+Các migration gồm `0000_init` (khởi tạo), `0001_constraints_and_seed` (chống trùng lịch, trigger nhật ký, 15 kênh bán), `0002_remove_booking_status` (bỏ trạng thái và tiền đã trả, chuyển booking đã hủy/không đến thành đã xóa), `0003_booking_request_id` (mã lần lưu booking), `0004_room_deletion` (xóa phòng), `0005_guard_deleted_rooms` (bảo vệ khi ghi lịch đồng thời), `0006_monthly_leases` (hình thức cho thuê, hợp đồng và kỳ thu), `0007_lease_invoices` (hóa đơn, xác nhận và đối soát) và `0008_lease_collections` (thu nhiều phương thức và chuyển dư). Migration `0009_admin_user_management` bổ sung xóa mềm người dùng và phiên bản đăng nhập. Migration `0010_flexible_rooms_and_residence` chuyển toàn bộ phòng sang `flexible`, thêm hồ sơ lưu trú, xóa mềm tòa và kiểm tra tạm dừng khi ghi lịch. Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
 
 **Từ khi có dữ liệu thật trên production: không sửa migration đã chạy**; luôn thêm migration mới.

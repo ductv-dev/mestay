@@ -10,10 +10,13 @@ import {
   type BookingInput,
   type BookingUpdate,
   type RateMode,
+  type Resident,
+  residentsSchema,
 } from '@mestay/shared';
 import { History, RotateCcw, Trash2 } from 'lucide-react';
 import { ClosureChecklist } from './common/closure-checklist';
 import { LeaseDialog } from './LeaseDialog';
+import { ResidentFields } from './ResidentFields';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { ChannelIcon } from '@/components/common/channel-icon';
@@ -47,11 +50,13 @@ import { FormError, FormField, MoneyInput, moneyText, moneyValue } from './commo
 import { LoadingBlock } from './common/page';
 
 export interface BookingDefaults {
+  kind?: 'reservation' | 'block';
   roomId?: string;
   checkIn?: string;
 }
 
 interface FormState {
+  residents: Resident[];
   roomId: string;
   kind: 'reservation' | 'block';
   channelId: string;
@@ -74,7 +79,8 @@ function emptyForm(defaults?: BookingDefaults): FormState {
   const checkIn = defaults?.checkIn ?? todayIso();
   return {
     roomId: defaults?.roomId ?? '',
-    kind: 'reservation',
+    kind: defaults?.kind ?? 'reservation',
+    residents: [],
     channelId: '',
     checkIn,
     checkOut: addDays(checkIn, 1),
@@ -101,6 +107,7 @@ function formFromBooking(b: BookingDetail): FormState {
     checkOut: b.checkOut,
     arrivalTime: b.arrivalTime ?? '',
     guestName: b.guestName ?? '',
+    residents: b.residents ?? [],
     guestPhone: b.guestPhone ?? '',
     guestEmail: b.guestEmail ?? '',
     adults: String(b.adults),
@@ -130,6 +137,7 @@ function bookingValues(form: FormState) {
     channelId: isBlock ? null : form.channelId || null,
     externalRef: isBlock ? null : form.externalRef,
     guestName: form.guestName,
+    residents: isBlock ? undefined : form.residents,
     guestPhone: form.guestPhone,
     guestEmail: form.guestEmail,
     arrivalTime: form.arrivalTime || null,
@@ -260,9 +268,10 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
   const isBlock = form.kind === 'block';
   const roomProperty = roomOptions.find((p) => p.rooms.some((r) => r.id === form.roomId));
   const sourceProperty = roomOptions.find((p) => p.id === booking?.propertyId);
-  const readOnly = deleted || !!roomProperty?.readOnly || !!sourceProperty?.readOnly;
+  const readOnly = deleted || !!booking?.readOnly || !!roomProperty?.readOnly || !!sourceProperty?.readOnly;
   const missingRoom = !!form.roomId && !!rooms.data && !roomProperty;
-  const blocked = busy || checking || conflict || unavailable || missingRoom ||
+  const roomUnavailable = missingRoom && form.roomId !== booking?.roomId;
+  const blocked = busy || checking || conflict || unavailable || roomUnavailable ||
     !!rooms.error || !rooms.data || (isEdit && (!base || !!detail.error));
   const { nights, nightly, totalInput, total } = bookingRates(form);
   const channel = channels.find((c) => c.id === form.channelId);
@@ -273,6 +282,11 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
     if (submitting.current || cannotSave) return;
     setErrors({});
     setFormError(null);
+    const people = residentsSchema.safeParse(form.residents);
+    if (!isBlock && !people.success) {
+      setFormError(people.error.issues[0]!.message);
+      return;
+    }
     if (!isBlock && !sources.some((c) => c.id === form.channelId)) {
       setFormError('Vui lòng chọn nguồn đặt phòng.');
       return;
@@ -386,7 +400,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
       : 'Chưa tìm thấy lần lưu trên máy chủ. Bạn có thể thử lưu lại.')
     : conflict ? 'Booking đã thay đổi. Bản nháp của bạn vẫn được giữ.'
     : rooms.error || detail.error ? 'Không đồng bộ được dữ liệu. Hãy thử lại trước khi lưu.'
-    : missingRoom ? 'Phòng không còn trong danh sách. Vui lòng kiểm tra lại.'
+    : roomUnavailable ? 'Phòng không còn trong danh sách. Vui lòng kiểm tra lại.'
     : formError;
 
   if (booking?.kind === 'monthly' && !deleted && !unavailable) {
@@ -422,7 +436,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
               <Trash2 /> Xóa
             </ActionButton>
           )}
-          {deleted && !unavailable && user.role === 'owner' && (
+          {deleted && !booking?.readOnly && !unavailable && user.role === 'owner' && (
             <ActionButton loading={restore.isPending} variant="outline" size="lg" onClick={onRestore} disabled={busy || conflict || !!detail.error} className="mr-auto">
               <RotateCcw /> Khôi phục
             </ActionButton>
@@ -519,8 +533,8 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
                 {roomOptions.map((p) => (
                   <NativeSelectOptGroup key={p.id} label={p.name}>
                     {p.rooms.map((r) => (
-                      <NativeSelectOption key={r.id} value={r.id} disabled={p.readOnly || (!isBlock && r.rentalMode === 'monthly' && booking?.roomId !== r.id)}>
-                        {r.name}{r.rentalMode === 'monthly' ? ' · Thuê tháng' : ''}
+                      <NativeSelectOption key={r.id} value={r.id} disabled={p.readOnly}>
+                        {r.name}
                       </NativeSelectOption>
                     ))}
                   </NativeSelectOptGroup>
@@ -692,6 +706,8 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
                 </FormField>
               </>
             )}
+            {!isBlock && !readOnly && <ResidentFields residents={form.residents} names={[form.guestName]}
+              onChange={(value) => set('residents', value)} />}
             <FormField label="Ghi chú" htmlFor="b-notes" error={errors.notes} className="col-span-2">
               <Textarea
                 id="b-notes"
@@ -747,6 +763,7 @@ const FIELD_LABELS: Record<string, string> = {
   nightlyRate: 'Giá mỗi đêm',
   totalAmount: 'Tổng tiền',
   notes: 'Ghi chú',
+  residents: 'Số hồ sơ lưu trú',
   externalRef: 'Mã đặt phòng',
   arrivalTime: 'Giờ đến',
   deleteReason: 'Lý do xóa',

@@ -17,6 +17,7 @@ import { errorMessage } from '@/lib/api';
 import { useFormChanged } from '@/lib/form-changes';
 import { formatBillingPeriod, formatNumber, formatVND } from '@/lib/format';
 import { useRoomOptions, useSaveLease } from '@/lib/queries';
+import { ResidentFields } from './ResidentFields';
 
 const emptyPrices: LeasePrices = {
   rent: 0, waterRate: 0, waterPerPerson: false, electricityRate: 0, serviceFee: 0, discount: 0,
@@ -198,15 +199,16 @@ export function LeaseEditor({ lease, defaults, onClose }: {
   const [base] = useState(lease);
   const [roomId, setRoomId] = useState(defaults?.roomId ?? '');
   const [contact, setContact] = useState(base?.contact ?? emptyContact);
+  const [residents, setResidents] = useState(base?.residents ?? []);
   const [prices, setPrices] = useState(base?.prices ?? emptyPrices);
   const [meter, setMeter] = useState(base?.initialMeter.toString() ?? '');
   const term = useTerm(defaults?.checkIn ?? todayIso());
   const rooms = useRoomOptions();
   const options = (rooms.data ?? []).filter((property) => !property.readOnly).flatMap((property) =>
-    property.rooms.filter((room) => room.rentalMode !== 'daily').map((room) => ({
+    property.rooms.map((room) => ({
       id: room.id, label: `${property.name} · ${room.name}`,
     })));
-  const fields = { contact, prices, initialMeter: Number(meter) };
+  const fields = { contact, residents, prices, initialMeter: Number(meter) };
   return (
     <LeaseForm title={base ? `Sửa hợp đồng · ${base.roomName}` : 'Tạo hợp đồng thuê tháng'}
       submit={base ? 'Lưu thay đổi' : 'Tạo hợp đồng'} id={base?.id} onClose={onClose}
@@ -221,10 +223,12 @@ export function LeaseEditor({ lease, defaults, onClose }: {
           </NativeSelect>
         </FormField>
         <FormError message={rooms.error ? errorMessage(rooms.error) : !rooms.isLoading && !options.length
-          ? 'Chưa có phòng phù hợp. Vào Tòa & phòng, chọn phòng rồi đổi hình thức cho thuê sang Theo tháng hoặc Ngày và tháng.' : null} />
+          ? 'Chưa có phòng đang hoạt động trong các tòa bạn được vận hành.' : null} />
         {term.fields}
       </>}
       <ContactFields contact={contact} update={setContact} />
+      <ResidentFields residents={residents} onChange={setResidents}
+        names={[contact.guestName, ...contact.occupants.map((person) => person.name)]} />
       <div className="space-y-3 border-t pt-4">
         <h3 className="text-sm font-semibold">Chỉ số đầu và đơn giá mặc định mỗi tháng</h3>
         <FormField label="Chỉ số điện ban đầu (kWh)">

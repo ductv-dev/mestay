@@ -51,7 +51,7 @@ export class UsersService {
     const [accounts, buildings] = await Promise.all([
       this.list(user),
       this.db.select({ id: properties.id, name: properties.name }).from(properties)
-        .where(eq(properties.tenantId, user.tenantId)).orderBy(asc(properties.name)),
+        .where(and(eq(properties.tenantId, user.tenantId), isNull(properties.deletedAt))).orderBy(asc(properties.name)),
     ]);
     return { users: accounts, properties: buildings };
   }
@@ -96,7 +96,7 @@ export class UsersService {
     const owned = await tx
       .select({ id: properties.id })
       .from(properties)
-      .where(and(eq(properties.tenantId, tenantId), inArray(properties.id, allIds)));
+      .where(and(eq(properties.tenantId, tenantId), isNull(properties.deletedAt), inArray(properties.id, allIds))).for('share');
     if (owned.length !== allIds.length) {
       throw new BadRequestException('Có tòa không thuộc khách hàng này');
     }

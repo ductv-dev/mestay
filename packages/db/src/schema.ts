@@ -11,6 +11,7 @@ import {
   type InvoiceHeader,
   type LeaseCollection,
   type PaymentOptionInput,
+  type Resident,
 } from '@mestay/shared';
 import { relations, sql } from 'drizzle-orm';
 import {
@@ -211,6 +212,7 @@ export const properties = pgTable(
     lobbyWifiName: text('lobby_wifi_name'),
     lobbyWifiPassword: text('lobby_wifi_password'),
     parkingNote: text('parking_note'),
+    deletedAt: ts('deleted_at'),
     notes: text('notes'),
     extraInfo: extraInfo(),
     sortOrder: integer('sort_order').notNull().default(0),
@@ -219,7 +221,8 @@ export const properties = pgTable(
   },
   (t) => [
     index('properties_tenant_idx').on(t.tenantId),
-    uniqueIndex('properties_tenant_name_unique').on(t.tenantId, t.name),
+    uniqueIndex('properties_tenant_name_unique').on(t.tenantId, t.name).where(sql`${t.deletedAt} is null`),
+    check('properties_deleted_inactive', sql`${t.deletedAt} is null or not ${t.isActive}`),
   ],
 );
 
@@ -257,7 +260,7 @@ export const rooms = pgTable(
     floor: smallint('floor'),
     capacity: smallint('capacity'),
     basePrice: money('base_price'),
-    rentalMode: rentalModeEnum('rental_mode').notNull().default('daily'),
+    rentalMode: rentalModeEnum('rental_mode').notNull().default('flexible'),
     wifiName: text('wifi_name'),
     wifiPassword: text('wifi_password'),
     /** Mã hộp khóa hoặc khóa cửa. */
@@ -362,6 +365,7 @@ export const bookings = pgTable(
     guestName: text('guest_name'),
     guestPhone: text('guest_phone'),
     guestEmail: text('guest_email'),
+    residents: jsonb('residents').$type<Resident[]>().notNull().default(sql`'[]'::jsonb`),
     adults: smallint('adults').notNull().default(1),
     children: smallint('children').notNull().default(0),
     /** Cách nhân viên đã nhập tiền; mở lại form đúng kiểu đó. */

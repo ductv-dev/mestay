@@ -1,28 +1,24 @@
-import { RENTAL_LABELS, roomUpdateSchema } from '@mestay/shared';
-import type { ExtraInfoItem, IcalFeedInput, RoomDetail, RoomListingsInput, RoomUpdate } from '@mestay/shared';
+import type { IcalFeedInput, RoomDetail, RoomListingsInput } from '@mestay/shared';
 import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft, Copy, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { DeleteRoom } from '@/components/DeleteRoom';
-import { cleanExtraInfo, ExtraInfoEditor } from '@/components/ExtraInfoEditor';
+import { RoomEditDialog } from '@/components/RoomEditDialog';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { ChannelBadge } from '@/components/common/channel-badge';
 import { ChannelIcon } from '@/components/common/channel-icon';
-import { AppDialog } from '@/components/common/app-dialog';
 import { DataTable, EmptyState, ErrorBlock, InfoList, LoadingBlock, PageHeader, Panel, PanelHeader, Pill } from '@/components/common/page';
-import { FormError, FormField, MoneyInput, moneyText, moneyValue } from '@/components/common/form';
+import { FormError, FormField } from '@/components/common/form';
 import { ActionButton } from '@/components/common/action-button';
-import { RentalModeField } from '@/components/common/rental-mode';
+import { BookingDialog } from '@/components/BookingDialog';
 import { LeaseEditor } from '@/components/LeaseForms';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
 import { ICAL_SYNC_ENABLED } from '@/lib/features';
-import { useFormChanged } from '@/lib/form-changes';
 import { formatDateTime, formatVND } from '@/lib/format';
 import { keys, useChannels, useRoom } from '@/lib/queries';
 import { useActionMutation } from '@/lib/use-action-mutation';
@@ -55,6 +51,7 @@ export function RoomDetailPage() {
   const savingListings = useIsMutating({ mutationKey: keys.roomListings(id) }) > 0;
   const [editing, setEditing] = useState(false);
   const [leasing, setLeasing] = useState(false);
+  const [booking, setBooking] = useState(false);
   const [form, setForm] = useState<IcalFeedInput>({ channelId: '', url: '' });
   const [results, setResults] = useState<SyncResult[] | null>(null);
 
@@ -64,6 +61,8 @@ export function RoomDetailPage() {
       qc.invalidateQueries({ queryKey: keys.properties }),
       qc.invalidateQueries({ queryKey: keys.roomOptions }),
       qc.invalidateQueries({ queryKey: keys.calendar }),
+      qc.invalidateQueries({ queryKey: keys.reports }),
+      qc.invalidateQueries({ queryKey: keys.leases }),
     ]);
   const addFeed = useActionMutation({
     mutationFn: (body: IcalFeedInput) => api(`/rooms/${id}/ical-feeds`, { method: 'POST', body }),
@@ -108,12 +107,13 @@ export function RoomDetailPage() {
       </Link>
       <PageHeader
         title={`Phòng ${data.name}`}
-        description={data.isActive ? undefined : 'Phòng đang ngừng hoạt động'}
+        description={!data.propertyActive ? 'Tòa đang tạm dừng' : !data.isActive ? 'Phòng đang tạm dừng' : undefined}
         actions={
           <>
-            {data.rentalMode !== 'daily' && data.isActive && !data.readOnly && (
-              <Button onClick={() => setLeasing(true)}>Tạo hợp đồng tháng</Button>
-            )}
+            {data.propertyActive && data.isActive && !data.readOnly && <>
+              <Button onClick={() => setBooking(true)}>Thuê ngày</Button>
+              <Button variant="outline" onClick={() => setLeasing(true)}>Thuê tháng</Button>
+            </>}
             {canEdit && (
               <Button variant="outline" disabled={roomBusy} onClick={() => setEditing(true)}>
                 <Pencil className="size-4" /> Sửa thông tin phòng
@@ -129,6 +129,7 @@ export function RoomDetailPage() {
       />
 
       {leasing && <LeaseEditor defaults={{ roomId: id }} onClose={() => setLeasing(false)} />}
+      {booking && <BookingDialog open defaults={{ roomId: id }} onClose={() => setBooking(false)} />}
       {(sync.error || removeFeed.error) && <ErrorBlock error={sync.error ?? removeFeed.error} />}
       {results && (
         <div className="mb-4 rounded-md border border-border bg-white px-4 py-3 text-sm">
@@ -152,7 +153,6 @@ export function RoomDetailPage() {
           <InfoList
             items={[
               ['Tầng', data.floor],
-              ['Cho thuê', RENTAL_LABELS[data.rentalMode]],
               ['Sức chứa', data.capacity ? `${data.capacity} khách` : null],
               ['Giá gốc / đêm', data.basePrice ? formatVND(data.basePrice) : null],
               ['Tên wifi', data.wifiName],
@@ -391,115 +391,6 @@ function ListingsCard({ room, canEdit, onSaved, busy }: { busy: boolean; room: R
         </div>
       )}
     </Panel>
-  );
-}
-
-const numOrNull = (s: string) => (s.trim() === '' ? null : Number(s));
-
-function RoomEditDialog({ room, onClose, onSaved }: { room: RoomDetail; onClose: () => void; onSaved: () => Promise<unknown> }) {
-  const [form, setForm] = useState({
-    name: room.name,
-    rentalMode: room.rentalMode,
-    floor: room.floor?.toString() ?? '',
-    capacity: room.capacity?.toString() ?? '',
-    basePrice: moneyText(room.basePrice),
-    wifiName: room.wifiName ?? '',
-    wifiPassword: room.wifiPassword ?? '',
-    doorCode: room.doorCode ?? '',
-    washerFloor: room.washerFloor?.toString() ?? '',
-    dryerFloor: room.dryerFloor?.toString() ?? '',
-    notes: room.notes ?? '',
-  });
-  const [extraInfo, setExtraInfo] = useState<ExtraInfoItem[]>(room.extraInfo);
-  const save = useActionMutation({
-    mutationFn: (body: RoomUpdate) => api(`/rooms/${room.id}`, { method: 'PATCH', body }),
-    onSuccess: async () => {
-      await onSaved();
-      onClose();
-    },
-  });
-  const field = (key: keyof typeof form) => ({
-    value: form[key],
-    onChange: (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value })),
-  });
-
-  const payload = {
-    name: form.name,
-    rentalMode: form.rentalMode,
-    floor: numOrNull(form.floor),
-    capacity: numOrNull(form.capacity),
-    basePrice: moneyValue(form.basePrice),
-    wifiName: form.wifiName,
-    wifiPassword: form.wifiPassword,
-    doorCode: form.doorCode,
-    washerFloor: numOrNull(form.washerFloor),
-    dryerFloor: numOrNull(form.dryerFloor),
-    notes: form.notes,
-    extraInfo: cleanExtraInfo(extraInfo),
-  };
-  const changed = useFormChanged(roomUpdateSchema, payload);
-
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (changed && !save.isPending) save.mutate(payload);
-  }
-
-  return (
-    <AppDialog
-      open
-      busy={save.isPending}
-      onClose={onClose}
-      title={`Sửa phòng ${room.name}`}
-      size="lg"
-      footer={
-        <>
-          <Button variant="outline" disabled={save.isPending} onClick={onClose}>
-            Đóng
-          </Button>
-          <ActionButton loading={save.isPending} type="submit" form="room-form" disabled={!changed}>
-            Lưu
-          </ActionButton>
-        </>
-      }
-    >
-      <form id="room-form" className="space-y-4" onSubmit={onSubmit}>
-        <FormError message={save.error ? errorMessage(save.error) : null} />
-        <div className="grid gap-4 sm:grid-cols-3">
-          <FormField label="Số phòng">
-            <Input {...field('name')} required />
-          </FormField>
-          <FormField label="Tầng">
-            <Input type="number" {...field('floor')} />
-          </FormField>
-          <FormField label="Sức chứa (khách)">
-            <Input type="number" min={1} {...field('capacity')} />
-          </FormField>
-          <RentalModeField value={form.rentalMode} onChange={(rentalMode) => setForm({ ...form, rentalMode })} />
-          <FormField label="Giá gốc / đêm">
-            <MoneyInput value={form.basePrice} onChange={(v) => setForm((f) => ({ ...f, basePrice: v }))} />
-          </FormField>
-          <FormField label="Tên wifi">
-            <Input {...field('wifiName')} />
-          </FormField>
-          <FormField label="Mật khẩu wifi">
-            <Input {...field('wifiPassword')} />
-          </FormField>
-          <FormField label="Mã cửa / hộp khóa">
-            <Input {...field('doorCode')} />
-          </FormField>
-          <FormField label="Máy giặt ở tầng">
-            <Input type="number" {...field('washerFloor')} />
-          </FormField>
-          <FormField label="Máy sấy ở tầng">
-            <Input type="number" {...field('dryerFloor')} />
-          </FormField>
-          <FormField label="Ghi chú" className="sm:col-span-3">
-            <Textarea rows={2} {...field('notes')} />
-          </FormField>
-        </div>
-        <ExtraInfoEditor value={extraInfo} onChange={setExtraInfo} />
-      </form>
-    </AppDialog>
   );
 }
 

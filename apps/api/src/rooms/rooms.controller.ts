@@ -1,4 +1,5 @@
 import {
+  bulkRoomsSchema,
   icalFeedInputSchema,
   roomDeleteSchema,
   roomInputSchema,
@@ -39,6 +40,15 @@ export class RoomsController {
     @Body(new ZodPipe(roomInputSchema)) body: z.output<typeof roomInputSchema>,
   ) {
     return this.service.create(user, body);
+  }
+
+  @Post('rooms/bulk')
+  @Roles('owner', 'manager')
+  createBulk(
+    @TenantUserParam() user: TenantUser,
+    @Body(new ZodPipe(bulkRoomsSchema)) body: z.output<typeof bulkRoomsSchema>,
+  ) {
+    return this.service.createBulk(user, body);
   }
 
   @Patch('rooms/:id')

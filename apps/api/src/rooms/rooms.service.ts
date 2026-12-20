@@ -15,7 +15,7 @@ import {
   type Database,
   type DbExecutor,
 } from '@mestay/db';
-import { todayIso } from '@mestay/shared';
+import { roomSequence, todayIso, type BulkRoomsInput, type BulkRoomsResult } from '@mestay/shared';
 import type {
   IcalFeed,
   RoomDeleteInput,
@@ -56,9 +56,10 @@ export class RoomsService {
   async get(user: TenantUser, id: string): Promise<RoomDetail> {
     const room = await this.access.assertRoom(user, id);
     const [property] = await this.db
-      .select({ name: properties.name })
+      .select({ name: properties.name, isActive: properties.isActive })
       .from(properties)
-      .where(eq(properties.id, room.propertyId));
+      .where(and(eq(properties.id, room.propertyId), eq(properties.tenantId, user.tenantId), isNull(properties.deletedAt)));
+    if (!property) throw new NotFoundException('Không tìm thấy tòa');
     const feeds = await this.db
       .select({ feed: icalFeeds, channel: channelRefColumns })
       .from(icalFeeds)
@@ -74,7 +75,7 @@ export class RoomsService {
     const readOnly = await this.access.readOnlyProperties(user);
     return {
       ...toRoom(room),
-      propertyName: property?.name ?? '',
+      propertyName: property.name, propertyActive: property.isActive,
       exportUrl: `${this.env.PUBLIC_API_URL}/api/ical/rooms/${room.icalExportToken}.ics`,
       feeds: feeds.map((f) => toFeed(f.feed, f.channel)),
       listings: listings.map((l) => ({ channel: toChannelRef(l.channel)!, listingRef: l.listingRef })),
@@ -82,10 +83,47 @@ export class RoomsService {
     };
   }
 
+  private async lockProperty(tx: DbExecutor, user: TenantUser, propertyId: string) {
+    await this.access.assertPropertyAccess(user, propertyId, 'write', tx);
+    const [property] = await tx.select({ id: properties.id }).from(properties).where(and(
+      eq(properties.tenantId, user.tenantId), eq(properties.id, propertyId), isNull(properties.deletedAt),
+    )).for('update');
+    if (!property) throw new NotFoundException('Không tìm thấy tòa');
+  }
+
+  async createBulk(user: TenantUser, input: BulkRoomsInput): Promise<BulkRoomsResult> {
+    const { propertyId } = input;
+    const { tenantId } = user;
+    const requested = roomSequence(input);
+    try {
+      return await this.db.transaction(async (tx) => {
+        await this.lockProperty(tx, user, propertyId);
+        const existing = await tx.select({ name: rooms.name, sortOrder: rooms.sortOrder }).from(rooms).where(and(
+          eq(rooms.tenantId, tenantId), eq(rooms.propertyId, propertyId), isNull(rooms.deletedAt),
+        ));
+        const names = new Set(existing.map((room) => room.name));
+        const pending = requested.filter((room) => !names.has(room.name));
+        const last = existing.reduce((max, room) => Math.max(max, room.sortOrder), 0);
+        for (let offset = 0; offset < pending.length; offset += 500) {
+          const batch = pending.slice(offset, offset + 500).map((room, index) => ({
+            ...room, tenantId, propertyId, sortOrder: last + offset + index + 1,
+          }));
+          const created = await tx.insert(rooms).values(batch).returning();
+          await this.audit.logMany(tx, user, created.map((room) => ({
+            action: 'create', entityType: 'room', entityId: room.id, propertyId, snapshot: snapshotOf(room),
+          })));
+        }
+        return { created: pending.length, skipped: requested.length - pending.length };
+      });
+    } catch (error) {
+      rethrowPgError(error, { unique: DUPLICATE_NAME });
+    }
+  }
+
   async create(user: TenantUser, input: z.output<typeof roomInputSchema>) {
-    await this.access.assertProperty(user, input.propertyId, 'write');
     try {
       const id = await this.db.transaction(async (tx) => {
+        await this.lockProperty(tx, user, input.propertyId);
         const [row] = await tx
           .insert(rooms)
           .values({ ...input, tenantId: user.tenantId })

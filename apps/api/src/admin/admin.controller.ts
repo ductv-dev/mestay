@@ -31,8 +31,9 @@ export class AdminController {
         isActive: tenants.isActive,
         createdAt: tenants.createdAt,
         // Viết tên bảng tường minh: drizzle bỏ tiền tố bảng trong select một bảng.
-        propertyCount: sql<number>`(select count(*)::int from "properties" p where p."tenant_id" = "tenants"."id")`,
-        roomCount: sql<number>`(select count(*)::int from "rooms" r where r."tenant_id" = "tenants"."id" and r."is_active")`,
+        propertyCount: sql<number>`(select count(*)::int from "properties" p where p."tenant_id" = "tenants"."id" and p."deleted_at" is null)`,
+        roomCount: sql<number>`(select count(*)::int from "rooms" r join "properties" p on p.id = r.property_id and p.tenant_id = r.tenant_id
+          where r."tenant_id" = "tenants"."id" and r."is_active" and p.is_active)`,
       })
       .from(tenants)
       .orderBy(asc(tenants.name));

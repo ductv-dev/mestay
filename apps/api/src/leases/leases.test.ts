@@ -26,7 +26,7 @@ function setup() {
   const tx = {
     select: vi.fn().mockReturnThis(), from: vi.fn().mockReturnThis(), innerJoin: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(), orderBy: vi.fn().mockResolvedValue(periods),
-    for: vi.fn().mockResolvedValue([{ booking, lease, active: true }]),
+    for: vi.fn().mockResolvedValue([{ booking, lease, active: true, propertyActive: true }]),
     update: vi.fn().mockReturnThis(), set: vi.fn().mockReturnThis(), returning: vi.fn().mockResolvedValue([booking]),
     insert: vi.fn().mockReturnThis(), values: vi.fn(),
   };
@@ -37,10 +37,37 @@ function setup() {
   const audit = { log: vi.fn() };
   const bookings = { rebuildClosures: vi.fn() };
   const args = [db, access, audit, bookings] as unknown as ConstructorParameters<typeof LeasesService>;
-  return { service: new LeasesService(...args), access, audit, tx, periods };
+  return { service: new LeasesService(...args), access, audit, tx, periods, booking, lease };
 }
 
 describe('Hợp đồng thuê tháng', () => {
+  it('tòa tạm dừng vẫn xử lý hóa đơn nhưng không gia hạn, tòa đã xóa không cho ghi', async () => {
+    const { service, tx, booking, lease } = setup();
+    const row = { booking, lease, active: true, propertyActive: false };
+    tx.for.mockResolvedValue([row]);
+    await expect(service.change(user, 'booking', {
+      action: 'extend', version: 3, prices, checkOut: '2020-04-30',
+    })).rejects.toThrow('tạm dừng');
+    await service.change(user, 'booking', bill);
+    tx.for.mockResolvedValue([{ ...row, archived: new Date() }]);
+    await expect(service.change(user, 'booking', bill)).rejects.toThrow('Tòa đã xóa');
+  });
+
+  it('ghi nhận thay đổi hồ sơ mà không đưa số visa vào nhật ký', async () => {
+    const { service, tx, booking, audit } = setup();
+    Object.assign(booking, { residents: [] });
+    const residents = [{ type: 'foreign' as const, name: 'Alex', visaNumber: 'VISA-SECRET',
+      registeredOn: null, registeredUntil: null, visaExpiry: '2020-03-20' }];
+    await service.change(user, 'booking', {
+      action: 'edit', version: 3, prices, residents, initialMeter: 300,
+      contact: { guestName: 'Minh', guestPhone: '0900000000', notes: '', whatsapp: '', people: 2, occupants: [] },
+    });
+    expect(tx.set).toHaveBeenCalledWith(expect.objectContaining({ residents }));
+    const entry = audit.log.mock.calls[0]![2];
+    expect(entry.changes.residents).toEqual([0, 1]);
+    expect(JSON.stringify(entry)).not.toContain('VISA-SECRET');
+  });
+
   it('khóa hợp đồng, lấy chỉ số kỳ trước, tự tính tiền và ghi nhật ký cùng giao dịch', async () => {
     const { service, tx, audit, access } = setup();
     await service.change(user, 'booking', bill);

@@ -56,8 +56,8 @@ describe('Kỳ thuê tháng', () => {
     expect(leaseBill({ ...prices, electricityRate: 1_000_000 }, 2, 0, 999_999_999).error).toBeTruthy();
   });
 
-  it('giữ mặc định thuê ngày, chỉ tạo hợp đồng qua schema thuê tháng', () => {
-    expect(roomInputSchema.parse({ name: '101', propertyId: input.roomId }).rentalMode).toBe('daily');
+  it('mặc định cho thuê linh động, chỉ tạo hợp đồng qua schema thuê tháng', () => {
+    expect(roomInputSchema.parse({ name: '101', propertyId: input.roomId }).rentalMode).toBe('flexible');
     expect(bookingInputSchema.safeParse({ ...input, kind: 'monthly', channelId: input.roomId, guestName: 'Mai' }).success).toBe(false);
     expect(leaseInputSchema.safeParse({ ...input, checkOut: '2029-01-31' }).success).toBe(true);
     expect(leaseInputSchema.safeParse({ ...input, checkOut: input.checkIn }).success).toBe(false);

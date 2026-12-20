@@ -29,7 +29,11 @@ export function diffRecords(
     if (IGNORED_FIELDS.has(key) || !(key in before)) continue;
     const a = normalize(before[key]);
     const b = normalize(after[key]);
-    if (JSON.stringify(a) !== JSON.stringify(b)) changes[key] = [a, b];
+    if (JSON.stringify(a) !== JSON.stringify(b)) {
+      changes[key] = key === 'residents'
+        ? [Array.isArray(a) ? a.length : 0, Array.isArray(b) ? b.length : 0]
+        : [a, b];
+    }
   }
   return Object.keys(changes).length ? changes : null;
 }
@@ -43,7 +47,7 @@ function normalize(v: unknown): unknown {
 export function snapshotOf(row: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(row)) {
-    if (k === 'icalExportToken') continue;
+    if (k === 'icalExportToken' || k === 'residents') continue;
     out[k] = normalize(v);
   }
   return out;
@@ -56,8 +60,13 @@ export function snapshotOf(row: Record<string, unknown>): Record<string, unknown
 @Injectable()
 export class AuditService {
   async log(tx: DbExecutor, user: RequestUser, entry: AuditEntry) {
+    await this.logMany(tx, user, [entry]);
+  }
+
+  async logMany(tx: DbExecutor, user: RequestUser, entries: AuditEntry[]) {
+    if (!entries.length) return;
     try {
-      await tx.insert(auditLogs).values({
+      await tx.insert(auditLogs).values(entries.map((entry) => ({
         tenantId: user.tenantId,
         actorId: user.id,
         requestId: entry.requestId,
@@ -71,9 +80,9 @@ export class AuditService {
         snapshot: entry.snapshot ?? null,
         ip: user.ip,
         userAgent: user.userAgent?.slice(0, 500) ?? null,
-      });
+      })));
     } catch (error) {
-      if (!entry.requestId) throw error;
+      if (!entries.some((entry) => entry.requestId)) throw error;
       rethrowPgError(error, { unique: 'Yêu cầu này đã được ghi nhận. Vui lòng kiểm tra lại kết quả lưu.' });
     }
   }

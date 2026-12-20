@@ -1,5 +1,5 @@
-import { endOfMonth, startOfMonth, type Booking } from '@mestay/shared';
-import { AlertTriangle, Check } from 'lucide-react';
+import { diffDays, endOfMonth, PAYMENT_NOTICE_DAYS, startOfMonth, STAY_NOTICE_DAYS, type Booking, type StayReminder } from '@mestay/shared';
+import { AlertTriangle, Bell, Check, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { BookingDialog } from '@/components/BookingDialog';
@@ -51,6 +51,7 @@ export function DashboardPage() {
             />
           </div>
 
+          {data.reminders.length > 0 && <StayReminders items={data.reminders} today={data.date} onOpen={setOpenId} />}
           {data.leasesDue > 0 && (
             <Link to="/leases?due=1" className="flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-medium text-amber-900">
               {data.leasesDue} hợp đồng thuê tháng cần xử lý hóa đơn hoặc thu tiền
@@ -124,6 +125,60 @@ export function DashboardPage() {
       )}
       <BookingDialog open={!!openId} bookingId={openId} onClose={() => setOpenId(null)} />
     </>
+  );
+}
+
+const reminderLabels: Record<StayReminder['kind'], string> = {
+  lease: 'Hết hạn hợp đồng', payment: 'Thu tiền phòng', visa: 'Gia hạn visa',
+  registration: 'Đăng ký lại lưu trú', temporaryResidence: 'Đăng ký lại tạm trú',
+};
+
+function StayReminders({ items, today, onOpen }: { items: StayReminder[]; today: string; onOpen: (id: string) => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const [filter, setFilter] = useState('');
+  const activeFilter = items.some((item) => item.kind === filter) ? filter : '';
+  const filtered = items.filter((item) => !activeFilter || item.kind === activeFilter);
+  return (
+    <Card className="gap-0 overflow-hidden py-0">
+      <CardHeader className="border-b py-4">
+        <CardTitle className="flex items-center gap-2"><Bell className="size-4 text-amber-600" /> Nhắc hạn ({items.length})</CardTitle>
+        <CardDescription>Hợp đồng và giấy tờ trước {STAY_NOTICE_DAYS} ngày · Tiền phòng trước {PAYMENT_NOTICE_DAYS} ngày</CardDescription>
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {['', ...new Set(items.map((item) => item.kind))].map((kind) => (
+            <Button key={kind} variant={activeFilter === kind ? 'default' : 'outline'} size="sm"
+              aria-pressed={activeFilter === kind} onClick={() => { setFilter(kind); setExpanded(false); }}>
+              {kind ? reminderLabels[kind as StayReminder['kind']] : 'Tất cả'}
+            </Button>
+          ))}
+        </div>
+      </CardHeader>
+      <ul className="divide-y">
+        {(expanded ? filtered : filtered.slice(0, 5)).map((item, index) => {
+          const days = diffDays(today, item.date);
+          return (
+            <li key={index}>
+              <button className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm hover:bg-muted/50"
+                onClick={() => onOpen(item.bookingId)}>
+                <span className="min-w-0 flex-1 wrap-anywhere">
+                  <span className="block font-semibold">{reminderLabels[item.kind]} · {item.roomName}</span>
+                  <span className="text-muted-foreground">{item.propertyName} · {item.name}</span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className={days <= 0 ? 'font-medium text-destructive' : 'font-medium text-amber-700'}>
+                    {days < 0 ? `Quá hạn ${-days} ngày` : days === 0 ? 'Hôm nay' : `Còn ${days} ngày`}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">{formatDate(item.date)}</span>
+                </span>
+                <ChevronRight className="size-4 text-muted-foreground" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {filtered.length > 5 && <Button variant="ghost" onClick={() => setExpanded(!expanded)}>
+        {expanded ? 'Thu gọn' : `Xem thêm ${filtered.length - 5} nhắc hạn`}
+      </Button>}
+    </Card>
   );
 }
 

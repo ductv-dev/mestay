@@ -32,7 +32,10 @@ export function DeleteRoom({ room, disabled }: { room: RoomDetail; disabled: boo
   );
 }
 
-function DeleteRoomDialog({ room, onClose }: { room: RoomDetail; onClose: () => void }) {
+export function DeleteRoomDialog({ room, onClose }: {
+  room: Pick<RoomDetail, 'id' | 'propertyId' | 'propertyName' | 'name'>;
+  onClose: () => void;
+}) {
   const [bookingId, setBookingId] = useState<string | null>(null);
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -52,11 +55,12 @@ function DeleteRoomDialog({ room, onClose }: { room: RoomDetail; onClose: () => 
       for (const queryKey of [keys.property(room.propertyId), keys.roomOptions, keys.calendar]) {
         client.removeQueries({ queryKey, type: 'inactive' });
       }
-      for (const queryKey of [keys.properties, keys.roomOptions, keys.calendar, keys.reports, keys.conflicts, keys.bookings]) {
+      for (const queryKey of [keys.properties, keys.roomOptions, keys.calendar, keys.reports, keys.conflicts, keys.bookings, keys.leases]) {
         void client.invalidateQueries({ queryKey });
       }
       client.removeQueries({ queryKey: keys.room(room.id), exact: true });
       toast.success(mode === 'archive' ? 'Đã xóa phòng và giữ lịch sử booking.' : 'Đã xóa vĩnh viễn phòng.');
+      onClose();
       navigate(`/properties/${room.propertyId}`, { replace: true });
     },
     onError: (error) => {

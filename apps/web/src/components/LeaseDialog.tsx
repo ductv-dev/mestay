@@ -8,7 +8,7 @@ import { ClosureChecklist } from '@/components/common/closure-checklist';
 import { useConfirm } from '@/components/common/confirm';
 import { ErrorBlock, InfoList, LoadingBlock, Pill } from '@/components/common/page';
 import { Button } from '@/components/ui/button';
-import { formatBillingPeriod, formatDateTime, formatNumber, formatVND } from '@/lib/format';
+import { formatBillingPeriod, formatDate, formatDateTime, formatNumber, formatVND } from '@/lib/format';
 import { languageNames } from '@/lib/lease-invoice';
 import { useBooking, useLease, useSaveLease, useSetClosure } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
@@ -188,7 +188,7 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
       footer={<>
         {save.error && <ErrorBlock error={save.error} />}
         <Button disabled={busy} variant="outline" onClick={onClose}>Đóng</Button>
-        {!readOnly && <Button disabled={busy} onClick={() => setEditor('extend')}><CalendarPlus /> Gia hạn</Button>}
+        {lease.canExtend && <Button disabled={busy} onClick={() => setEditor('extend')}><CalendarPlus /> Gia hạn</Button>}
       </>}>
       {element}
       <div className="space-y-4">
@@ -199,6 +199,14 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
           </div>
           {!readOnly && <Button variant="outline" onClick={() => setEditor('edit')}><Pencil /> Sửa hợp đồng</Button>}
         </div>
+        {lease.residents?.map((person, index) => (
+          <div key={index} className="rounded-lg bg-muted/60 p-3 text-sm wrap-anywhere">
+            <b>{person.name}</b>
+            {person.type === 'foreign' && <p>Visa {person.visaNumber || '—'} · Hạn {person.visaExpiry ? formatDate(person.visaExpiry) : '—'}</p>}
+            <p>{person.type === 'foreign' ? 'Lưu trú' : 'Tạm trú'} · {person.registeredOn ? formatDate(person.registeredOn) : '—'}
+              {' → '}{person.registeredUntil ? formatDate(person.registeredUntil) : 'Chưa nhập hạn'}</p>
+          </div>
+        ))}
         {booking.data && booking.data.closures.length > 0 && (
           <ClosureChecklist booking={booking.data} disabled={readOnly || busy} setClosure={closure} />
         )}

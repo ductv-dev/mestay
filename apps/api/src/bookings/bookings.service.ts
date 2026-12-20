@@ -57,7 +57,6 @@ const DUPLICATE_REF = 'Mã đặt phòng này đã được nhập cho phòng n�
 const STALE_VERSION =
   'Booking vừa được người khác sửa. Vui lòng tải lại để xem thay đổi mới nhất rồi sửa lại.';
 const NOT_FOUND = 'Không tìm thấy booking';
-const MONTHLY_ONLY = 'Phòng này chỉ cho thuê theo tháng. Hãy tạo hợp đồng trong mục Thuê tháng.';
 const USE_LEASE = 'Vui lòng quản lý hợp đồng trong mục Thuê tháng.';
 
 const creator = alias(users, 'creator');
@@ -68,6 +67,7 @@ export const bookingColumns = {
   id: bookings.id,
   propertyId: bookings.propertyId,
   propertyName: properties.name,
+  propertyArchived: sql<boolean>`${properties.deletedAt} is not null`,
   roomId: bookings.roomId,
   roomName: rooms.name,
   kind: bookings.kind,
@@ -136,8 +136,7 @@ export function toBooking(r: BookingRow): Booking {
   };
 }
 
-/** Booking còn chiếm phòng: chưa bị xóa (xóa = hủy). */
-export const occupying = (): SQL => isNull(bookings.deletedAt);
+export { occupying } from '../common/occupancy';
 
 type CreateInput = z.output<typeof bookingInputSchema>;
 type UpdateInput = Partial<z.output<typeof bookingUpdateSchema>>;
@@ -235,18 +234,19 @@ export class BookingsService {
     return rows.map(toBooking);
   }
 
-  async get(user: TenantUser, id: string, includeDeleted = false): Promise<Booking> {
+  private async get(user: TenantUser, id: string, includeDeleted = false) {
     const [row] = await this.query(user, [eq(bookings.id, id)], undefined, {
       deleted: includeDeleted ? 'include' : 'exclude',
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return toBooking(row);
+    return row;
   }
 
   /** Chi tiết booking: kèm việc khóa lịch trên các kênh khác và các phòng dùng chung mã đặt phòng. */
   async detail(user: TenantUser, id: string): Promise<BookingDetail> {
     // Chủ đầu tư xem được cả booking đã xóa (để khôi phục).
-    const booking = await this.get(user, id, user.role === 'owner');
+    const row = await this.get(user, id, user.role === 'owner');
+    const booking = toBooking(row);
     const closer = alias(users, 'closer');
     const closures = await this.db
       .select({
@@ -270,8 +270,16 @@ export class BookingsService {
       ]);
       sameRefRooms = others.map((o) => `${o.roomName} (${o.propertyName})`);
     }
+    const grants = await this.access.grants(user);
+    const readOnly = row.propertyArchived || (!!grants && grants.get(booking.propertyId) !== 'edit');
+    const [profile] = !readOnly && !booking.deletedAt && booking.kind === 'reservation'
+      ? await this.db.select({ residents: bookings.residents }).from(bookings).where(and(
+        eq(bookings.tenantId, user.tenantId), eq(bookings.propertyId, booking.propertyId),
+        eq(bookings.id, id), eq(bookings.version, booking.version), isNull(bookings.deletedAt),
+      ))
+      : [];
     return {
-      ...booking,
+      ...booking, readOnly, residents: profile?.residents,
       closures: closures.map(
         (c): BookingClosure => ({
           channel: toChannelRef(c.channel)!,
@@ -306,7 +314,6 @@ export class BookingsService {
 
   async create(user: TenantUser, { requestId, ...input }: CreateInput): Promise<BookingDetail> {
     const room = await this.access.assertRoom(user, input.roomId, 'write');
-    if (input.kind === 'reservation' && room.rentalMode === 'monthly') throw new BadRequestException(MONTHLY_ONLY);
     if (!room.isActive) throw new BadRequestException('Phòng đang ngừng hoạt động');
     if (input.channelId) await this.channels.assertUsable(user.tenantId, input.channelId);
     const money = resolveMoney(input.rateMode, input.nightlyRate, input.totalAmount, input.checkIn, input.checkOut);
@@ -347,6 +354,7 @@ export class BookingsService {
     const { version, requestId, ...patch } = input;
     const current = await this.loadForWrite(user, id);
     if (current.kind === 'monthly') throw new BadRequestException(USE_LEASE);
+    if (current.kind === 'block' && patch.residents?.length) throw new BadRequestException('Lịch khóa không có người lưu trú');
 
     const checkIn = patch.checkIn ?? current.checkIn;
     const checkOut = patch.checkOut ?? current.checkOut;
@@ -366,7 +374,6 @@ export class BookingsService {
     let propertyId = current.propertyId;
     if (patch.roomId && patch.roomId !== current.roomId) {
       const room = await this.access.assertRoom(user, patch.roomId, 'write');
-      if (current.kind === 'reservation' && room.rentalMode === 'monthly') throw new BadRequestException(MONTHLY_ONLY);
       if (!room.isActive) throw new BadRequestException('Phòng đang ngừng hoạt động');
       propertyId = room.propertyId;
     }
@@ -560,7 +567,7 @@ export class BookingsService {
       .from(bookings)
       .where(and(eq(bookings.id, id), eq(bookings.tenantId, user.tenantId), isNull(bookings.deletedAt)));
     if (!row) throw new NotFoundException(NOT_FOUND);
-    await this.access.assertPropertyAccess(user, row.propertyId, 'write');
+    await this.access.assertProperty(user, row.propertyId, 'write');
     return row;
   }
 

@@ -115,7 +115,7 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
 
   async syncAll(): Promise<FeedSyncResult[]> {
     const feeds = await this.feedQuery().where(
-      and(eq(icalFeeds.isActive, true), eq(rooms.isActive, true), eq(tenants.isActive, true)),
+      and(eq(icalFeeds.isActive, true), eq(rooms.isActive, true), eq(properties.isActive, true), eq(tenants.isActive, true)),
     );
     const started = Date.now();
     const results = await mapLimit(feeds, CONCURRENCY, (f) => this.syncFeedRow(f));
@@ -130,7 +130,7 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
   /** Đồng bộ các feed của một phòng (nút "Đồng bộ ngay" trên giao diện). */
   async syncRoom(roomId: string): Promise<FeedSyncResult[]> {
     const feeds = await this.feedQuery().where(
-      and(eq(icalFeeds.roomId, roomId), eq(icalFeeds.isActive, true), isNull(rooms.deletedAt)),
+      and(eq(icalFeeds.roomId, roomId), eq(icalFeeds.isActive, true), eq(properties.isActive, true), eq(rooms.isActive, true), isNull(rooms.deletedAt)),
     );
     return Promise.all(feeds.map((f) => this.syncFeedRow(f)));
   }

@@ -4,7 +4,7 @@
 
 **Tenant** (chủ đầu tư, ví dụ NM Home) → **Property** (tòa/home) → **Room** (phòng) → **Booking**.
 
-Mỗi phòng có số phòng, hình thức cho thuê và thông tin riêng (tầng, sức chứa, giá gốc, wifi, mã cửa, máy giặt/sấy ở tầng nào, thông tin thêm tự do).
+Mỗi phòng có số phòng và thông tin riêng (tầng, sức chứa, giá gốc, wifi, mã cửa, máy giặt/sấy ở tầng nào, thông tin thêm tự do). Mọi phòng nhận cả khách ngày và tháng theo từng lượt thuê trên cùng một lịch.
 
 Ở Đà Nẵng thường một chủ đầu tư có nhiều tòa, mỗi tòa nhiều phòng. Hệ thống được thiết kế để nhiều chủ đầu tư cùng dùng (multi-tenant), dữ liệu tách theo `tenant_id`.
 
@@ -40,18 +40,34 @@ Trong **Quản trị hệ thống → Người dùng**, chọn khách hàng ho�
 - **Xóa** thu hồi quyền tòa và phiên đăng nhập, ẩn tài khoản khỏi danh sách và giải phóng email. Booking và nhật ký vẫn giữ liên kết với tài khoản cũ. Tạo lại cùng email sẽ có ID mới.
 - Khi khóa, xóa hoặc đổi vai trò của chủ đầu tư đang hoạt động cuối cùng, giao diện cảnh báo trước khi lưu. Quản trị hệ thống vẫn có thể tạo chủ mới trong mục **Người dùng**.
 
+## Quản lý tòa và tạo phòng
+
+- Chủ đầu tư có thể **Tạm dừng tòa** rồi **Mở lại tòa**. Khi tạm dừng, tòa ẩn khỏi lịch phòng, ngừng nhập iCal và không nhận lượt thuê mới, khôi phục lịch hay gia hạn. Vẫn xử lý được khách đang ở, trả sớm, hồ sơ, nhắc hạn và thu tiền. Khi mở lại, phòng đã tạm dừng riêng vẫn tạm dừng.
+- **Xóa tòa** chỉ dành cho chủ đầu tư. Cần xử lý hết lịch đang ở, lịch sắp tới (kể cả khóa phòng) và các kỳ chưa thu của hợp đồng chưa hủy. Tòa và các phòng được xóa mềm, tên được dùng lại, quyền nhân viên trên tòa được thu hồi. Chủ vẫn xem được lịch sử booking, hợp đồng và doanh thu.
+- Trong **Tòa & phòng → chọn tòa → Tạo hàng loạt**, chủ hoặc quản lý có quyền vận hành nhập tiền tố (có thể để trống), tầng bắt đầu, số tầng và số phòng mỗi tầng. Tầng từ 1 đến 99, mỗi tầng từ 1 đến 99 phòng. Số thứ tự phòng có hai chữ số. Ví dụ tầng 1 có P101–P105, tầng 10 có P1001–P1005. Xem trước và bỏ qua tên đã có trong tòa, kể cả phòng tạm dừng.
+
 ## Xóa phòng
 
-Chủ đầu tư vào **Tòa & phòng → chọn tòa → chọn phòng → Xóa phòng**. Nếu chỉ tạm ngừng nhận khách, chọn **Ngừng** trong danh sách phòng để có thể mở lại.
+Chủ đầu tư vào **Tòa & phòng → chọn tòa → menu ⋯ của phòng → Xóa phòng**. Nếu chỉ tạm ngừng nhận khách, chọn **Tạm dừng phòng** để có thể mở lại.
 
 - Phòng còn booking hoặc lịch khóa chưa xóa có `checkOut > todayIso()` thì chưa thể xóa. Chủ đầu tư có thể mở từng mục trong hộp xác nhận để xử lý. Ngày trả phòng là hôm nay được tính là đã kết thúc.
 - Phòng chưa từng có booking được xóa vĩnh viễn cùng các liên kết kênh và feed iCal của phòng.
 - Phòng từng có booking, kể cả booking đã hủy hoặc đã chuyển phòng, được xóa mềm. Phòng biến mất khỏi danh sách phòng và lịch, tên phòng được dùng lại. Lịch sử booking và doanh thu vẫn được giữ. Không thể mở lại, tạo hay khôi phục booking vào phòng đã xóa.
 - Máy chủ kiểm tra lại khi xác nhận. Nếu cách xóa thay đổi hoặc có lịch mới, yêu cầu bị từ chối. Nhật ký ghi người thực hiện, phòng, tòa và cách xóa trong cùng giao dịch.
 
+## Hồ sơ lưu trú và nhắc hạn
+
+Trong booking ngày hoặc **Sửa hợp đồng** tháng, người có quyền vận hành tòa dùng **Thêm hồ sơ lưu trú** để khai báo riêng từng người. Với khách Việt Nam, nhập ngày đăng ký và hạn tạm trú. Với khách nước ngoài, nhập số visa, ngày hết hạn visa, ngày đăng ký và hạn lưu trú. Cập nhật ngày mới khi gia hạn hoặc đăng ký lại. Hồ sơ và nhắc hạn giấy tờ chỉ hiện cho người có quyền vận hành tòa.
+
+**Tổng quan → Nhắc hạn** cho phép lọc theo loại và mở trực tiếp booking hoặc hợp đồng. Ngày tính theo giờ Việt Nam.
+
+- Hợp đồng sắp hết hạn tính từ 7 ngày trước ngày cuối tính tiền đến hết ngày đó.
+- Tiền phòng tính từ 3 ngày trước ngày cuối mỗi kỳ thuê tháng. Kỳ quá hạn vẫn được nhắc đến khi thu hoặc hủy hợp đồng. Bộ lọc **Sắp đến kỳ** và **Sắp hết hạn** nằm ở trang **Thuê tháng**.
+- Visa, đăng ký lưu trú và tạm trú được nhắc trước 7 ngày nếu khách đang ở và hạn đã nhập sớm hơn ngày trả phòng. Khi quá hạn vẫn nhắc đến khi cập nhật hoặc trả phòng. Bỏ trống ngày hết hạn thì không có nhắc hạn tương ứng. Đây là nhắc việc trên giao diện, nhân viên tự liên hệ khách và thực hiện thủ tục bên ngoài.
+
 ## Thuê tháng
 
-1. Vào **Tòa & phòng** để thêm hoặc sửa phòng. Chọn **Theo ngày** (mặc định của phòng cũ), **Theo tháng** hoặc **Ngày và tháng**. Hình thức này áp dụng khi tạo lượt thuê mới. Khóa phòng vẫn dùng được cho mọi phòng.
+1. Bấm ô trống trên **Lịch phòng** và chọn **Thuê ngày**, **Thuê tháng** hoặc **Khóa phòng**. Biểu mẫu giữ sẵn phòng và ngày đã chọn. Cũng có thể bắt đầu từ trang chi tiết phòng.
 2. Trong **Thuê tháng → Tạo hợp đồng**, chọn phòng, nhập họ tên, điện thoại, WhatsApp nếu có, tổng số người ở và hồ sơ từng người. Tổng số người có thể lớn hơn số hồ sơ đã nhập. Ghi chỉ số điện lúc bàn giao và đơn giá theo tháng. Chọn ngày bắt đầu rồi nhập số tháng và ngày lẻ, hoặc chọn thẳng ngày kết thúc.
 3. Mỗi hợp đồng chiếm một khoảng `[checkIn, checkOut)` trên lịch chung, kể cả khi có nhiều kỳ thu. Lịch tháng, đặt theo ngày và khóa phòng dùng chung ràng buộc chống trùng và nhắc khóa lịch OTA. Quyền sửa theo tòa áp dụng cả với thao tác thu tiền.
 4. Kỳ thuê tính cả ngày đầu và ngày cuối ghi trên hóa đơn. Khách vào 09/08, thuê hai tháng có các kỳ 09/08–08/09 và 09/09–08/10, trả phòng 09/10. Tháng ngắn lấy ngày cuối tháng làm mốc bắt đầu kỳ sau nếu không có ngày tương ứng. Từ ngày cuối kỳ theo giờ Việt Nam, **Tổng quan** và bộ lọc **Cần thu** hiển thị các kỳ chưa thu, kể cả khi hợp đồng hết hạn.
@@ -164,7 +180,7 @@ Ba lớp:
 - **Công suất (occupancy)** = đêm đã bán / đêm sẵn có.
 - **ADR** = doanh thu / đêm đã bán (làm tròn).
 - Booking OTA nhập tay phải nhập số tiền chủ thực nhận thì mới được tính. Chưa tự trừ hoa hồng OTA (`tenant_channels.commission_rate` để dành).
-- Tổng quan hôm nay tính khách đến (`checkIn = hôm nay`), khách đi (`checkOut = hôm nay`), đang ở (`checkIn ≤ hôm nay < checkOut`) cho cả lượt thuê ngày và tháng chưa xóa. Hiển thị thêm hợp đồng cần thu và booking chưa khóa lịch trên kênh khác.
+- Tổng quan hôm nay tính khách đến (`checkIn = hôm nay`) và khách đi (`checkOut = hôm nay`) cho cả lượt thuê ngày và tháng chưa xóa. Chỉ số phòng có khách (`checkIn ≤ hôm nay < checkOut`) chỉ tính phòng và tòa đang hoạt động. Hiển thị thêm nhắc hạn, hợp đồng cần thu và booking chưa khóa lịch trên kênh khác.
 
 ## Đăng nhập và bảo mật
 

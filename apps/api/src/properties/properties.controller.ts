@@ -1,5 +1,5 @@
 import { propertyInputSchema, propertyUpdateSchema } from '@mestay/shared';
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import type { z } from 'zod';
 import { Roles, TenantUserParam } from '../common/decorators';
 import type { TenantUser } from '../common/request-user';
@@ -37,5 +37,12 @@ export class PropertiesController {
     @Body(new ZodPipe(propertyUpdateSchema)) body: z.output<typeof propertyUpdateSchema>,
   ) {
     return this.service.update(user, id, body);
+  }
+
+  @Delete(':id')
+  @Roles('owner')
+  @HttpCode(204)
+  remove(@TenantUserParam() user: TenantUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.remove(user, id);
   }
 }

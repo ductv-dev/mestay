@@ -18,7 +18,7 @@ export function PropertiesPage() {
   const user = useUser();
   const { data = [], isLoading, error } = useProperties();
   const [open, setOpen] = useState(false);
-  const totalRooms = data.reduce((s, p) => s + p.roomCount, 0);
+  const totalRooms = data.reduce((sum, property) => sum + (property.isActive ? property.roomCount : 0), 0);
 
   return (
     <>
@@ -53,7 +53,7 @@ export function PropertiesPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <h3 className="truncate font-semibold">{p.name}</h3>
-                      {!p.isActive && <Pill tone="red">Ngừng</Pill>}
+                      {!p.isActive && <Pill tone="gray">Tạm dừng</Pill>}
                     </div>
                     <p className="mt-0.5 truncate text-sm text-muted-foreground">{[p.address, p.city].filter(Boolean).join(', ')}</p>
                     <p className="mt-3 text-sm">

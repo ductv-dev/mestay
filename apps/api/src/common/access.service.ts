@@ -78,7 +78,7 @@ export class AccessService {
   async assertProperty(user: TenantUser, propertyId: string, mode: AccessMode = 'read') {
     await this.assertPropertyAccess(user, propertyId, mode);
     const property = await this.db.query.properties.findFirst({
-      where: and(eq(properties.id, propertyId), eq(properties.tenantId, user.tenantId)),
+      where: and(eq(properties.id, propertyId), eq(properties.tenantId, user.tenantId), isNull(properties.deletedAt)),
     });
     if (!property) throw new NotFoundException('Không tìm thấy tòa');
     return property;

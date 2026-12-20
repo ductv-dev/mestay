@@ -230,7 +230,7 @@ export class LeasesService {
   private async load(tx: DbExecutor, user: TenantUser, id: string, filter: string[] | null, write: boolean) {
     const [row] = await tx.select({
       booking: bookings, lease: leases, roomName: rooms.name, propertyName: properties.name,
-      active: rooms.isActive,
+      active: rooms.isActive, propertyActive: properties.isActive, archived: properties.deletedAt,
     }).from(bookings)
       .innerJoin(leases, leaseJoin)
       .innerJoin(rooms, and(eq(rooms.id, bookings.roomId), eq(rooms.tenantId, user.tenantId)))
@@ -238,8 +238,9 @@ export class LeasesService {
       .where(and(
         eq(bookings.tenantId, user.tenantId), this.access.propertyCondition(bookings.propertyId, filter),
         eq(bookings.id, id), eq(bookings.kind, 'monthly'), occupying(),
-      )).for(write ? 'update' : 'share', { of: bookings });
+      )).for(write ? 'update' : 'share', { of: write ? [bookings, properties] : bookings });
     if (!row) throw new NotFoundException('Không tìm thấy hợp đồng');
+    if (write && row.archived) throw new ConflictException('Tòa đã xóa, chỉ có thể xem lịch sử hợp đồng');
     const periods = await tx.select().from(leasePeriods)
       .where(periodFilter(row.lease)).orderBy(asc(leasePeriods.start));
     return { ...row, periods };
@@ -247,11 +248,13 @@ export class LeasesService {
 
   async detail(user: TenantUser, id: string): Promise<LeaseDetail> {
     const { scope, readOnly } = await this.access.propertyAccess(user);
-    const { booking, lease, periods, propertyName, roomName } = await this.db.transaction(
+    const { booking, lease, periods, propertyName, roomName, active, propertyActive, archived } = await this.db.transaction(
       (tx) => this.load(tx, user, id, scope, false),
     );
+    const viewOnly = !!archived || readOnly.has(booking.propertyId);
     return {
-      id, propertyId: booking.propertyId, roomName, propertyName, version: booking.version, readOnly: readOnly.has(booking.propertyId),
+      id, propertyId: booking.propertyId, roomName, propertyName, version: booking.version, readOnly: viewOnly,
+      canExtend: !viewOnly && active && propertyActive, residents: viewOnly ? undefined : booking.residents,
       roomId: booking.roomId, checkIn: booking.checkIn, checkOut: booking.checkOut,
       contact: {
         guestName: booking.guestName!, guestPhone: booking.guestPhone!, people: booking.adults,
@@ -278,7 +281,6 @@ export class LeasesService {
   async create(user: TenantUser, input: LeaseInput) {
     const room = await this.access.assertRoom(user, input.roomId, 'write');
     if (!room.isActive) throw new BadRequestException('Phòng đang ngừng hoạt động');
-    if (room.rentalMode === 'daily') throw new BadRequestException('Phòng này chỉ cho thuê theo ngày');
     const { roomId, checkIn, checkOut, contact, prices, initialMeter } = input;
     const { tenantId, propertyId } = room;
     const anchorDay = Number(checkIn.slice(8));
@@ -286,7 +288,7 @@ export class LeasesService {
       return await this.db.transaction(async (tx) => {
         const [booking] = await tx.insert(bookings).values({
           roomId, tenantId, propertyId, checkIn, checkOut, kind: 'monthly', ...bookingContact(contact),
-          createdById: user.id, updatedById: user.id,
+          createdById: user.id, updatedById: user.id, residents: input.residents,
         }).returning();
         const scope = { tenantId, propertyId, bookingId: booking!.id };
         await tx.insert(leases).values({
@@ -296,7 +298,7 @@ export class LeasesService {
         await this.bookingsService.rebuildClosures(tx, booking!);
         await this.audit.log(tx, user, {
           action: 'create', entityType: 'booking', entityId: booking!.id, propertyId,
-          snapshot: { ...snapshotOf(booking!), lease: input },
+          snapshot: { ...snapshotOf(booking!), lease: snapshotOf(input) },
         });
         return { id: booking!.id };
       });
@@ -309,7 +311,7 @@ export class LeasesService {
     const filter = await this.access.propertyScope(user);
     try {
       return await this.db.transaction(async (tx) => {
-        const { booking, lease, periods, active, propertyName, roomName } = await this.load(tx, user, id, filter, true);
+        const { booking, lease, periods, active, propertyActive, propertyName, roomName } = await this.load(tx, user, id, filter, true);
         const { propertyId, tenantId } = booking;
         await this.access.assertPropertyAccess(user, propertyId, 'write', tx);
         if (booking.version !== change.version) {
@@ -329,6 +331,7 @@ export class LeasesService {
             }
             const { contact, initialMeter, prices } = change;
             Object.assign(patch, bookingContact(contact));
+            if (change.residents !== undefined) patch.residents = change.residents;
             const fields = { ...prices, initialMeter, whatsapp: contact.whatsapp, occupants: contact.occupants };
             changes = diffRecords({ ...booking, ...lease }, { ...patch, ...fields });
             await tx.update(leases).set(fields).where(target);
@@ -342,7 +345,7 @@ export class LeasesService {
             break;
           }
           case 'extend': {
-            if (!active) throw new BadRequestException('Phòng đã ngừng hoạt động');
+            if (!active || !propertyActive) throw new BadRequestException('Tòa hoặc phòng đang tạm dừng');
             if (change.checkOut <= booking.checkOut || diffDays(booking.checkOut, change.checkOut) > 3660) {
               throw new BadRequestException('Ngày mới phải sau ngày kết thúc và gia hạn tối đa 10 năm mỗi lần');
             }
@@ -410,7 +413,7 @@ export class LeasesService {
         if (patch.checkOut) await this.bookingsService.rebuildClosures(tx, after!);
         await this.audit.log(tx, user, {
           action: change.action === 'cancel' ? 'delete' : 'update',
-          entityType: 'booking', entityId: id, propertyId, changes, snapshot: change,
+          entityType: 'booking', entityId: id, propertyId, changes, snapshot: snapshotOf(change),
         });
         return { id };
       });

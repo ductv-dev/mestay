@@ -4,6 +4,9 @@ import { PG_EXCLUSION_VIOLATION, PG_UNIQUE_VIOLATION, pgErrorCode } from '@mesta
 /** Chuyển lỗi ràng buộc Postgres thành lỗi HTTP dễ hiểu. */
 export function rethrowPgError(error: unknown, messages: { overlap?: string; unique?: string } = {}): never {
   const code = pgErrorCode(error);
+  if (code === 'MS002') {
+    throw new ConflictException('Tòa hoặc phòng đã ngừng hoạt động. Không thể nhận thêm lịch hoặc gia hạn.');
+  }
   if (code === 'MS001') {
     throw new ConflictException('Phòng đã bị xóa. Không thể ghi hoặc khôi phục booking vào phòng này.');
   }

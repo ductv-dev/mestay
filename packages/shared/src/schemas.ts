@@ -5,7 +5,6 @@ import {
   INVOICE_LANGUAGES,
   PAYMENT_METHODS,
   RATE_MODES,
-  RENTAL_MODES,
   TENANT_ROLES,
 } from './constants';
 import { diffDays, isValidIsoDate } from './dates';
@@ -89,7 +88,7 @@ export type PropertyUpdate = z.input<typeof propertyUpdateSchema>;
 
 // ---------- Phòng ----------
 const roomFields = {
-  rentalMode: z.enum(RENTAL_MODES),
+  rentalMode: z.literal('flexible'),
   name: z.string().trim().min(1, 'Vui lòng nhập số phòng').max(40),
   floor: optionalInt(-5, 200),
   capacity: optionalInt(1, 50),
@@ -106,12 +105,21 @@ const roomFields = {
 
 export const roomInputSchema = z.object({
   ...roomFields,
-  rentalMode: roomFields.rentalMode.default('daily'),
+  rentalMode: roomFields.rentalMode.default('flexible'),
   propertyId: z.uuid(),
   extraInfo: extraInfoSchema.default([]),
   sortOrder: roomFields.sortOrder.default(0),
 });
 export type RoomInput = z.input<typeof roomInputSchema>;
+
+export const bulkRoomsSchema = z.strictObject({
+  propertyId: z.uuid(),
+  prefix: z.string().trim().max(36, 'Tiền tố tối đa 36 ký tự'),
+  firstFloor: z.number().int().min(1).max(99),
+  floors: z.number().int().min(1).max(99),
+  roomsPerFloor: z.number().int().min(1).max(99),
+}).refine((input) => input.firstFloor + input.floors <= 100, 'Số tầng cuối không được vượt quá 99');
+export type BulkRoomsInput = z.infer<typeof bulkRoomsSchema>;
 
 export const roomDeleteSchema = z.object({
   mode: z.enum(['archive', 'permanent'], { error: 'Vui lòng xác nhận cách xóa phòng' }),
@@ -171,7 +179,26 @@ const guestEmail = z
   .nullish()
   .transform((v) => (v === '' ? null : v));
 
+const documentDate = isoDateSchema.refine((value) => value >= '1000-01-01', 'Năm không hợp lệ').nullable();
+const residentFields = {
+  name: z.string().trim().min(1, 'Nhập họ tên người lưu trú').max(120),
+  registeredOn: documentDate,
+  registeredUntil: documentDate,
+};
+export const residentsSchema = z.array(z.discriminatedUnion('type', [
+  z.strictObject({ ...residentFields, type: z.literal('vietnamese') }),
+  z.strictObject({
+    ...residentFields, type: z.literal('foreign'),
+    visaNumber: z.string().trim().max(80),
+    visaExpiry: documentDate,
+  }),
+]).refine((person) => !person.registeredOn || !person.registeredUntil || person.registeredUntil >= person.registeredOn, {
+  message: 'Hạn đăng ký không được trước ngày đăng ký', path: ['registeredUntil'],
+})).max(100);
+export type Resident = z.infer<typeof residentsSchema>[number];
+
 const bookingFields = {
+  residents: residentsSchema.optional(),
   requestId: z.uuid().optional(),
   roomId: z.uuid(),
   kind: z.enum(BOOKING_KINDS).exclude(['monthly']),
@@ -217,6 +244,7 @@ export const bookingInputSchema = z
     path: ['checkOut'],
     message: `Tối đa ${MAX_STAY_NIGHTS} đêm`,
   })
+  .refine((b) => b.kind !== 'block' || !b.residents?.length, 'Lịch khóa không có người lưu trú')
   .refine((b) => b.kind === 'block' || !!b.guestName, {
     path: ['guestName'],
     message: 'Vui lòng nhập tên khách',
@@ -287,6 +315,7 @@ export type LeaseContact = z.infer<typeof contactSchema>;
 
 const leaseDate = isoDateSchema.refine((date) => date >= '1000-01-01' && date < '9999-01-01', 'Năm không hợp lệ');
 export const leaseInputSchema = z.strictObject({
+  residents: residentsSchema.optional(),
   roomId: z.uuid('Chọn phòng cho thuê'),
   checkIn: leaseDate,
   checkOut: leaseDate,
@@ -326,6 +355,7 @@ export type PaymentLineInput = z.infer<typeof paymentLineSchema>;
 export const leaseChangeSchema = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('edit'), version, contact: contactSchema, initialMeter: meter, prices: pricesSchema,
+    residents: residentsSchema.optional(),
   }),
   z.strictObject({ action: z.literal('extend'), version, checkOut: leaseDate, prices: pricesSchema }),
   z.strictObject({ action: z.literal('shorten'), version, checkOut: leaseDate }),

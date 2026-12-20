@@ -1,4 +1,4 @@
-import type { LeaseInput, LeasePrices, PaymentLineInput, PaymentOptionInput, RoomDeleteInput } from './schemas';
+import type { LeaseInput, LeasePrices, PaymentLineInput, PaymentOptionInput, Resident, RoomDeleteInput } from './schemas';
 import type {
   AuditAction,
   BookingKind,
@@ -134,8 +134,14 @@ export interface RoomDeletionCheck {
   bookings: Pick<Booking, 'id' | 'kind' | 'guestName' | 'checkIn' | 'checkOut'>[];
 }
 
+export interface BulkRoomsResult {
+  created: number;
+  skipped: number;
+}
+
 export interface RoomDetail extends Room {
   propertyName: string;
+  propertyActive: boolean;
   /** Link iCal để dán vào Airbnb/Booking/Agoda (kênh đó sẽ kéo lịch của phòng này). */
   exportUrl: string;
   feeds: IcalFeed[];
@@ -189,6 +195,8 @@ export interface Booking {
 }
 
 export interface BookingDetail extends Booking {
+  readOnly: boolean;
+  residents?: Resident[];
   closures: BookingClosure[];
   /** Booking khác (phòng khác) dùng chung mã đặt phòng của cùng kênh. */
   sameRefRooms: string[];
@@ -319,6 +327,7 @@ export interface LeasePeriod extends LeaseSettlement {
 }
 
 export interface LeaseDetail extends LeaseInput {
+  canExtend: boolean;
   id: string;
   propertyId: string;
   version: number;
@@ -360,7 +369,17 @@ export interface RevenueReport {
   byProperty: RevenueBreakdown[];
 }
 
+export interface StayReminder {
+  bookingId: string;
+  propertyName: string;
+  roomName: string;
+  name: string;
+  kind: 'lease' | 'payment' | 'visa' | 'registration' | 'temporaryResidence';
+  date: string;
+}
+
 export interface TodaySummary {
+  reminders: StayReminder[];
   leasesDue: number;
   date: string;
   arrivals: Booking[];

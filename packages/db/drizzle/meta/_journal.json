@@ -71,6 +71,13 @@
       "when": 1797733186933,
       "tag": "0009_admin_user_management",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797734453864,
+      "tag": "0010_flexible_rooms_and_residence",
+      "breakpoints": true
     }
   ]
 }

@@ -3,6 +3,7 @@ import {
   bookings,
   count,
   eq,
+  gt,
   inArray,
   isNull,
   leasePeriods,
@@ -15,7 +16,8 @@ import {
   type Database,
 } from '@mestay/db';
 import {
-  addDays, diffDays,
+  addDays, diffDays, lastBillingDay, PAYMENT_NOTICE_DAYS, STAY_NOTICE_DAYS, stayReminders,
+  type StayReminder,
   todayIso,
   type DateRangeQuery,
   type RevenueReport,
@@ -103,6 +105,7 @@ export class ReportsService {
     const [roomCount] = await this.db
       .select({ value: count() })
       .from(rooms)
+      .innerJoin(properties, and(eq(properties.id, rooms.propertyId), eq(properties.tenantId, user.tenantId), eq(properties.isActive, true)))
       .where(
         and(
           eq(rooms.tenantId, user.tenantId),
@@ -152,21 +155,17 @@ export class ReportsService {
       select 1 from "booking_channel_closures" c
       where c."booking_id" = ${bookings.id} and c."closed_at" is null
     )`;
-    const [arrivals, departures, inHouse, pendingClosures] = await Promise.all([
+    const [arrivals, departures, pendingClosures] = await Promise.all([
       this.bookingsService.query(user, [active, reservation, eq(bookings.checkIn, date)], propertyId),
       this.bookingsService.query(user, [active, reservation, eq(bookings.checkOut, date)], propertyId),
-      this.bookingsService.query(
-        user,
-        [active, reservation, sql`${bookings.checkIn} <= ${date}`, sql`${bookings.checkOut} > ${date}`],
-        propertyId,
-      ),
       this.bookingsService.query(user, [active, sql`${bookings.checkOut} > ${date}`, pendingClosure], propertyId),
     ]);
 
-    const filter = await this.access.resolvePropertyFilter(user, propertyId);
+    const { scope: filter, readOnly } = await this.access.propertyAccess(user, propertyId);
     const [roomCount] = await this.db
       .select({ value: count() })
       .from(rooms)
+      .innerJoin(properties, and(eq(properties.id, rooms.propertyId), eq(properties.tenantId, user.tenantId), eq(properties.isActive, true)))
       .where(
         and(
           eq(rooms.tenantId, user.tenantId),
@@ -174,17 +173,35 @@ export class ReportsService {
           this.access.propertyCondition(rooms.propertyId, filter),
         ),
       );
-    const [due] = await this.db
-      .select({ count: sql<number>`count(distinct ${bookings.id})::int` })
+    const location = { propertyName: properties.name, roomName: rooms.name, guestName: bookings.guestName };
+    const roomJoin = and(eq(rooms.id, bookings.roomId), eq(rooms.tenantId, user.tenantId));
+    const propertyJoin = and(eq(properties.id, bookings.propertyId), eq(properties.tenantId, user.tenantId));
+    const stays = await this.db.select({
+      ...location, id: bookings.id, propertyId: bookings.propertyId, kind: bookings.kind,
+      propertyActive: properties.isActive, roomActive: rooms.isActive,
+      checkIn: bookings.checkIn, checkOut: bookings.checkOut, residents: bookings.residents,
+    }).from(bookings).innerJoin(rooms, roomJoin).innerJoin(properties, propertyJoin)
+      .where(and(
+        eq(bookings.tenantId, user.tenantId), this.access.propertyCondition(bookings.propertyId, filter),
+        active, reservation, gt(bookings.checkOut, date), lte(bookings.checkIn, addDays(date, STAY_NOTICE_DAYS)),
+      ));
+    const reminders = stays.flatMap((stay) =>
+      stayReminders(date, stay, readOnly.has(stay.propertyId) ? [] : stay.residents));
+    const due = await this.db
+      .select({ ...location, bookingId: bookings.id, end: leasePeriods.end })
       .from(leasePeriods)
       .innerJoin(bookings, and(
         eq(bookings.id, leasePeriods.bookingId), eq(bookings.tenantId, user.tenantId),
         eq(bookings.propertyId, leasePeriods.propertyId), occupying(),
       ))
+      .innerJoin(rooms, roomJoin).innerJoin(properties, propertyJoin)
       .where(and(
         eq(leasePeriods.tenantId, user.tenantId), this.access.propertyCondition(leasePeriods.propertyId, filter),
-        isNull(leasePeriods.paidAt), lte(leasePeriods.end, addDays(date, 1)),
+        isNull(leasePeriods.paidAt), lte(leasePeriods.end, addDays(date, PAYMENT_NOTICE_DAYS + 1)),
       ));
+    const payments = due.map(({ end, guestName, ...room }): StayReminder => ({
+      ...room, kind: 'payment', name: guestName ?? '', date: lastBillingDay(end),
+    }));
     const [conflicts] = await this.db
       .select({ value: count() })
       .from(syncConflicts)
@@ -200,10 +217,11 @@ export class ReportsService {
 
     return {
       date,
-      leasesDue: due?.count ?? 0,
+      leasesDue: new Set(payments.filter((item) => item.date <= date).map((item) => item.bookingId)).size,
+      reminders: reminders.concat(payments).sort((a, b) => a.date.localeCompare(b.date) || a.roomName.localeCompare(b.roomName)),
       arrivals: arrivals.map(toBooking),
       departures: departures.map(toBooking),
-      inHouseCount: inHouse.length,
+      inHouseCount: stays.filter((stay) => stay.propertyActive && stay.roomActive && stay.checkIn <= date).length,
       pendingClosures: pendingClosures.map(toBooking),
       activeRoomCount: roomCount?.value ?? 0,
       openConflicts: conflicts?.value ?? 0,

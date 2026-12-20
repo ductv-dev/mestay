@@ -1,4 +1,4 @@
-import type { LeaseSummary } from '@mestay/shared';
+import { addDays, lastBillingDay, PAYMENT_NOTICE_DAYS, STAY_NOTICE_DAYS, type LeaseSummary } from '@mestay/shared';
 import { ChevronRight, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -31,11 +31,16 @@ export function LeasesPage() {
   const [filter, setFilter] = useState(params.has('due') ? 'due' : 'current');
   const [search, setSearch] = useState('');
   const [dialog, setDialog] = useState<string | null>(null);
-  const canCreate = options.data?.some((property) => !property.readOnly && property.rooms.some((room) => room.rentalMode !== 'daily'));
+  const canCreate = options.data?.some((property) => !property.readOnly && property.rooms.length);
   const leases = (query.data ?? []).filter((lease) => !propertyId || lease.propertyId === propertyId);
   const due = leases.filter(needsPayment);
   const current = leases.filter((lease) => lease.checkOut > today || needsPayment(lease));
-  const filtered = filter === 'due' ? due : filter === 'current' ? current : leases;
+  const expiresSoon = (lease: LeaseSummary) => lease.checkOut > today && lastBillingDay(lease.checkOut) <= addDays(today, STAY_NOTICE_DAYS);
+  const paymentSoon = (lease: LeaseSummary) => !!lease.nextDue && lease.nextDue > today && lease.nextDue <= addDays(today, PAYMENT_NOTICE_DAYS);
+  const expiring = current.filter(expiresSoon);
+  const upcoming = current.filter(paymentSoon);
+  const filtered = filter === 'due' ? due : filter === 'current' ? current : filter === 'expiring' ? expiring
+    : filter === 'upcoming' ? upcoming : leases;
   const visible = filtered.filter((lease) =>
     [lease.guestName, lease.roomName, lease.guestPhone].some((value) => value.toLowerCase().includes(search.trim().toLowerCase())),
   ).sort((first, second) => Number(needsPayment(second)) - Number(needsPayment(first))
@@ -68,6 +73,8 @@ export function LeasesPage() {
             <NativeSelect className="w-full sm:w-auto" aria-label="Lọc hợp đồng" value={filter} onChange={(event) => setFilter(event.target.value)}>
               <NativeSelectOption value="current">Đang theo dõi</NativeSelectOption>
               <NativeSelectOption value="due">Cần thu ({due.length})</NativeSelectOption>
+              <NativeSelectOption value="upcoming">Sắp đến kỳ ({upcoming.length})</NativeSelectOption>
+              <NativeSelectOption value="expiring">Sắp hết hạn ({expiring.length})</NativeSelectOption>
               <NativeSelectOption value="all">Tất cả hợp đồng</NativeSelectOption>
             </NativeSelect>
             <div className="relative col-span-2 sm:w-72">
@@ -79,7 +86,7 @@ export function LeasesPage() {
           <Panel>
             {!visible.length ? (
               <EmptyState title={filter === 'due' ? 'Không có kỳ cần thu' : 'Chưa có hợp đồng phù hợp'}
-                description={!canCreate ? 'Chọn Theo tháng hoặc Ngày và tháng khi thêm hoặc sửa phòng. Để tạo hợp đồng, bạn cần quyền vận hành tòa.'
+                description={!canCreate ? 'Để tạo hợp đồng, bạn cần quyền vận hành tòa có phòng đang hoạt động.'
                   : 'Chọn Tất cả hợp đồng để xem hoặc gia hạn cả hợp đồng đã kết thúc.'}
                 action={!canCreate && <Button variant="outline" asChild><Link to="/properties">Tòa & phòng</Link></Button>} />
             ) : (
@@ -97,12 +104,14 @@ export function LeasesPage() {
                         <div>{formatVND(lease.rent)}/tháng {lease.checkOut <= today && '· Hết hạn'}</div>
                       </div>
                       <div className="col-start-1 flex flex-wrap gap-2 md:col-start-auto">
+                        {expiresSoon(lease) && <Pill tone="amber">Hết hạn {formatDate(lastBillingDay(lease.checkOut))}</Pill>}
+                        {paymentSoon(lease) && <Pill tone="amber">Đến kỳ {formatDate(lease.nextDue!)}</Pill>}
                         {lease.dueCount > 0 && <Pill tone="amber">{lease.dueCount} kỳ từ {formatDate(lease.nextDue!)}</Pill>}
                         {lease.pendingCount > 0 && <Pill tone="blue">{lease.pendingCount} hóa đơn chưa xác nhận</Pill>}
                         {lease.unpaidCount > 0 && <Pill tone="red">
                           {lease.unpaidAmount ? `Chưa thu ${formatVND(lease.unpaidAmount)}` : 'Chờ tất toán'}
                         </Pill>}
-                        {!needsPayment(lease) && (lease.nextDue
+                        {!needsPayment(lease) && !paymentSoon(lease) && (lease.nextDue
                           ? <Pill tone="blue">Kỳ tới {formatDate(lease.nextDue)}</Pill>
                           : <Pill tone="green">Đã thu đủ</Pill>)}
                       </div>

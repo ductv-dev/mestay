@@ -3,6 +3,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, LockKeyhole, Plus } from 'luci
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { BookingDialog, type BookingDefaults } from '@/components/BookingDialog';
 import { LeaseEditor } from '@/components/LeaseForms';
+import { AppDialog } from '@/components/common/app-dialog';
 import { ChannelIcon } from '@/components/common/channel-icon';
 import { EmptyState, ErrorBlock, LoadingBlock } from '@/components/common/page';
 import { SyncStatus } from '@/components/common/sync-status';
@@ -31,6 +32,7 @@ export function CalendarPage() {
   const { data: properties = [] } = useProperties();
   const [dialog, setDialog] = useState<{ bookingId?: string; defaults?: BookingDefaults } | null>(null);
   const [lease, setLease] = useState<BookingDefaults | null>(null);
+  const [choice, setChoice] = useState<{ checkIn: string; roomId?: string; roomName?: string } | null>(null);
 
   // Khi đủ rộng, chia đều phần trống cho các cột ngày. Màn hình hẹp vẫn cuộn ngang.
   const viewport = useRef<HTMLDivElement | null>(null);
@@ -74,8 +76,8 @@ export function CalendarPage() {
         <Button
           size={isMobile ? 'icon-lg' : 'lg'}
           className="max-md:size-11"
-          onClick={() => setDialog({ defaults: { checkIn: from } })}
-          disabled={isLoading}
+          onClick={() => setChoice({ checkIn: from })}
+          disabled={isLoading || !data?.properties.some((property) => !property.readOnly && property.rooms.length)}
           aria-label="Tạo booking"
         >
           <Plus className="max-md:size-5" /> {!isMobile && 'Tạo booking'}
@@ -114,7 +116,7 @@ export function CalendarPage() {
           aria-label="Tòa"
         >
           <NativeSelectOption value="">Tất cả tòa</NativeSelectOption>
-          {properties.map((p) => (
+          {properties.filter((property) => property.isActive).map((p) => (
             <NativeSelectOption key={p.id} value={p.id}>
               {p.name}
             </NativeSelectOption>
@@ -197,9 +199,7 @@ export function CalendarPage() {
                           type="button"
                           title={`Tạo booking phòng ${room.name} ngày ${formatShortDate(d)}`}
                           disabled={property.readOnly}
-                          onClick={() => room.rentalMode === 'monthly'
-                            ? setLease({ roomId: room.id, checkIn: d })
-                            : setDialog({ defaults: { roomId: room.id, checkIn: d } })}
+                          onClick={() => setChoice({ roomId: room.id, roomName: property.name + ' · ' + room.name, checkIn: d })}
                           className={cn(
                             'shrink-0 border-r border-border/60 hover:bg-primary/10 disabled:hover:bg-transparent',
                             d === today ? 'bg-primary/5' : isWeekend(d) && 'bg-muted/40',
@@ -228,6 +228,19 @@ export function CalendarPage() {
         </Card>
       )}
 
+      {choice && (
+        <AppDialog open title="Chọn hình thức thuê" onClose={() => setChoice(null)}
+          description={[choice.roomName, formatDate(choice.checkIn)].filter(Boolean).join(' · ')}>
+          <div className="grid grid-cols-2 gap-3">
+            <Button size="lg" onClick={() => { setDialog({ defaults: choice }); setChoice(null); }}>Thuê ngày</Button>
+            <Button size="lg" variant="outline" onClick={() => { setLease(choice); setChoice(null); }}>Thuê tháng</Button>
+            <Button variant="ghost" className="col-span-2" onClick={() => {
+              setDialog({ defaults: { ...choice, kind: 'block' } });
+              setChoice(null);
+            }}><LockKeyhole /> Khóa phòng</Button>
+          </div>
+        </AppDialog>
+      )}
       {lease && <LeaseEditor defaults={lease} onClose={() => setLease(null)} />}
       <BookingDialog
         open={!!dialog}

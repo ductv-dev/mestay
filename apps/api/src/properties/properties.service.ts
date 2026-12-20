@@ -1,4 +1,7 @@
-import { and, asc, count, eq, isNull, properties, rooms, type Database } from '@mestay/db';
+import {
+  and, asc, bookings, count, eq, gt, isNull, leasePeriods, or, properties, rooms, userPropertyAccess, type Database,
+} from '@mestay/db';
+import { todayIso } from '@mestay/shared';
 import type {
   PropertyDetail,
   PropertySummary,
@@ -6,7 +9,8 @@ import type {
   propertyInputSchema,
   propertyUpdateSchema,
 } from '@mestay/shared';
-import { Inject, Injectable } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { occupying } from '../common/occupancy';
 import type { z } from 'zod';
 import { AccessService } from '../common/access.service';
 import { AuditService, diffRecords, snapshotOf } from '../common/audit.service';
@@ -63,7 +67,7 @@ export class PropertiesService {
       .from(properties)
       .leftJoin(rooms, and(eq(rooms.tenantId, user.tenantId), eq(rooms.propertyId, properties.id), eq(rooms.isActive, true)))
       .where(
-        and(eq(properties.tenantId, user.tenantId), this.access.propertyCondition(properties.id, scope)),
+        and(eq(properties.tenantId, user.tenantId), isNull(properties.deletedAt), this.access.propertyCondition(properties.id, scope)),
       )
       .groupBy(properties.id)
       .orderBy(asc(properties.sortOrder), asc(properties.name));
@@ -124,6 +128,34 @@ export class PropertiesService {
     }
   }
 
+  async remove(user: TenantUser, id: string) {
+    const { tenantId } = user;
+    await this.db.transaction(async (tx) => {
+      await this.access.assertPropertyAccess(user, id, 'write', tx);
+      const target = and(eq(properties.tenantId, tenantId), eq(properties.id, id), isNull(properties.deletedAt));
+      const [property] = await tx.select().from(properties).where(target).for('update');
+      if (!property) throw new NotFoundException('Không tìm thấy tòa');
+      const [pending] = await tx.select({ id: bookings.id }).from(bookings)
+        .leftJoin(leasePeriods, and(eq(leasePeriods.bookingId, bookings.id), eq(leasePeriods.tenantId, tenantId),
+          eq(leasePeriods.propertyId, id), isNull(leasePeriods.paidAt)))
+        .where(and(eq(bookings.tenantId, tenantId), eq(bookings.propertyId, id), occupying(),
+          or(gt(bookings.checkOut, todayIso()), eq(leasePeriods.bookingId, bookings.id)))).limit(1);
+      if (pending) throw new ConflictException('Tòa còn lịch đang ở, lịch sắp tới hoặc kỳ thuê chưa thu. Hãy xử lý trước hoặc tạm dừng tòa.');
+      const deletedAt = new Date();
+      await tx.update(properties).set({ deletedAt, isActive: false }).where(target);
+      const archived = await tx.update(rooms).set({ deletedAt, isActive: false })
+        .where(and(eq(rooms.tenantId, tenantId), eq(rooms.propertyId, id), isNull(rooms.deletedAt)))
+        .returning({ id: rooms.id, name: rooms.name });
+      const grants = await tx.delete(userPropertyAccess)
+        .where(and(eq(userPropertyAccess.tenantId, tenantId), eq(userPropertyAccess.propertyId, id)))
+        .returning({ userId: userPropertyAccess.userId, access: userPropertyAccess.access });
+      await this.audit.log(tx, user, {
+        action: 'delete', entityType: 'property', propertyId: id, entityId: id,
+        snapshot: { name: property.name, rooms: archived, grants },
+      });
+    });
+  }
+
   async update(user: TenantUser, id: string, input: Partial<z.output<typeof propertyUpdateSchema>>) {
     const before = await this.access.assertProperty(user, id, 'write');
     try {
@@ -131,8 +163,9 @@ export class PropertiesService {
         const [after] = await tx
           .update(properties)
           .set(input)
-          .where(and(eq(properties.id, id), eq(properties.tenantId, user.tenantId)))
+          .where(and(eq(properties.id, id), eq(properties.tenantId, user.tenantId), isNull(properties.deletedAt)))
           .returning();
+        if (!after) throw new NotFoundException('Không tìm thấy tòa');
         const changes = diffRecords(before, after!);
         if (changes) {
           await this.audit.log(tx, user, {
