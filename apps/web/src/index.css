@@ -6,6 +6,10 @@
 @custom-variant dark (&:is(.dark *));
 
 @media print {
+  /* Lề cố định để tính được chiều cao vùng in: Chrome tính vh theo cả tờ giấy, chưa trừ lề. */
+  @page {
+    margin: 10mm;
+  }
   body:has(> .invoice-print) {
     height: auto;
     overflow: visible !important;
@@ -16,7 +20,8 @@
   }
   body > .invoice-print {
     display: block;
-    max-height: 95vh;
+    /* Ảnh hóa đơn dài hơn tỉ lệ trang, nên giới hạn theo vùng in để không tràn sang trang 2. */
+    max-height: calc(100vh - 20mm - 2px);
     max-width: 100%;
     margin: auto;
     object-fit: contain;

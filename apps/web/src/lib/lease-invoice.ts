@@ -35,6 +35,7 @@ interface Translation {
   cleaning: string;
   refund: string;
   refunded: string;
+  footer: string;
   bank: string;
   account: string;
   beneficiary: string;
@@ -45,6 +46,7 @@ const translations: Record<InvoiceLanguage, Translation> = {
   vi: {
     deposit: 'Tiền cọc', depositUsed: 'Trừ tiền cọc', damage: 'Phụ phí hư hỏng', cleaning: 'Phụ phí vệ sinh',
     refund: 'Hoàn cho khách', refunded: 'Đã hoàn cho khách',
+    footer: 'Hóa đơn được tạo bằng ứng dụng MeStay · mestay.io.vn',
     credit: 'Trừ dư kỳ trước', remaining: 'Còn dư', forwarded: 'Chuyển kỳ sau', returned: 'Đã trả lại', retained: 'Chênh lệch',
     bank: 'Ngân hàng', account: 'Số tài khoản', beneficiary: 'Người thụ hưởng',
     title: 'Hóa đơn thuê phòng', guest: 'Người thuê', room: 'Phòng', period: 'Kỳ thuê', issued: 'Ngày lập',
@@ -56,6 +58,7 @@ const translations: Record<InvoiceLanguage, Translation> = {
   ru: {
     deposit: 'Залог', depositUsed: 'Зачёт залога', damage: 'Возмещение ущерба', cleaning: 'Дополнительная уборка',
     refund: 'К возврату', refunded: 'Возвращено арендатору',
+    footer: 'Счёт создан в приложении MeStay · mestay.io.vn',
     credit: 'Зачёт переплаты', remaining: 'Остаток переплаты', forwarded: 'Перенос на следующий период',
     returned: 'Возвращено', retained: 'Разница', bank: 'Банк', account: 'Номер счёта', beneficiary: 'Получатель',
     title: 'Счёт за аренду', guest: 'Арендатор', room: 'Номер', period: 'Период аренды', issued: 'Дата счёта',
@@ -68,6 +71,7 @@ const translations: Record<InvoiceLanguage, Translation> = {
   en: {
     deposit: 'Deposit', depositUsed: 'Deposit applied', damage: 'Damage charge', cleaning: 'Extra cleaning',
     refund: 'Refund due', refunded: 'Refunded',
+    footer: 'Invoice created with the MeStay app · mestay.io.vn',
     credit: 'Previous credit', remaining: 'Remaining credit', forwarded: 'Credit for next period', returned: 'Cash returned',
     retained: 'Overpayment accepted', bank: 'Bank', account: 'Account number', beneficiary: 'Beneficiary',
     title: 'Rental invoice', guest: 'Tenant', room: 'Room', period: 'Rental period', issued: 'Issue date',
@@ -80,6 +84,7 @@ const translations: Record<InvoiceLanguage, Translation> = {
   zh: {
     deposit: '押金', depositUsed: '押金抵扣', damage: '损坏赔偿', cleaning: '额外清洁费',
     refund: '应退金额', refunded: '已退款',
+    footer: '本账单由 MeStay 应用生成 · mestay.io.vn',
     credit: '上期余额抵扣', remaining: '剩余余额', forwarded: '结转下期', returned: '已退现金', retained: '已确认差额',
     bank: '银行', account: '银行账号', beneficiary: '收款人',
     title: '租房账单', guest: '租客', room: '房号', period: '租赁期间', issued: '开单日期',
@@ -91,6 +96,7 @@ const translations: Record<InvoiceLanguage, Translation> = {
   ko: {
     deposit: '보증금', depositUsed: '보증금 차감', damage: '파손 비용', cleaning: '추가 청소비',
     refund: '환불 금액', refunded: '환불 완료',
+    footer: 'MeStay 앱으로 작성된 청구서 · mestay.io.vn',
     credit: '이전 기간 잔액 차감', remaining: '잔액', forwarded: '다음 기간 이월', returned: '현금 반환', retained: '차액',
     bank: '은행', account: '계좌번호', beneficiary: '예금주',
     title: '월세 청구서', guest: '임차인', room: '호실', period: '임대 기간', issued: '발행일',
@@ -166,12 +172,32 @@ export function invoiceContent(period: LeasePeriod, language: InvoiceLanguage, a
     invoice.propertyName, `${labels.title} · ${invoice.number}`,
     ...details.map(([label, value]) => `${label}: ${value}`), '',
     ...charges.map(([label, value, formula]) => `${label}${formula ? ' (' + formula + ')' : ''}: ${value} VND`),
-    `${totalLabel}: ${amount}`, '', note,
+    `${totalLabel}: ${amount}`, '', note, '', labels.footer,
   ].join('\n');
-  return { title: labels.title, invoice, details, charges, amount, totalLabel, note, text };
+  return { title: labels.title, invoice, details, charges, amount, totalLabel, note, footer: labels.footer, text };
 }
 
-export function invoiceImage(content: ReturnType<typeof invoiceContent>) {
+/** Logo Home đã giải mã, sẵn để vẽ đồng bộ lên canvas. */
+export interface InvoiceLogo {
+  image: CanvasImageSource;
+  width: number;
+  height: number;
+}
+
+// Ảnh tải qua API có xác thực thành blob cùng nguồn, nên canvas không bị chặn xuất ảnh.
+export async function loadInvoiceLogo(blob: Blob): Promise<InvoiceLogo> {
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return { image, width: image.naturalWidth, height: image.naturalHeight };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export function invoiceImage(content: ReturnType<typeof invoiceContent>, logo?: InvoiceLogo) {
   const canvas = document.createElement('canvas');
   canvas.width = 1440;
   canvas.height = 5200;
@@ -209,9 +235,15 @@ export function invoiceImage(content: ReturnType<typeof invoiceContent>) {
   rect(0, canvas.height / 2, 'white');
   rect(0, 146, '#e6f5f1');
   rect(0, 9, accent);
-  write(content.title, 40, 73, 42, 480, ink, 700);
-  write('MeStay', 680, 70, 27, 145, accent, 700, 'right');
-  write(content.invoice.number, 40, 116, 22, 640, muted);
+  write(content.title, 40, 73, 42, logo ? 440 : 480, ink, 700);
+  if (logo?.width && logo.height) {
+    // Logo Home nằm gọn trong khung 160 × 104 ở góc phải phần đầu, giữ nguyên tỉ lệ.
+    const scale = Math.min(160 / logo.width, 104 / logo.height);
+    const width = logo.width * scale;
+    const height = logo.height * scale;
+    context.drawImage(logo.image, 680 - width, 77 - height / 2, width, height);
+  }
+  write(content.invoice.number, 40, 116, 22, logo ? 460 : 640, muted);
   let top = 197;
   for (const line of wrap(content.invoice.propertyName, 28, 640)) {
     write(line, 40, top, 28, 640, ink, 700);
@@ -246,9 +278,33 @@ export function invoiceImage(content: ReturnType<typeof invoiceContent>) {
     write(line, 40, top, 22, 640, muted);
     top += 30;
   }
+  top += 6;
+  rect(top, 1, '#d7e4e4', 40, 640);
+  top += 34;
+  write(content.footer, 360, top, 19, 640, muted, 400, 'center');
+  top += 6;
   const cropped = document.createElement('canvas');
   cropped.width = canvas.width;
   cropped.height = (top + 15) * 2;
   cropped.getContext('2d')!.drawImage(canvas, 0, 0);
-  return cropped;
+  const url = cropped.toDataURL('image/png');
+  // Safari trên iPhone giới hạn tổng bộ nhớ canvas và giải phóng chậm. Đổi ngôn ngữ nhiều lần
+  // có thể làm getContext trả null, nên thu canvas về 0 ngay khi đã lấy ảnh.
+  for (const item of [canvas, cropped]) {
+    item.width = 0;
+    item.height = 0;
+  }
+  return url;
+}
+
+// Đổi ảnh sang file đồng bộ: Safari chỉ mở bảng chia sẻ khi gọi ngay trong lần chạm, không chờ toBlob.
+export function dataUrlFile(url: string, name: string) {
+  const [header, data] = url.split(',');
+  const bytes = Uint8Array.from(atob(data!), (character) => character.charCodeAt(0));
+  return new File([bytes], name, { type: header!.slice(5, header!.indexOf(';')) });
+}
+
+// Trình duyệt nhúng trong Zalo, Facebook, Messenger… thường bỏ qua tải file và lệnh in.
+export function isInAppBrowser(userAgent = navigator.userAgent) {
+  return /Zalo|FBAN|FBAV|FB_IAB|Instagram|Line\//i.test(userAgent);
 }

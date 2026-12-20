@@ -1,7 +1,7 @@
 import type { LeasePeriod } from '@mestay/shared';
 import { expect, it } from 'vitest';
 import { formatBillingPeriod } from './format';
-import { invoiceContent } from './lease-invoice';
+import { dataUrlFile, invoiceContent, isInAppBrowser } from './lease-invoice';
 
 const period: LeasePeriod = {
   start: '2026-08-09', end: '2026-09-09', fullEnd: '2026-09-09', startMeter: 120, endMeter: 200,
@@ -26,6 +26,8 @@ it.each([
   expect(content.text).toContain('80 kWh');
   expect(content.charges[2]![1].replace(/\D/g, '')).toBe('100000');
   expect(content.amount.replace(/\D/g, '')).toBe('3360000');
+  expect(content.footer).toMatch(/MeStay.*mestay\.io\.vn$/);
+  expect(content.text.endsWith(content.footer)).toBe(true);
 });
 
 it('ẩn thông tin đối soát nội bộ trong bản khách nhận', () => {
@@ -60,6 +62,22 @@ it('chỉ in tài khoản được chọn, trừ dư kỳ trước và phân bi�
   expect(receipt.text).toContain('Cash 1,400,000 VND');
   expect(receipt.text).toContain('Cash returned 100,000 VND');
   expect(receipt.text).not.toMatch(/001234|PRIVATE/);
+});
+
+it('đổi ảnh data URL sang file để chia sẻ', async () => {
+  const file = dataUrlFile(`data:image/png;base64,${btoa('PNG\u0001\u00ff')}`, 'MS-0123-vi.png');
+  expect(file.name).toBe('MS-0123-vi.png');
+  expect(file.type).toBe('image/png');
+  expect([...new Uint8Array(await file.arrayBuffer())]).toEqual([80, 78, 71, 1, 255]);
+});
+
+it.each([
+  ['Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36 Zalo android/12100714', true],
+  ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Mobile/15E148 [FBAN/FBIOS;FBAV/490.0]', true],
+  ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Version/18.1 Mobile/15E148 Safari/604.1', false],
+  ['Mozilla/5.0 (Linux; Android 14; Pixel 9a) Chrome/131.0 Mobile Safari/537.36', false],
+])('nhận biết trình duyệt trong ứng dụng nhắn tin: %s', (userAgent, expected) => {
+  expect(isInAppBrowser(userAgent)).toBe(expected);
 });
 
 it('hóa đơn nhận phòng gồm tiền phòng kỳ đầu và tiền cọc, không tính điện nước', () => {

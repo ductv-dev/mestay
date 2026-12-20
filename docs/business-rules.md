@@ -110,7 +110,7 @@ Trong booking ngày hoặc **Sửa hợp đồng** tháng, người có quyền 
 
 ### Gửi hóa đơn và đối soát
 
-1. **Lập hóa đơn** sau khi nhập điện. Chọn tiếng Việt, Nga, Anh, Trung giản thể hoặc Hàn. Tải ảnh PNG, in hoặc lưu PDF, sao chép nội dung hoặc dùng nút chia sẻ nếu thiết bị hỗ trợ.
+1. **Lập hóa đơn** sau khi nhập điện. Chọn tiếng Việt, Nga, Anh, Trung giản thể hoặc Hàn. Tải ảnh PNG, in hoặc lưu PDF, sao chép nội dung hoặc dùng nút chia sẻ nếu thiết bị hỗ trợ. Ảnh hóa đơn in logo Home ở góc trên nếu chủ đã tải logo trong **Hồ sơ Home** (chưa có logo thì để trống). Cuối hóa đơn và bản sao chép có dòng ghi hóa đơn được tạo bằng ứng dụng MeStay kèm `mestay.io.vn`.
 2. Gửi hóa đơn cho khách qua ứng dụng nhắn tin, bấm **Đã gửi cho khách**. Khi khách phản hồi đồng ý, nhân viên bấm **Khách đã xác nhận → Chốt hóa đơn**. MeStay lưu thời điểm của từng bước. Sửa hóa đơn chưa thu sẽ tạo mã mới, cần gửi và xác nhận lại.
 3. Trong **Thuê tháng → Phương thức thu**, chủ chọn tòa rồi **Thêm phương thức** để đặt tên riêng hoặc lưu tài khoản nhận. Chuyển khoản bắt buộc có ngân hàng, số tài khoản và tên người thụ hưởng. Muốn thay tài khoản, ngừng dùng thông tin cũ rồi thêm mới. Hóa đơn đã thu giữ thông tin lúc thu. Khi xuất hóa đơn chưa thanh toán, người có quyền vận hành có thể chọn một tài khoản để in cho khách.
 4. **Thu tiền** cho phép chọn nhiều khoản trên cùng hóa đơn. Nhập số nhận từng khoản, thêm mã giao dịch hoặc ghi chú nếu cần. Chọn **Thêm khoản thu** để điền sẵn phần còn thiếu. Chỉ lưu khi tổng đã đủ. Tên người thu, tên nội bộ của phương thức và mã giao dịch chỉ hiển thị nội bộ. Nếu ghi nhầm, chọn **Hoàn tác đã thu** ở kỳ tương ứng. Nhật ký giữ lịch sử thay đổi.

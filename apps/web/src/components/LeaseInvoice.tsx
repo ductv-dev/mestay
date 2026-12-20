@@ -1,6 +1,7 @@
 import {
   availableCredit, INVOICE_LANGUAGES, type InvoiceLanguage, type LeaseDetail, type LeasePeriod,
 } from '@mestay/shared';
+import { useQuery } from '@tanstack/react-query';
 import { Copy, Download, Printer, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -8,11 +9,13 @@ import { toast } from 'sonner';
 import { ActionButton } from '@/components/common/action-button';
 import { AppDialog } from '@/components/common/app-dialog';
 import { FormField } from '@/components/common/form';
-import { ErrorBlock } from '@/components/common/page';
+import { ErrorBlock, Spinner } from '@/components/common/page';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { formatBillingPeriod } from '@/lib/format';
-import { invoiceContent, invoiceImage, languageNames } from '@/lib/lease-invoice';
+import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { dataUrlFile, invoiceContent, invoiceImage, isInAppBrowser, languageNames, loadInvoiceLogo } from '@/lib/lease-invoice';
 import { usePaymentOptions, useSaveLease } from '@/lib/queries';
 
 interface InvoiceProps {
@@ -32,18 +35,24 @@ export function InvoiceDialog({ lease, period, onClose }: InvoiceProps) {
   const accounts = options.data?.filter((option) => option.account) ?? [];
   const account = accounts.find((option) => option.id === optionId)?.account;
   const canSend = !lease.readOnly && !base.period.confirmedAt && !base.period.paidAt;
-  const { content, url, canvas } = useMemo(() => {
+  // Logo Home in ở đầu hóa đơn. Chờ tải xong (hoặc lỗi) rồi mới tạo ảnh để bản chia sẻ, tải về và in đều có logo.
+  const logoId = useAuth().user?.logoId ?? null;
+  const logo = useQuery({
+    queryKey: ['invoice-logo', logoId], enabled: !!logoId, retry: false, staleTime: Infinity,
+    queryFn: async ({ signal }) => loadInvoiceLogo(await api<Blob>('/images/' + logoId, { image: true, signal })),
+  });
+  const logoReady = !logoId || logo.status !== 'pending';
+  const { content, url } = useMemo(() => {
     const content = invoiceContent(base.period, language, account);
-    const canvas = invoiceImage(content);
-    return { content, canvas, url: canvas.toDataURL('image/png') };
-  }, [base, language, account]);
+    return { content, url: logoReady ? invoiceImage(content, logo.data) : undefined };
+  }, [base, language, account, logoReady, logo.data]);
   const filename = `${content.invoice.number}-${language}.png`;
 
   async function share() {
+    if (!url) return;
     try {
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve));
-      const files = blob ? [new File([blob], filename, { type: 'image/png' })] : [];
-      if (files.length && navigator.canShare?.({ files })) await navigator.share({ files });
+      const files = [dataUrlFile(url, filename)];
+      if (navigator.canShare?.({ files })) await navigator.share({ files });
       else await navigator.share({ text: content.text });
     } catch (error) {
       if (!(error instanceof Error && error.name === 'AbortError')) toast.error('Chưa chia sẻ được. Hãy tải ảnh để gửi.');
@@ -100,15 +109,22 @@ export function InvoiceDialog({ lease, period, onClose }: InvoiceProps) {
               </NativeSelect>
             </FormField>
           )}
-          <div className="flex flex-wrap gap-2">
+          {url ? <div className="flex flex-wrap gap-2">
             {typeof navigator.share === 'function' && <Button onClick={share}><Share2 /> Chia sẻ</Button>}
             <Button asChild variant="outline"><a href={url} download={filename}><Download /> Tải ảnh</a></Button>
             <Button variant="outline" onClick={() => window.print()}><Printer /> In / Lưu PDF</Button>
             <Button variant="outline" onClick={copy}><Copy /> Sao chép</Button>
-          </div>
+          </div> : <Spinner />}
+          {isInAppBrowser() && (
+            <p className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+              Trình duyệt trong ứng dụng nhắn tin thường không tải ảnh hoặc in được. Hãy nhấn giữ ảnh để lưu,
+              hoặc mở trang bằng Chrome hay Safari.
+            </p>
+          )}
           {canSend && <p className="text-xs text-muted-foreground">Gửi bản này qua ứng dụng nhắn tin của bạn, sau đó ghi nhận đã gửi. MeStay không tự gửi tin nhắn.</p>}
-          <img className="w-full rounded-lg border" lang={language} src={url} alt={content.text} />
-          {createPortal(<img className="invoice-print hidden" src={url} alt="" />, document.body)}
+          <p className="hidden text-xs text-muted-foreground pointer-coarse:block">Nhấn giữ ảnh hóa đơn để lưu vào thư viện ảnh.</p>
+          {url && <img className="w-full rounded-lg border" lang={language} src={url} alt={content.text} />}
+          {url && createPortal(<img className="invoice-print hidden" src={url} alt="" />, document.body)}
         </div>
       )}
     </AppDialog>
