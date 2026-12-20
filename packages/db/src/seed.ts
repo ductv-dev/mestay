@@ -50,7 +50,7 @@ async function upsertUser(
   },
 ) {
   const email = input.email.trim().toLowerCase();
-  const existing = await db.query.users.findFirst({ where: sql`lower(${users.email}) = ${email}` });
+  const existing = await db.query.users.findFirst({ where: sql`lower(${users.email}) = ${email} and ${users.deletedAt} is null` });
   if (existing) {
     console.log(`[seed] Tài khoản ${email} đã tồn tại, bỏ qua`);
     return existing;

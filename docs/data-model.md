@@ -29,10 +29,11 @@ Mọi bảng nghiệp vụ có `tenant_id` (xóa tenant thì xóa dây chuyền)
 `id, name, slug (unique), is_active, plan, room_limit, expires_at, settings (jsonb)`. Tenant bị khóa (`is_active=false`) thì không ai trong tenant đăng nhập được và iCal xuất bị tắt. `plan`, `room_limit`, `expires_at` để dành cho bán gói sau này.
 
 ### `users`
-`id, tenant_id (null với super_admin), email, password_hash (bcrypt), full_name, phone, role, is_active, failed_login_count, locked_until, password_changed_at, last_login_at`.
-- Email unique không phân biệt hoa thường (index trên `lower(email)`); API luôn lưu email chữ thường.
+`id, tenant_id (null với super_admin), email, password_hash (bcrypt), full_name, phone, role, is_active, deleted_at, session_version, failed_login_count, locked_until, password_changed_at, last_login_at`.
+- Email duy nhất không phân biệt hoa thường trên các dòng `deleted_at IS NULL`. API luôn lưu email chữ thường.
 - CHECK: `super_admin` ⇔ `tenant_id is null`.
-- Không xóa người dùng; khóa bằng `is_active=false` để giữ tên trong booking và nhật ký.
+- Khóa đặt `is_active=false`. Xóa mềm đặt thêm `deleted_at`, gỡ phân quyền tòa và giữ liên kết với booking và nhật ký. CHECK yêu cầu tài khoản đã xóa phải ngừng hoạt động.
+- JWT chứa phiên bản `session_version`. Tăng giá trị này để thu hồi mọi phiên cũ, kể cả token cấp trong cùng giây. Token trước migration có phiên bản mặc định 0.
 - `failed_login_count`, `locked_until`: khóa tạm sau nhiều lần sai mật khẩu ([quy tắc](business-rules.md#đăng-nhập-và-bảo-mật)).
 - `password_changed_at`: token phát hành trước thời điểm này bị từ chối.
 
@@ -137,6 +138,6 @@ Sự kiện iCal từ OTA không ghi được vì phòng đã có booking: `room
 4. Thứ Drizzle không biểu diễn được (EXCLUDE, trigger, extension, dữ liệu ban đầu) thì tạo migration rỗng: `pnpm --filter @mestay/db exec drizzle-kit generate --custom --name <tên>` rồi viết SQL tay.
 5. `pnpm db:migrate`. Production chạy tự động trước mỗi lần deploy (pre-deploy command của Railway).
 
-Các migration gồm `0000_init` (khởi tạo), `0001_constraints_and_seed` (chống trùng lịch, trigger nhật ký, 15 kênh bán), `0002_remove_booking_status` (bỏ trạng thái và tiền đã trả, chuyển booking đã hủy/không đến thành đã xóa), `0003_booking_request_id` (mã lần lưu booking), `0004_room_deletion` (xóa phòng), `0005_guard_deleted_rooms` (bảo vệ khi ghi lịch đồng thời), `0006_monthly_leases` (hình thức cho thuê, hợp đồng và kỳ thu), `0007_lease_invoices` (hóa đơn, xác nhận và đối soát) và `0008_lease_collections` (thu nhiều phương thức và chuyển dư). Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
+Các migration gồm `0000_init` (khởi tạo), `0001_constraints_and_seed` (chống trùng lịch, trigger nhật ký, 15 kênh bán), `0002_remove_booking_status` (bỏ trạng thái và tiền đã trả, chuyển booking đã hủy/không đến thành đã xóa), `0003_booking_request_id` (mã lần lưu booking), `0004_room_deletion` (xóa phòng), `0005_guard_deleted_rooms` (bảo vệ khi ghi lịch đồng thời), `0006_monthly_leases` (hình thức cho thuê, hợp đồng và kỳ thu), `0007_lease_invoices` (hóa đơn, xác nhận và đối soát) và `0008_lease_collections` (thu nhiều phương thức và chuyển dư). Migration `0009_admin_user_management` bổ sung xóa mềm người dùng và phiên bản đăng nhập. Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
 
 **Từ khi có dữ liệu thật trên production: không sửa migration đã chạy**; luôn thêm migration mới.

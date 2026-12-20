@@ -64,6 +64,13 @@
       "when": 1797701977958,
       "tag": "0008_lease_collections",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797733186933,
+      "tag": "0009_admin_user_management",
+      "breakpoints": true
     }
   ]
 }

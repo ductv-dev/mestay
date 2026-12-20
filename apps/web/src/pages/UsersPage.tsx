@@ -1,6 +1,6 @@
 import {
-  ROLE_LABELS, TENANT_ROLES, userInputSchema, userUpdateSchema,
-  type PropertyAccess, type TenantRole, type UserInput, type UserSummary, type UserUpdate,
+  ROLE_LABELS, TENANT_ROLES, adminUserInputSchema, adminUserUpdateSchema, userInputSchema, userUpdateSchema,
+  type AdminUserUpdate, type PropertyAccess, type TenantRole, type UserInput, type UserSummary,
 } from '@mestay/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus } from 'lucide-react';
@@ -98,35 +98,43 @@ export function UsersPage() {
           </ul>
         </Panel>
       )}
-      {dialog && <UserDialog employee={dialog === 'create' ? undefined : dialog} onClose={() => setDialog(null)} />}
+      {dialog && <UserDialog properties={properties.data ?? []} employee={dialog === 'create' ? undefined : dialog} onClose={() => setDialog(null)} />}
     </>
   );
 }
 
-function UserDialog({ employee, onClose }: { employee?: UserSummary; onClose: () => void }) {
+export function UserDialog({ employee, onClose, properties, tenant, lastOwner }: {
+  employee?: UserSummary;
+  onClose: () => void;
+  properties: { id: string; name: string }[];
+  tenant?: { id: string; name: string };
+  lastOwner?: boolean;
+}) {
   const qc = useQueryClient();
-  const { data: properties = [] } = useProperties();
+  const path = tenant ? `/admin/tenants/${tenant.id}/users` : '/users';
+  const updateSchema = tenant ? adminUserUpdateSchema : userUpdateSchema;
   const [form, setForm] = useState(() => ({
     fullName: employee?.fullName ?? '',
     email: employee?.email ?? '',
-    role: (employee?.role === 'manager' ? 'manager' : 'staff') as TenantRole,
+    role: (employee?.role ?? (tenant && !properties.length ? 'owner' : 'staff')) as TenantRole,
     propertyIds: employee?.propertyIds ?? [],
     viewPropertyIds: employee?.viewPropertyIds ?? [],
   }));
   const [password, setPassword] = useState('');
   const [validationError, setValidationError] = useState<string>();
   const save = useActionMutation({
-    mutationFn: (body: UserInput | UserUpdate) => employee
-      ? api(`/users/${employee.id}`, { method: 'PATCH', body })
-      : api('/users', { method: 'POST', body }),
+    mutationFn: (body: UserInput | AdminUserUpdate) => employee
+      ? api(`${path}/${employee.id}`, { method: 'PATCH', body })
+      : api(path, { method: 'POST', body }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: keys.users });
-      toast.success(employee ? 'Đã cập nhật nhân viên' : 'Đã tạo tài khoản');
+      await qc.invalidateQueries({ queryKey: tenant ? keys.adminUsers(tenant.id) : keys.users });
+      toast.success(employee ? 'Đã cập nhật tài khoản' : 'Đã tạo tài khoản');
       onClose();
     },
   });
 
-  const changed = useFormChanged(userUpdateSchema, form);
+  const fields = form.role === 'owner' ? { ...form, propertyIds: [], viewPropertyIds: [] } : form;
+  const changed = useFormChanged(updateSchema, fields);
   const missingProperty = form.role !== 'owner' && !form.propertyIds.length && !form.viewPropertyIds.length;
   const canSubmit = !missingProperty && (!employee || changed);
 
@@ -134,8 +142,8 @@ function UserDialog({ employee, onClose }: { employee?: UserSummary; onClose: ()
     e.preventDefault();
     if (save.isPending || !canSubmit) return;
     const result = employee
-      ? userUpdateSchema.safeParse(form)
-      : userInputSchema.safeParse({ ...form, password });
+      ? updateSchema.safeParse(fields)
+      : (tenant ? adminUserInputSchema : userInputSchema).safeParse({ ...fields, password });
     if (!result.success) {
       setValidationError(result.error.issues[0]?.message);
       return;
@@ -159,7 +167,8 @@ function UserDialog({ employee, onClose }: { employee?: UserSummary; onClose: ()
       open
       busy={save.isPending}
       onClose={onClose}
-      title={employee ? 'Sửa nhân viên' : 'Thêm nhân viên'}
+      title={tenant ? (employee ? 'Sửa người dùng' : 'Thêm người dùng') : (employee ? 'Sửa nhân viên' : 'Thêm nhân viên')}
+      description={tenant?.name}
       footer={
         <>
           <FormError message={validationError ?? (save.error ? errorMessage(save.error) : null)} />
@@ -184,11 +193,15 @@ function UserDialog({ employee, onClose }: { employee?: UserSummary; onClose: ()
         )}
         <FormField label="Vai trò">
           <NativeSelect value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as TenantRole })}>
-            {TENANT_ROLES.filter((r) => !employee || r !== 'owner').map((r) => (
+            {TENANT_ROLES.filter((r) => tenant || !employee || r !== 'owner').map((r) => (
               <NativeSelectOption key={r} value={r}>{ROLE_LABELS[r]}</NativeSelectOption>
             ))}
           </NativeSelect>
         </FormField>
+        {form.role === 'owner' && <p className="text-sm text-muted-foreground">Chủ đầu tư có toàn quyền trên mọi tòa của khách hàng này.</p>}
+        {lastOwner && form.role !== 'owner' && (
+          <p className="text-sm text-destructive">Sau khi đổi vai trò, khách hàng sẽ không còn chủ đầu tư đang hoạt động.</p>
+        )}
         {form.role !== 'owner' && (
           <fieldset className="space-y-2">
             <legend className="text-sm font-semibold">Tòa phụ trách</legend>

@@ -56,6 +56,12 @@
 | PATCH | `/users/:id/active` | owner | `{ isActive: boolean }` |
 | GET | `/admin/tenants` | super_admin | `TenantSummary[]` |
 | POST | `/admin/tenants` | super_admin | `tenantInputSchema` (tạo tenant kèm owner, bật sẵn kênh mặc định) |
+| GET | `/admin/tenants/:tenantId/users` | super_admin | `AdminUserDirectory` gồm danh sách tài khoản chưa xóa và danh sách tòa chỉ có ID, tên. Thời điểm khóa tạm `lockedUntil` có thể null. |
+| POST | `/admin/tenants/:tenantId/users` | super_admin | `adminUserInputSchema` gồm email, họ tên, mật khẩu, vai trò và phân công tòa. Trả `UserSummary`. |
+| PATCH | `/admin/tenants/:tenantId/users/:id` | super_admin | `adminUserUpdateSchema` gồm `email`, `fullName`, `role`, `propertyIds`, `viewPropertyIds`. Vai trò owner gửi hai mảng rỗng. Trả 204. |
+| PATCH | `/admin/tenants/:tenantId/users/:id/active` | super_admin | `{ isActive: boolean }` khóa hoặc mở khóa. Trả 204. |
+| POST | `/admin/tenants/:tenantId/users/:id/reset-password` | super_admin | `{ password: string }` từ 8 đến 128 ký tự, thu hồi phiên cũ. Trả 204. |
+| DELETE | `/admin/tenants/:tenantId/users/:id` | super_admin | Xóa mềm, thu hồi quyền và phiên. Trả 204. ID ngoài tenant hoặc đã xóa trả 404. |
 | GET | `/admin/channels` | super_admin | `SalesChannel[]` (cả kênh đã ẩn) |
 | POST | `/admin/channels` | super_admin | `salesChannelInputSchema` |
 | PATCH | `/admin/channels/:id` | super_admin | `salesChannelUpdateSchema` (không đổi được `code`) |

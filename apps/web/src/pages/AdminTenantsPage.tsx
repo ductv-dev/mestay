@@ -2,6 +2,7 @@ import type { TenantInput, TenantSummary } from '@mestay/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { Input } from '@/components/ui/input';
 import { AppDialog } from '@/components/common/app-dialog';
 import { DataTable, ErrorBlock, LoadingBlock, PageHeader, Panel, Pill } from '@/components/common/page';
@@ -49,7 +50,12 @@ export function AdminTenantsPage() {
             <tbody>
               {data.map((t) => (
                 <tr key={t.id}>
-                  <td className="font-medium">{t.name}</td>
+                  <td className="font-medium">
+                    {t.name}
+                    <Link className="block py-1 text-sm text-primary hover:underline" to={`/admin/users?tenantId=${t.id}`}>
+                      Người dùng
+                    </Link>
+                  </td>
                   <td className="text-muted-foreground max-sm:hidden">{t.slug}</td>
                   <td className="text-right tabular-nums">{t.propertyCount}</td>
                   <td className="text-right tabular-nums">{t.roomCount}</td>

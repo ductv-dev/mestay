@@ -1,12 +1,10 @@
-import { userInputSchema, userUpdateSchema, type UserUpdate } from '@mestay/shared';
+import { userActiveSchema, userInputSchema, userUpdateSchema, type UserUpdate } from '@mestay/shared';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { Roles, TenantUserParam } from '../common/decorators';
 import type { TenantUser } from '../common/request-user';
 import { ZodPipe } from '../common/zod.pipe';
 import { UsersService } from './users.service';
-
-const activeSchema = z.object({ isActive: z.boolean() });
 
 @Controller('users')
 @Roles('owner')
@@ -41,7 +39,7 @@ export class UsersController {
   setActive(
     @TenantUserParam() user: TenantUser,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodPipe(activeSchema)) body: z.output<typeof activeSchema>,
+    @Body(new ZodPipe(userActiveSchema)) body: z.output<typeof userActiveSchema>,
   ) {
     return this.service.setActive(user, id, body.isActive);
   }

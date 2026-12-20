@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { userUpdateSchema } from './schemas';
+import { adminUserInputSchema, adminUserUpdateSchema, resetPasswordSchema, userUpdateSchema } from './schemas';
 
 const propertyId = 'a03704c7-14e6-4108-bdaf-c53ed438ccc9';
 const employee = {
@@ -9,6 +9,28 @@ const employee = {
   propertyIds: [],
   viewPropertyIds: [propertyId],
 };
+
+describe('Quản trị người dùng theo khách hàng', () => {
+  const owner = { ...employee, role: 'owner', viewPropertyIds: [] };
+  it('cho phép sửa chủ đầu tư và phân quyền nhân viên', () => {
+    expect(adminUserUpdateSchema.parse(owner).role).toBe('owner');
+    expect(adminUserUpdateSchema.parse(employee).viewPropertyIds).toEqual([propertyId]);
+    expect(adminUserInputSchema.parse({ ...owner, password: 'temporary' }).propertyIds).toEqual([]);
+  });
+  it.each([
+    { ...owner, role: 'super_admin' }, { ...employee, role: 'owner' }, { ...employee, viewPropertyIds: [] },
+    { ...employee, propertyIds: [propertyId] }, { ...owner, tenantId: propertyId }, { ...employee, isActive: true },
+  ])('từ chối gán sai vai trò, phạm vi hoặc trường đặc quyền %j', (data) => {
+    expect(adminUserInputSchema.safeParse({ ...data, password: 'temporary' }).success).toBe(false);
+    expect(adminUserUpdateSchema.safeParse(data).success).toBe(false);
+  });
+  it('đặt lại mật khẩu bằng thao tác riêng', () => {
+    expect(adminUserUpdateSchema.safeParse({ ...owner, password: 'temporary' }).success).toBe(false);
+    expect(resetPasswordSchema.safeParse({ password: 'short' }).success).toBe(false);
+    expect(resetPasswordSchema.safeParse({ password: 'temporary', role: 'owner' }).success).toBe(false);
+    expect(resetPasswordSchema.safeParse({ password: 'temporary' }).success).toBe(true);
+  });
+});
 
 describe('Sửa nhân viên', () => {
   it('cho phép chỉ xem, chuẩn hóa thông tin và gộp tòa trùng', () => {

@@ -69,12 +69,14 @@ Anh không đồng ý mục nào thì sửa trực tiếp, thiết kế sẽ ch�
 |---|---|---|
 | id | uuid PK | |
 | tenant_id | uuid FK `tenants`, null | Null chỉ với `super_admin` |
-| email | text | Duy nhất theo `lower(email)` trên toàn hệ thống |
+| email | text | Duy nhất theo `lower(email)` với tài khoản chưa xóa |
 | password_hash | text | bcrypt |
 | full_name | text | |
 | phone | text, null | |
 | role | enum `user_role`: `super_admin`, `owner`, `manager`, `staff` | |
-| is_active | boolean | "Xóa nhân viên" = đặt false; không xóa hẳn để giữ tên trong lịch sử |
+| is_active | boolean | Đặt false để khóa tài khoản |
+| deleted_at | timestamptz, null | Xóa mềm để giữ tên trong lịch sử và giải phóng email |
+| session_version | int, mặc định 0 | Tăng để thu hồi các phiên đăng nhập cũ |
 | failed_login_count | int, mặc định 0 | S-02 |
 | locked_until | timestamptz, null | S-02: khóa tạm |
 | password_changed_at | timestamptz, null | Phiên tạo trước thời điểm này bị từ chối |

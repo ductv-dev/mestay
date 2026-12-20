@@ -96,8 +96,9 @@ export const users = pgTable(
     fullName: text('full_name').notNull(),
     phone: text('phone'),
     role: roleEnum('role').notNull(),
-    /** "Xóa nhân viên" = đặt false; không xóa hẳn để giữ tên trong booking và nhật ký. */
     isActive: boolean('is_active').notNull().default(true),
+    deletedAt: ts('deleted_at'),
+    sessionVersion: integer('session_version').notNull().default(0),
     failedLoginCount: integer('failed_login_count').notNull().default(0),
     lockedUntil: ts('locked_until'),
     /** Token phát hành trước thời điểm này bị từ chối (đổi mật khẩu = đăng xuất mọi nơi). */
@@ -106,7 +107,8 @@ export const users = pgTable(
     ...timestamps,
   },
   (t) => [
-    uniqueIndex('users_email_unique').on(sql`lower(${t.email})`),
+    uniqueIndex('users_email_unique').on(sql`lower(${t.email})`).where(sql`${t.deletedAt} is null`),
+    check('users_deleted_inactive', sql`${t.deletedAt} is null or not ${t.isActive}`),
     index('users_tenant_idx').on(t.tenantId),
     check(
       'users_tenant_role_check',

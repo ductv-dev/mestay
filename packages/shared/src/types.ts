@@ -404,6 +404,12 @@ export interface UserSummary {
   /** Tòa chỉ được xem. */
   viewPropertyIds: string[];
   lastLoginAt: string | null;
+  lockedUntil: string | null;
+}
+
+export interface AdminUserDirectory {
+  users: UserSummary[];
+  properties: { id: string; name: string }[];
 }
 
 export interface TenantSummary {

@@ -10,6 +10,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { accessScope, AuthProvider, useAuth } from '@/lib/auth';
 import { createQueryClient } from '@/lib/query-client';
 import { AdminTenantsPage } from '@/pages/AdminTenantsPage';
+import { AdminUsersPage } from '@/pages/AdminUsersPage';
 import { BookingsPage } from '@/pages/BookingsPage';
 import { CalendarPage } from '@/pages/CalendarPage';
 import { AdminChannelsPage, ChannelsPage } from '@/pages/ChannelsPage';
@@ -89,6 +90,7 @@ function App() {
         }
       >
         <Route path="tenants" element={<AdminTenantsPage />} />
+        <Route path="users" element={<AdminUsersPage />} />
         <Route path="channels" element={<AdminChannelsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

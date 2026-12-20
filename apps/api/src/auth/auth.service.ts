@@ -1,4 +1,4 @@
-import { and, count, eq, gt, loginAttempts, sql, tenants, users, type Database } from '@mestay/db';
+import { and, count, eq, gt, isNull, loginAttempts, sql, tenants, users, type Database } from '@mestay/db';
 import type { AuthUser, LoginInput, LoginResponse } from '@mestay/shared';
 import { HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -9,6 +9,7 @@ import type { RequestUser } from '../common/request-user';
 
 export interface JwtPayload {
   sub: string;
+  sessionVersion?: number;
   iat?: number;
 }
 
@@ -45,7 +46,7 @@ export class AuthService {
     }
 
     const user = await this.db.query.users.findFirst({
-      where: sql`lower(${users.email}) = ${email}`,
+      where: and(sql`lower(${users.email}) = ${email}`, isNull(users.deletedAt)),
       with: { tenant: true },
     });
     // So sánh mật khẩu kể cả khi không có user để tránh lộ thông tin qua thời gian phản hồi.
@@ -71,17 +72,20 @@ export class AuthService {
             lockedUntil:
               failed >= MAX_FAILED_LOGINS ? sql`now() + make_interval(mins => ${LOCK_MINUTES})` : undefined,
           })
-          .where(eq(users.id, user.id));
+          .where(and(eq(users.id, user.id), eq(users.sessionVersion, user.sessionVersion), isNull(users.deletedAt)));
       }
       throw new UnauthorizedException(INVALID);
     }
 
-    await this.recordAttempt(email, client, user.id, true);
-    await this.db
+    const [signedIn] = await this.db
       .update(users)
       .set({ lastLoginAt: sql`now()`, failedLoginCount: 0, lockedUntil: null })
-      .where(eq(users.id, user.id));
-    const payload: JwtPayload = { sub: user.id };
+      .where(and(eq(users.id, user.id), eq(users.sessionVersion, user.sessionVersion),
+        eq(users.isActive, true), isNull(users.deletedAt)))
+      .returning({ id: users.id });
+    if (!signedIn) throw new UnauthorizedException(INVALID);
+    await this.recordAttempt(email, client, user.id, true);
+    const payload: JwtPayload = { sub: user.id, sessionVersion: user.sessionVersion };
     return {
       accessToken: await this.jwt.signAsync(payload),
       user: await this.toAuthUser(user),
@@ -103,13 +107,14 @@ export class AuthService {
         role: users.role,
         fullName: users.fullName,
         isActive: users.isActive,
+        sessionVersion: users.sessionVersion,
         passwordChangedAt: users.passwordChangedAt,
         tenantActive: tenants.isActive,
       })
       .from(users)
       .leftJoin(tenants, eq(tenants.id, users.tenantId))
-      .where(eq(users.id, payload.sub));
-    if (!row || !row.isActive || row.tenantActive === false) return null;
+      .where(and(eq(users.id, payload.sub), isNull(users.deletedAt)));
+    if (!row || !row.isActive || row.tenantActive === false || (payload.sessionVersion ?? 0) !== row.sessionVersion) return null;
     // Token phát hành trước lần đổi mật khẩu gần nhất → hết hiệu lực.
     if (row.passwordChangedAt && payload.iat && payload.iat * 1000 < row.passwordChangedAt.getTime() - 1000) {
       return null;
@@ -119,7 +124,7 @@ export class AuthService {
 
   async me(userId: string): Promise<AuthUser> {
     const user = await this.db.query.users.findFirst({
-      where: eq(users.id, userId),
+      where: and(eq(users.id, userId), isNull(users.deletedAt), eq(users.isActive, true)),
       with: { tenant: true },
     });
     if (!user) throw new UnauthorizedException();

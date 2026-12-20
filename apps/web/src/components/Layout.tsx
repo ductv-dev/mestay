@@ -45,6 +45,7 @@ export function Layout() {
     user.role === 'super_admin'
       ? [
           { to: '/admin/tenants', label: 'Khách hàng', icon: ShieldCheck, mobileTab: true },
+          { to: '/admin/users', label: 'Người dùng', icon: Users, mobileTab: true },
           { to: '/admin/channels', label: 'Kênh bán', icon: Radio, mobileTab: true },
         ]
       : [

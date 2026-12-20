@@ -12,7 +12,7 @@ Mỗi phòng có số phòng, hình thức cho thuê và thông tin riêng (tầ
 
 | Vai trò | Thuộc tenant | Phạm vi tòa | Được làm |
 |---|---|---|---|
-| `super_admin` | Không | — | Chỉ trang quản trị hệ thống: xem/tạo tenant kèm tài khoản owner. Không truy cập dữ liệu nghiệp vụ |
+| `super_admin` | Không | — | Quản lý khách hàng, tài khoản thuộc từng khách hàng và danh mục kênh. Không truy cập lịch, hợp đồng, booking hoặc báo cáo của khách hàng |
 | `owner` (chủ đầu tư) | Có | Tất cả tòa | Mọi thứ trong tenant: tạo/sửa tòa, quản lý nhân viên, chọn kênh bán, xem và khôi phục booking đã xóa |
 | `manager` (quản lý tòa) | Có | Tòa được gán | Thêm/sửa phòng, kênh phòng đang bán, link iCal; booking |
 | `staff` (lễ tân) | Có | Tòa được gán | Xem lịch, tạo/sửa/xóa booking, đánh dấu đã khóa lịch kênh khác, đánh dấu đã xử lý cảnh báo |
@@ -29,6 +29,16 @@ Cài đặt:
 - Khóa user hoặc tenant có hiệu lực ngay ở request kế tiếp (guard tải lại user mỗi request).
 
 Chủ đầu tư vào **Nhân viên → Sửa và phân tòa** để sửa họ tên, email đăng nhập, chuyển giữa vai trò quản lý tòa và lễ tân, hoặc thay đổi quyền từng tòa. Chọn **Không** để thu hồi quyền tại tòa đó. **Chỉ xem** vẫn cho phép xem báo cáo doanh thu của tòa. Thao tác này giữ nguyên mật khẩu và trạng thái khóa tài khoản.
+
+### Quản trị tài khoản khách hàng
+
+Trong **Quản trị hệ thống → Người dùng**, chọn khách hàng hoặc mở liên kết **Người dùng** ngay trên dòng tương ứng ở trang **Khách hàng**. Tìm theo họ tên, email hoặc vai trò. Trang này chỉ hiển thị tài khoản thuộc khách hàng đã chọn và tên các tòa dùng để phân quyền.
+
+- **Thêm người dùng** hoặc **Sửa** cho phép gán chủ đầu tư, quản lý tòa hoặc lễ tân. Chủ đầu tư có quyền trên mọi tòa. Khi chuyển sang quản lý hay lễ tân, phải chọn ít nhất một tòa. Tài khoản quản trị hệ thống nằm ngoài phạm vi này.
+- **Khóa** chặn đăng nhập và thu hồi các phiên cũ. **Mở khóa** cho đăng nhập lại, đồng thời xóa khóa tạm do nhập sai mật khẩu. Nếu khách hàng đang tạm ngưng thì người dùng vẫn chưa thể đăng nhập.
+- **Đặt lại mật khẩu** yêu cầu nhập hai lần mật khẩu mới. Thao tác này thu hồi phiên, xóa khóa tạm và giữ nguyên trạng thái khóa thủ công. Gửi mật khẩu qua kênh riêng. Nhật ký chỉ ghi thao tác đặt lại, không lưu mật khẩu hay mã băm.
+- **Xóa** thu hồi quyền tòa và phiên đăng nhập, ẩn tài khoản khỏi danh sách và giải phóng email. Booking và nhật ký vẫn giữ liên kết với tài khoản cũ. Tạo lại cùng email sẽ có ID mới.
+- Khi khóa, xóa hoặc đổi vai trò của chủ đầu tư đang hoạt động cuối cùng, giao diện cảnh báo trước khi lưu. Quản trị hệ thống vẫn có thể tạo chủ mới trong mục **Người dùng**.
 
 ## Xóa phòng
 
@@ -162,7 +172,7 @@ Ba lớp:
 - Một IP sai quá **20 lần trong 15 phút** → chặn đăng nhập từ IP đó (429), chống dò mật khẩu nhiều tài khoản.
 - Mọi lần đăng nhập ghi vào `login_attempts`.
 - IP lấy từ header `CF-Connecting-IP` (Cloudflare) nếu có, không thì `req.ip`. Header này giả được nếu gọi thẳng domain Railway; chỉ ảnh hưởng giới hạn theo IP, khóa theo tài khoản vẫn có hiệu lực.
-- Đổi mật khẩu (đặt `password_changed_at`) làm mọi token cũ hết hiệu lực. **Chưa có** API đổi mật khẩu, refresh token, rate limit chung, helmet.
+- Đặt lại mật khẩu, đổi vai trò hoặc email, khóa và xóa tài khoản làm token cũ hết hiệu lực bằng `session_version`. Mở khóa không khôi phục phiên cũ. Chưa có chức năng tự đổi mật khẩu hoặc làm mới token.
 - Mỗi request ghi IP và trình duyệt vào nhật ký thao tác.
 
 ## Đồng bộ iCal (viết sẵn, đang tắt)

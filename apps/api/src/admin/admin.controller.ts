@@ -4,7 +4,9 @@ import { Body, Controller, Get, Inject, Post } from '@nestjs/common';
 import { ChannelsService } from '../channels/channels.service';
 import bcrypt from 'bcryptjs';
 import type { z } from 'zod';
-import { Roles } from '../common/decorators';
+import { AuditService } from '../common/audit.service';
+import { CurrentUser, Roles } from '../common/decorators';
+import type { RequestUser } from '../common/request-user';
 import { rethrowPgError } from '../common/pg-errors';
 import { ZodPipe } from '../common/zod.pipe';
 import { DB } from '../db/db.module';
@@ -16,6 +18,7 @@ export class AdminController {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly channels: ChannelsService,
+    private readonly audit: AuditService,
   ) {}
 
   @Get()
@@ -38,20 +41,28 @@ export class AdminController {
 
   /** Tạo khách hàng mới kèm tài khoản chủ đầu tư. */
   @Post()
-  async create(@Body(new ZodPipe(tenantInputSchema)) body: z.output<typeof tenantInputSchema>) {
+  async create(@CurrentUser() actor: RequestUser, @Body(new ZodPipe(tenantInputSchema)) body: z.output<typeof tenantInputSchema>) {
     const passwordHash = await bcrypt.hash(body.owner.password, 10);
     try {
       return await this.db.transaction(async (tx) => {
         const [tenant] = await tx.insert(tenants).values({ name: body.name, slug: body.slug }).returning();
-        await tx.insert(users).values({
+        const [owner] = await tx.insert(users).values({
           tenantId: tenant!.id,
           email: body.owner.email,
           fullName: body.owner.fullName,
           role: 'owner',
           passwordHash,
-        });
+        }).returning({ id: users.id });
         await this.channels.enableDefaults(tx, tenant!.id);
-        return tenant!;
+        const admin = { ...actor, tenantId: tenant!.id };
+        await this.audit.log(tx, admin, {
+          action: 'create', entityType: 'tenant', entityId: tenant!.id, snapshot: { name: body.name, slug: body.slug },
+        });
+        await this.audit.log(tx, admin, {
+          action: 'create', entityType: 'user', entityId: owner!.id,
+          snapshot: { fullName: body.owner.fullName, email: body.owner.email, role: 'owner' },
+        });
+        return { ...tenant!, createdAt: tenant!.createdAt.toISOString(), updatedAt: tenant!.updatedAt.toISOString() };
       });
     } catch (e) {
       rethrowPgError(e, { unique: 'Mã khách hàng hoặc email đã tồn tại' });

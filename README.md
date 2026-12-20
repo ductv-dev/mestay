@@ -46,7 +46,7 @@ Lệnh khác:
 
 | Vai trò | Quyền |
 |---|---|
-| `super_admin` | Quản trị hệ thống: tạo/xem khách hàng (`/admin/tenants`), không thuộc tenant nào |
+| `super_admin` | Quản trị hệ thống, quản lý khách hàng (`/admin/tenants`), người dùng theo khách hàng (`/admin/users`) và danh mục kênh |
 | `owner` | Chủ đầu tư: toàn quyền mọi tòa của mình, quản lý nhân viên |
 | `manager` | Quản lý tòa: chỉ các tòa được gán; thêm phòng, kết nối kênh, booking |
 | `staff` | Lễ tân: chỉ các tòa được gán; xem lịch, tạo/sửa booking |

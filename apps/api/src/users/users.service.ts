@@ -1,23 +1,37 @@
 import {
   and,
   asc,
+  authSessions,
   eq,
   inArray,
+  isNull,
   properties,
   sql,
+  tenants,
   userPropertyAccess,
   users,
   type Database,
   type DbExecutor,
 } from '@mestay/db';
-import type { UserSummary, UserUpdate, userInputSchema } from '@mestay/shared';
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { AdminUserDirectory, AdminUserUpdate, UserSummary, userInputSchema } from '@mestay/shared';
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import type { z } from 'zod';
 import { AuditService, diffRecords } from '../common/audit.service';
 import { rethrowPgError } from '../common/pg-errors';
-import type { TenantUser } from '../common/request-user';
+import type { RequestUser, TenantUser } from '../common/request-user';
 import { DB } from '../db/db.module';
+
+function userTarget(user: TenantUser, id: string) {
+  return and(eq(users.id, id), eq(users.tenantId, user.tenantId), isNull(users.deletedAt));
+}
+
+const nextSessionVersion = sql`${users.sessionVersion} + 1`;
+
+async function revokeSessions(tx: DbExecutor, id: string) {
+  await tx.update(authSessions).set({ revokedAt: new Date() })
+    .where(and(eq(authSessions.userId, id), isNull(authSessions.revokedAt)));
+}
 
 @Injectable()
 export class UsersService {
@@ -25,6 +39,22 @@ export class UsersService {
     @Inject(DB) private readonly db: Database,
     private readonly audit: AuditService,
   ) {}
+
+  async adminScope(actor: RequestUser, tenantId: string): Promise<TenantUser> {
+    if (actor.role !== 'super_admin' || actor.tenantId !== null) throw new ForbiddenException();
+    const [tenant] = await this.db.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, tenantId));
+    if (!tenant) throw new NotFoundException('Không tìm thấy khách hàng');
+    return { ...actor, tenantId };
+  }
+
+  async directory(user: TenantUser): Promise<AdminUserDirectory> {
+    const [accounts, buildings] = await Promise.all([
+      this.list(user),
+      this.db.select({ id: properties.id, name: properties.name }).from(properties)
+        .where(eq(properties.tenantId, user.tenantId)).orderBy(asc(properties.name)),
+    ]);
+    return { users: accounts, properties: buildings };
+  }
 
   async list(user: TenantUser): Promise<UserSummary[]> {
     const rows = await this.db
@@ -35,6 +65,7 @@ export class UsersService {
         role: users.role,
         isActive: users.isActive,
         lastLoginAt: users.lastLoginAt,
+        lockedUntil: users.lockedUntil,
         propertyIds: sql<string[]>`coalesce(array_agg(${userPropertyAccess.propertyId}) filter (where ${userPropertyAccess.access} = 'edit'), '{}')`,
         viewPropertyIds: sql<string[]>`coalesce(array_agg(${userPropertyAccess.propertyId}) filter (where ${userPropertyAccess.access} = 'view'), '{}')`,
       })
@@ -43,10 +74,12 @@ export class UsersService {
         eq(userPropertyAccess.userId, users.id),
         eq(userPropertyAccess.tenantId, user.tenantId),
       ))
-      .where(eq(users.tenantId, user.tenantId))
+      .where(and(eq(users.tenantId, user.tenantId), isNull(users.deletedAt)))
       .groupBy(users.id)
       .orderBy(asc(users.fullName));
-    return rows.map((r) => ({ ...r, lastLoginAt: r.lastLoginAt?.toISOString() ?? null }));
+    return rows.map((row) => ({
+      ...row, lastLoginAt: row.lastLoginAt?.toISOString() ?? null, lockedUntil: row.lockedUntil?.toISOString() ?? null,
+    }));
   }
 
   private async assignProperties(
@@ -107,8 +140,8 @@ export class UsersService {
     }
   }
 
-  async update(user: TenantUser, id: string, input: UserUpdate) {
-    const target = and(eq(users.id, id), eq(users.tenantId, user.tenantId));
+  async update(user: TenantUser, id: string, input: AdminUserUpdate) {
+    const target = userTarget(user, id);
     const grants = and(eq(userPropertyAccess.userId, id), eq(userPropertyAccess.tenantId, user.tenantId));
     try {
       await this.db.transaction(async (tx) => {
@@ -119,7 +152,7 @@ export class UsersService {
           .where(target)
           .for('update');
         if (!employee) throw new NotFoundException('Không tìm thấy nhân viên');
-        if (employee.role === 'owner' || id === user.id) {
+        if (id === user.id || (user.role !== 'super_admin' && (employee.role === 'owner' || input.role === 'owner'))) {
           throw new BadRequestException('Không thể sửa tài khoản chủ đầu tư tại đây');
         }
         const current = await tx
@@ -135,10 +168,12 @@ export class UsersService {
         const changes = diffRecords(before, input);
         if (!changes) return;
         const { email, fullName, role, propertyIds, viewPropertyIds } = input;
-        await tx.update(users).set({ fullName, email, role }).where(target);
+        const revoke = !!changes.email || !!changes.role;
+        await tx.update(users).set({ fullName, email, role, sessionVersion: revoke ? nextSessionVersion : undefined }).where(target);
+        if (revoke) await revokeSessions(tx, id);
         if (changes.propertyIds || changes.viewPropertyIds) {
           await tx.delete(userPropertyAccess).where(grants);
-          await this.assignProperties(tx, user.tenantId, id, propertyIds, viewPropertyIds);
+          if (role !== 'owner') await this.assignProperties(tx, user.tenantId, id, propertyIds, viewPropertyIds);
         }
         await this.audit.log(tx, user, { action: 'update', entityType: 'user', entityId: id, changes });
       });
@@ -150,17 +185,48 @@ export class UsersService {
   async setActive(user: TenantUser, id: string, isActive: boolean) {
     if (id === user.id) throw new BadRequestException('Không thể tự khóa tài khoản của mình');
     await this.db.transaction(async (tx) => {
-      const [row] = await tx
-        .update(users)
-        .set({ isActive })
-        .where(and(eq(users.id, id), eq(users.tenantId, user.tenantId)))
-        .returning({ id: users.id });
+      const target = userTarget(user, id);
+      const [row] = await tx.select({
+        isActive: users.isActive, lockedUntil: users.lockedUntil, failedLoginCount: users.failedLoginCount,
+      }).from(users).where(target).for('update');
       if (!row) throw new NotFoundException('Không tìm thấy người dùng');
+      const fields = { isActive, lockedUntil: null, failedLoginCount: 0 };
+      const changes = diffRecords(row, fields);
+      if (!changes) return;
+      await tx.update(users).set({ ...fields, sessionVersion: nextSessionVersion }).where(target);
+      await revokeSessions(tx, id);
+      await this.audit.log(tx, user, { action: 'update', entityType: 'user', entityId: id, changes });
+    });
+  }
+
+  async resetPassword(user: TenantUser, id: string, password: string) {
+    if (user.role !== 'super_admin') throw new ForbiddenException();
+    const passwordHash = await bcrypt.hash(password, 10);
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx.update(users).set({
+        passwordHash, passwordChangedAt: new Date(), failedLoginCount: 0, lockedUntil: null, sessionVersion: nextSessionVersion,
+      }).where(userTarget(user, id)).returning({ id: users.id });
+      if (!row) throw new NotFoundException('Không tìm thấy người dùng');
+      await revokeSessions(tx, id);
       await this.audit.log(tx, user, {
-        action: 'update',
-        entityType: 'user',
-        entityId: id,
-        changes: { isActive: [!isActive, isActive] },
+        action: 'update', entityType: 'user', entityId: id, snapshot: { action: 'resetPassword' },
+      });
+    });
+  }
+
+  async remove(user: TenantUser, id: string) {
+    if (user.role !== 'super_admin') throw new ForbiddenException();
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx.update(users).set({
+        isActive: false, deletedAt: new Date(), sessionVersion: nextSessionVersion,
+      }).where(userTarget(user, id)).returning({ fullName: users.fullName, email: users.email, role: users.role });
+      if (!row) throw new NotFoundException('Không tìm thấy người dùng');
+      await revokeSessions(tx, id);
+      const grants = await tx.delete(userPropertyAccess)
+        .where(and(eq(userPropertyAccess.tenantId, user.tenantId), eq(userPropertyAccess.userId, id)))
+        .returning({ propertyId: userPropertyAccess.propertyId, access: userPropertyAccess.access });
+      await this.audit.log(tx, user, {
+        action: 'delete', entityType: 'user', entityId: id, snapshot: { ...row, grants },
       });
     });
   }

@@ -410,6 +410,22 @@ export const userUpdateSchema = z.strictObject({
 });
 export type UserUpdate = z.infer<typeof userUpdateSchema>;
 
+const validUserGrants = (input: Pick<z.output<typeof userInputSchema>, 'role' | 'propertyIds' | 'viewPropertyIds'>) =>
+  input.role === 'owner'
+    ? !input.propertyIds.length && !input.viewPropertyIds.length
+    : input.propertyIds.length + input.viewPropertyIds.length > 0 &&
+      !input.propertyIds.some((id) => input.viewPropertyIds.includes(id));
+const grantMessage = 'Chủ đầu tư có quyền trên mọi tòa. Nhân viên cần ít nhất một tòa và mỗi tòa chỉ có một mức quyền.';
+export const adminUserInputSchema = userInputSchema.strict().refine(validUserGrants, grantMessage);
+export const adminUserUpdateSchema = z.strictObject({
+  ...userUpdateSchema.shape,
+  role: userInputSchema.shape.role,
+}).refine(validUserGrants, grantMessage);
+export type AdminUserUpdate = z.infer<typeof adminUserUpdateSchema>;
+export const userActiveSchema = z.strictObject({ isActive: z.boolean() });
+export const resetPasswordSchema = z.strictObject({ password: userInputSchema.shape.password });
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
 export const deletedBookingsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
