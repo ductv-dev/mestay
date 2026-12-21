@@ -50,7 +50,9 @@ import { rethrowPgError } from '../common/pg-errors';
 import type { TenantUser } from '../common/request-user';
 import { channelRefColumns, ChannelsService, toChannelRef } from '../channels/channels.service';
 import { DB } from '../db/db.module';
-import { linkDocuments } from '../images/links';
+import { linkDocuments, residentsForUpdate, retireBookingImages, visibleResidents, withoutDocuments } from '../images/links';
+import { ImageCleanup } from '../images/image-cleanup.service';
+import { occupying } from '../common/occupancy';
 import { hhmm } from '../properties/properties.service';
 
 const MAX_LIST = 1000;
@@ -137,7 +139,7 @@ export function toBooking(r: BookingRow): Booking {
   };
 }
 
-export { occupying } from '../common/occupancy';
+export { occupying };
 
 type CreateInput = z.output<typeof bookingInputSchema>;
 type UpdateInput = Partial<z.output<typeof bookingUpdateSchema>>;
@@ -175,6 +177,7 @@ export class BookingsService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly channels: ChannelsService,
+    private readonly cleanup: ImageCleanup,
   ) {}
 
   /** Truy vấn booking kèm tên tòa/phòng/kênh/người nhập, có lọc theo tenant và phạm vi tòa. */
@@ -280,7 +283,7 @@ export class BookingsService {
       ))
       : [];
     return {
-      ...booking, readOnly, residents: profile?.residents,
+      ...booking, readOnly, residents: profile ? visibleResidents(profile.residents, booking.checkOut) : undefined,
       closures: closures.map(
         (c): BookingClosure => ({
           channel: toChannelRef(c.channel)!,
@@ -399,6 +402,10 @@ export class BookingsService {
       checkOut,
     );
 
+    if (patch.residents || current.residents.length) {
+      patch.residents = residentsForUpdate(current, checkOut, patch.residents ?? current.residents);
+    }
+    let removed = 0;
     try {
       await this.db.transaction(async (tx) => {
         const [after] = await tx
@@ -423,7 +430,7 @@ export class BookingsService {
           .returning();
         if (!after) throw new ConflictException(STALE_VERSION);
 
-        await linkDocuments(tx, user, after, current);
+        removed = await linkDocuments(tx, user, after, current);
         const changes = diffRecords(current, after);
         if (!changes && !requestId) return;
         if (changes && (changes.roomId || changes.checkIn || changes.checkOut || changes.channelId)) {
@@ -436,38 +443,48 @@ export class BookingsService {
           entityId: id,
           propertyId: after.propertyId,
           changes,
+          snapshot: removed ? { removedDocuments: removed } : undefined,
         });
       });
     } catch (e) {
       rethrowPgError(e, { unique: DUPLICATE_REF });
     }
+    if (removed) void this.cleanup.run();
     return this.detail(user, id);
   }
 
-  /** Xóa mềm (cũng là hủy booking): ẩn khỏi lịch và báo cáo, nhả phòng, chủ đầu tư khôi phục được. */
+  /** Xóa mềm booking để khôi phục được lịch. Ảnh giấy tờ bị gỡ vĩnh viễn. */
   async remove(user: TenantUser, id: string, reason: string | null | undefined) {
     const current = await this.loadForWrite(user, id);
     if (current.kind === 'monthly') throw new BadRequestException(USE_LEASE);
-    await this.db.transaction(async (tx) => {
-      await tx
+    const removed = await this.db.transaction(async (tx) => {
+      await this.access.assertPropertyAccess(user, current.propertyId, 'write', tx);
+      const [deleted] = await tx
         .update(bookings)
         .set({
+          residents: withoutDocuments(current.residents),
           deletedAt: sql`now()`,
           deletedById: user.id,
           deleteReason: reason ?? null,
           updatedById: user.id,
           version: sql`${bookings.version} + 1`,
         })
-        .where(eq(bookings.id, id));
+        .where(and(eq(bookings.id, id), eq(bookings.tenantId, user.tenantId),
+          eq(bookings.propertyId, current.propertyId), eq(bookings.version, current.version), occupying()))
+        .returning({ id: bookings.id });
+      if (!deleted) throw new ConflictException(STALE_VERSION);
+      const count = await retireBookingImages(tx, current);
       await this.audit.log(tx, user, {
         action: 'delete',
         entityType: 'booking',
         entityId: id,
         propertyId: current.propertyId,
         changes: reason ? { deleteReason: [null, reason] } : null,
-        snapshot: snapshotOf(current),
+        snapshot: { ...snapshotOf(current), removedDocuments: count },
       });
+      return count;
     });
+    if (removed) void this.cleanup.run();
   }
 
   async restore(user: TenantUser, id: string): Promise<BookingDetail> {
@@ -477,17 +494,23 @@ export class BookingsService {
       .where(and(eq(bookings.id, id), eq(bookings.tenantId, user.tenantId), isNotNull(bookings.deletedAt)));
     if (!current) throw new NotFoundException('Không tìm thấy booking đã xóa');
     try {
-      await this.db.transaction(async (tx) => {
-        await tx
+      const removed = await this.db.transaction(async (tx) => {
+        await this.access.assertPropertyAccess(user, current.propertyId, 'write', tx);
+        const [restored] = await tx
           .update(bookings)
           .set({
+            residents: withoutDocuments(current.residents),
             deletedAt: null,
             deletedById: null,
             deleteReason: null,
             updatedById: user.id,
             version: sql`${bookings.version} + 1`,
           })
-          .where(eq(bookings.id, id));
+          .where(and(eq(bookings.id, id), eq(bookings.tenantId, user.tenantId),
+            eq(bookings.propertyId, current.propertyId), eq(bookings.version, current.version), isNotNull(bookings.deletedAt)))
+          .returning({ id: bookings.id });
+        if (!restored) throw new ConflictException(STALE_VERSION);
+        const count = await retireBookingImages(tx, current);
         await this.audit.log(tx, user, {
           action: 'restore',
           entityType: 'booking',
@@ -495,7 +518,9 @@ export class BookingsService {
           propertyId: current.propertyId,
           changes: { deletedAt: [current.deletedAt?.toISOString() ?? null, null] },
         });
+        return count;
       });
+      if (removed) void this.cleanup.run();
     } catch (e) {
       rethrowPgError(e, {
         overlap: 'Không khôi phục được: phòng đã có booking khác trong khoảng ngày này',

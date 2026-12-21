@@ -55,7 +55,7 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
   async function cancelLease() {
     const reason = await confirm({
       title: 'Hủy hợp đồng thuê tháng?',
-      description: 'Phòng sẽ được mở lại trên lịch. Chủ đầu tư có thể khôi phục trong Booking đã xóa.',
+      description: 'Phòng sẽ được mở lại. Ảnh giấy tờ của khách sẽ bị xóa vĩnh viễn. Chủ có thể khôi phục hợp đồng trong Booking đã xóa và tải lại ảnh.',
       confirmText: 'Hủy hợp đồng', destructive: true, reason: true,
     });
     if (reason === null) return;

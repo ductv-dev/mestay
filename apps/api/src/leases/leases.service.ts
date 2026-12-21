@@ -15,7 +15,8 @@ import { AuditService, diffRecords, snapshotOf } from '../common/audit.service';
 import { rethrowPgError } from '../common/pg-errors';
 import type { TenantUser } from '../common/request-user';
 import { DB } from '../db/db.module';
-import { linkDocuments } from '../images/links';
+import { linkDocuments, residentsForUpdate, retireBookingImages, visibleResidents, withoutDocuments } from '../images/links';
+import { ImageCleanup } from '../images/image-cleanup.service';
 import { readPaymentOptions } from './payment-options.service';
 
 type Period = typeof leasePeriods.$inferSelect;
@@ -235,6 +236,7 @@ export class LeasesService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly bookingsService: BookingsService,
+    private readonly cleanup: ImageCleanup,
   ) {}
 
   async list(user: TenantUser): Promise<LeaseSummary[]> {
@@ -329,7 +331,8 @@ export class LeasesService {
     const depositHeld = heldDeposit(periods, lease.externalDeposit);
     return {
       id, propertyId: booking.propertyId, roomName, propertyName, version: booking.version, readOnly: viewOnly,
-      canExtend: !viewOnly && active && propertyActive, residents: viewOnly ? undefined : booking.residents,
+      canExtend: !viewOnly && active && propertyActive,
+      residents: viewOnly ? undefined : visibleResidents(booking.residents, booking.checkOut),
       roomId: booking.roomId, checkIn: booking.checkIn, checkOut: booking.checkOut,
       advanceFrom: lease.advanceFrom, depositHeld,
       contact: {
@@ -390,8 +393,9 @@ export class LeasesService {
 
   async change(user: TenantUser, id: string, change: LeaseChange) {
     const filter = await this.access.propertyScope(user);
+    let removed = 0;
     try {
-      return await this.db.transaction(async (tx) => {
+      const result = await this.db.transaction(async (tx) => {
         const { booking, lease, periods, active, propertyActive, propertyName, roomName } = await this.load(tx, user, id, filter, true);
         const { propertyId, tenantId } = booking;
         await this.access.assertPropertyAccess(user, propertyId, 'write', tx);
@@ -551,12 +555,19 @@ export class LeasesService {
             break;
           }
         }
+        if (change.action === 'cancel') {
+          patch.residents = withoutDocuments(booking.residents);
+        } else if (patch.residents || (patch.checkOut && booking.residents.length)) {
+          patch.residents = residentsForUpdate(booking, patch.checkOut ?? booking.checkOut, patch.residents ?? booking.residents);
+        }
         const [after] = await tx.update(bookings).set(patch).where(and(
           eq(bookings.id, id), eq(bookings.tenantId, tenantId), eq(bookings.propertyId, propertyId), occupying(),
         )).returning();
-        if (patch.residents) await linkDocuments(tx, user, after!, booking);
+        if (change.action === 'cancel') removed = await retireBookingImages(tx, booking);
+        else if (patch.residents) removed = await linkDocuments(tx, user, after!, booking);
         if (patch.checkIn || patch.checkOut) await this.bookingsService.rebuildClosures(tx, after!);
         const snapshot = snapshotOf(change);
+        if (removed) snapshot.removedDocuments = removed;
         if (removedPeriods.length) snapshot.removedPeriods = removedPeriods.map(snapshotOf);
         await this.audit.log(tx, user, {
           action: change.action === 'cancel' ? 'delete' : 'update',
@@ -564,6 +575,8 @@ export class LeasesService {
         });
         return { id };
       });
+      if (removed) void this.cleanup.run();
+      return result;
     } catch (error) {
       rethrowPgError(error);
     }

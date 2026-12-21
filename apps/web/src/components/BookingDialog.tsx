@@ -352,7 +352,8 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
     if (!bookingId || busy) return;
     const reason = await confirm({
       title: isBlock ? 'Mở khóa phòng?' : 'Xóa booking này?',
-      description: 'Phòng sẽ được mở lại. Booking ẩn khỏi lịch và báo cáo; chủ đầu tư vẫn xem lại và khôi phục được.',
+      description: isBlock ? 'Phòng sẽ được mở lại trên lịch.'
+        : 'Phòng sẽ được mở lại. Ảnh giấy tờ của khách sẽ bị xóa vĩnh viễn. Chủ có thể khôi phục booking và tải lại ảnh.',
       confirmText: 'Xóa',
       destructive: true,
       reason: true,
@@ -709,6 +710,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
               </>
             )}
             {!isBlock && !readOnly && <ResidentFields residents={form.residents} names={[form.guestName]}
+              checkOut={form.checkOut}
               propertyId={roomProperty?.id ?? booking?.propertyId}
               onChange={(value) => set('residents', value)} />}
             <FormField label="Ghi chú" htmlFor="b-notes" error={errors.notes} className="col-span-2">
@@ -767,6 +769,7 @@ const FIELD_LABELS: Record<string, string> = {
   totalAmount: 'Tổng tiền',
   notes: 'Ghi chú',
   residents: 'Số hồ sơ lưu trú',
+  documentCount: 'Số ảnh giấy tờ',
   externalRef: 'Mã đặt phòng',
   arrivalTime: 'Giờ đến',
   deleteReason: 'Lý do xóa',

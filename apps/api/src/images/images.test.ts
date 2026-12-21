@@ -96,7 +96,7 @@ describe('Ảnh riêng tư', () => {
   it('từ chối gắn trùng, đổi loại và dùng ảnh không thuộc bản nháp hợp lệ', async () => {
     const person: Resident = { name: 'A', type: 'vietnamese', registeredOn: null, registeredUntil: null,
       documents: { idFront: 'img' } };
-    const stay = { id: 'stay', propertyId: 'property', residents: [person] };
+    const stay = { id: 'stay', propertyId: 'property', residents: [person], checkOut: '2100-01-01' };
     const db = { update: vi.fn().mockReturnThis(), set: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(), returning: vi.fn().mockResolvedValue([]) };
     const tx = db as unknown as DbExecutor;

@@ -6,6 +6,13 @@ export function lastBillingDay(endExclusive: string) {
   return addDays(endExclusive, -1);
 }
 
+export const DOCUMENT_RETENTION_MONTHS = 6;
+
+/** Ngày đầu tiên phải gỡ ảnh, tính từ ngày trả phòng theo tháng lịch. */
+export function documentExpiry(checkOut: string) {
+  return addLeaseMonths(checkOut, DOCUMENT_RETENTION_MONTHS);
+}
+
 export function addLeaseMonths(start: string, months: number, anchorDay = Number(start.slice(8))) {
   if (months === 0) return start;
   const monthIndex = Number(start.slice(5, 7)) - 1 + months;

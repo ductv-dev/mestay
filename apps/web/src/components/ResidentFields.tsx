@@ -1,7 +1,10 @@
-import { documentKinds, STAY_NOTICE_DAYS, type DocumentKind, type Resident } from '@mestay/shared';
+import {
+  documentExpiry, documentKinds, isValidIsoDate, STAY_NOTICE_DAYS, todayIso, type DocumentKind, type Resident,
+} from '@mestay/shared';
 import { Plus, Trash2 } from 'lucide-react';
 import { FormField } from '@/components/common/form';
 import { ImageField, ImageViewer } from '@/components/common/image-field';
+import { formatDate } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -20,12 +23,14 @@ export function ResidentDocuments({ person }: { person: Resident }) {
   </div>;
 }
 
-export function ResidentFields({ residents, names, onChange, propertyId }: {
+export function ResidentFields({ residents, names, onChange, propertyId, checkOut }: {
+  checkOut: string;
   propertyId?: string;
   residents: Resident[];
   names: string[];
   onChange: (value: Resident[]) => void;
 }) {
+  const expiry = isValidIsoDate(checkOut) ? documentExpiry(checkOut) : null;
   const nextName = names.find((name) => name.trim() && !residents.some((person) => person.name === name)) ?? '';
   return (
     <section className="col-span-full min-w-0 space-y-3 border-t pt-4">
@@ -71,7 +76,9 @@ export function ResidentFields({ residents, names, onChange, propertyId }: {
               <Input type="date" min={registeredOn ?? undefined} value={registeredUntil ?? ''}
                 onChange={(event) => update({ ...person, registeredUntil: event.target.value || null })} />
             </FormField>
-            {propertyId ? <>
+            {expiry && expiry <= todayIso() ? (
+              <p className="col-span-full text-xs text-muted-foreground">Đã hết hạn lưu ảnh giấy tờ ngày {formatDate(expiry)}.</p>
+            ) : propertyId ? <>
               {documentKinds.filter((kind) => person.documents?.[kind] || foreign === (kind === 'visa' || kind === 'passport'))
                 .map((kind) => <ImageField key={kind} label={documentLabels[kind]} target={{ kind, propertyId }}
                   value={person.documents?.[kind]} onChange={(id) => {
@@ -81,7 +88,8 @@ export function ResidentFields({ residents, names, onChange, propertyId }: {
                     update({ ...person, documents });
                   }} />)}
               <p className="col-span-full text-xs text-muted-foreground">
-                Ảnh riêng tư · JPG, PNG hoặc WebP, tối đa 8 MB mỗi ảnh. Thay đổi có hiệu lực khi lưu hồ sơ.
+                JPG, PNG hoặc WebP, tối đa 8 MB mỗi ảnh. Ảnh cũ bị xóa khi lưu thay đổi.
+                {expiry && <> Ảnh tự xóa ngày {formatDate(expiry)}, sau 6 tháng kể từ ngày trả phòng.</>}
               </p>
             </> : <p className="col-span-full text-xs text-muted-foreground">Chọn phòng trước khi tải giấy tờ lên.</p>}
             <Button type="button" variant="ghost" className="w-fit text-destructive"

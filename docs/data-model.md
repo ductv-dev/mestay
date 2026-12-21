@@ -32,7 +32,9 @@ Mọi bảng nghiệp vụ có `tenant_id` (xóa tenant thì xóa dây chuyền)
 
 Mỗi ảnh có UUID riêng, `tenant_id`, `created_by_id`, `created_at`, loại `kind`, kho `backend` và trạng thái `state`. Giấy tờ có thêm `property_id` và khi lưu xong có `booking_id`. Tệp WebP lưu tại `<tenant_id>/<id>.webp` trong kho riêng tư. PostgreSQL chỉ lưu siêu dữ liệu.
 
-Bản nháp `draft` được chuyển thành `linked` trong giao dịch gắn UUID vào `tenants.logo_id` hoặc `bookings.residents[].documents`. Khi thay hoặc gỡ, ảnh cũ chuyển thành `retired` để chặn đọc ngay và xóa tệp ở đợt dọn tiếp theo.
+Bản nháp `draft` được chuyển thành `linked` trong giao dịch gắn UUID vào `tenants.logo_id` hoặc `bookings.residents[].documents`. Khi thay hoặc gỡ ảnh, xóa booking hoặc hủy hợp đồng, API chuyển ảnh sang `retired` cùng giao dịch gỡ liên kết rồi bắt đầu xóa tệp sau khi commit. Dòng `retired` chỉ bị xóa sau khi kho xác nhận đã xóa tệp.
+
+Tác vụ `ImageCleanup` cũng xử lý booking đã xóa từ phiên bản cũ và ảnh hết hạn sau 6 tháng kể từ ngày trả phòng. Tác vụ khóa dòng booking, kiểm tra cùng tenant và tòa, chỉ bỏ `documents`, tăng phiên bản và ghi nhật ký hệ thống. Không ghi nội dung giấy tờ vào nhật ký.
 
 ### `users`
 `id, tenant_id (null với super_admin), email, password_hash (bcrypt), full_name, phone, role, is_active, deleted_at, session_version, failed_login_count, locked_until, password_changed_at, last_login_at`.

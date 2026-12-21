@@ -1,9 +1,8 @@
 import { and, bookings, eq, or, privateImages as images, sql, type Database } from '@mestay/db';
-import { imageUploadSchema, MAX_IMAGE_BYTES, type ImageUpload } from '@mestay/shared';
+import { documentExpiry, imageUploadSchema, MAX_IMAGE_BYTES, todayIso, type ImageUpload } from '@mestay/shared';
 import {
-  BadRequestException, Controller, ForbiddenException, Get, Header, Inject, Logger, NotFoundException,
+  BadRequestException, Controller, ForbiddenException, Get, Header, Inject, NotFoundException,
   Param, ParseUUIDPipe, Post, Query, StreamableFile, UploadedFile, UseInterceptors,
-  type OnModuleDestroy, type OnModuleInit,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AccessService } from '../common/access.service';
@@ -16,12 +15,10 @@ import { DB } from '../db/db.module';
 import { ImageStorage, normalizeImage } from './image-storage';
 
 const expired = sql`${images.createdAt} <= now() - interval '24 hours'`;
-const expiredDraft = and(eq(images.state, 'draft'), expired);
-const disposable = or(eq(images.state, 'retired'), expiredDraft);
 
 @Controller('images')
 @DuringHomeSetup()
-export class ImagesController implements OnModuleInit, OnModuleDestroy {
+export class ImagesController {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly access: AccessService,
@@ -77,50 +74,12 @@ export class ImagesController implements OnModuleInit, OnModuleDestroy {
       if (image.state === 'linked') {
         if (!image.bookingId) throw missing();
         const booking = await this.db.query.bookings.findFirst({
-          columns: { id: true }, where: and(eq(bookings.tenantId, user.tenantId),
+          columns: { checkOut: true }, where: and(eq(bookings.tenantId, user.tenantId),
             eq(bookings.id, image.bookingId), eq(bookings.propertyId, image.propertyId), occupying()),
         });
-        if (!booking) throw missing();
+        if (!booking || documentExpiry(booking.checkOut) <= todayIso()) throw missing();
       }
     } else if (image.state === 'draft' && user.role !== 'owner') throw missing();
     return new StreamableFile(await this.storage.read(image), { type: 'image/webp' });
-  }
-
-  private timer?: NodeJS.Timeout;
-  private cleaning = false;
-
-  onModuleInit() {
-    this.timer = setInterval(() => void this.cleanup(), 5 * 60_000);
-    this.timer.unref();
-  }
-
-  onModuleDestroy() { clearInterval(this.timer); }
-
-  // Chỉ dọn rác kỹ thuật. Việc gỡ ảnh khỏi hồ sơ đã được ghi nhật ký khi lưu.
-  private async cleanup() {
-    if (this.cleaning) return;
-    this.cleaning = true;
-    try {
-      const rows = await this.db.select().from(images).where(disposable).limit(100);
-      for (const row of rows) {
-        try {
-          const target = and(eq(images.tenantId, row.tenantId), eq(images.id, row.id));
-          // Nếu hồ sơ vừa kịp lưu, không được xóa tệp đang được dùng.
-          if (row.state === 'draft') {
-            const retired = await this.db.update(images).set({ state: 'retired' })
-              .where(and(target, expiredDraft)).returning({ id: images.id });
-            if (!retired.length) continue;
-          }
-          await this.storage.remove(row);
-          await this.db.delete(images).where(and(target, eq(images.state, 'retired')));
-        } catch {
-          Logger.warn('Chưa dọn được ảnh, sẽ thử lại ở lần sau', 'Images');
-        }
-      }
-    } catch {
-      Logger.warn('Không đọc được danh sách ảnh cần dọn', 'Images');
-    } finally {
-      this.cleaning = false;
-    }
   }
 }

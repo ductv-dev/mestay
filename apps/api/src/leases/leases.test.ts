@@ -15,7 +15,7 @@ const bill = {
 } satisfies LeaseChange;
 
 function setup() {
-  const booking = { id: 'booking', propertyId: 'property', tenantId: user.tenantId, version: 3,
+  const booking = { id: 'booking', propertyId: 'property', tenantId: user.tenantId, version: 3, residents: [],
     checkIn: '2020-01-31', checkOut: '2020-03-31', adults: 2 };
   const lease = { bookingId: booking.id, propertyId: booking.propertyId, tenantId: user.tenantId,
     initialMeter: 300, anchorDay: 31, ...prices };
@@ -36,11 +36,27 @@ function setup() {
   };
   const audit = { log: vi.fn() };
   const bookings = { rebuildClosures: vi.fn() };
-  const args = [db, access, audit, bookings] as unknown as ConstructorParameters<typeof LeasesService>;
-  return { service: new LeasesService(...args), access, audit, tx, periods, booking, lease, bookings };
+  const cleanup = { run: vi.fn() };
+  const args = [db, access, audit, bookings, cleanup] as unknown as ConstructorParameters<typeof LeasesService>;
+  return { service: new LeasesService(...args), access, audit, tx, periods, booking, lease, bookings, cleanup };
 }
 
 describe('Hợp đồng thuê tháng', () => {
+  it('chỉ gỡ giấy tờ khi hủy hợp đồng thành công, không để mã ảnh trong nhật ký', async () => {
+    const { service, booking, periods, tx, cleanup, audit } = setup();
+    const person = { name: 'An', type: 'vietnamese', registeredOn: null, registeredUntil: null };
+    Object.assign(booking, { residents: [{ ...person, documents: { idFront: 'image-secret' } }] });
+    const cancel = { action: 'cancel', reason: 'Nhập nhầm', version: 3 } satisfies LeaseChange;
+    await expect(service.change(user, 'booking', cancel)).rejects.toThrow(ConflictException);
+    expect(cleanup.run).not.toHaveBeenCalled();
+    for (const period of periods) period.total = null;
+    await service.change(user, 'booking', cancel);
+    expect(tx.set).toHaveBeenCalledWith(expect.objectContaining({ residents: [person], deletedAt: expect.any(Date) }));
+    expect(tx.set).toHaveBeenCalledWith({ state: 'retired' });
+    expect(cleanup.run).toHaveBeenCalledOnce();
+    expect(JSON.stringify(audit.log.mock.calls[0]![2])).not.toContain('image-secret');
+  });
+
   it('tòa tạm dừng vẫn xử lý hóa đơn nhưng không gia hạn, tòa đã xóa không cho ghi', async () => {
     const { service, tx, booking, lease } = setup();
     const row = { booking, lease, active: true, propertyActive: false };

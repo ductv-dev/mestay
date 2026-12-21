@@ -28,6 +28,9 @@ import {
 } from '@nestjs/common';
 import { ENV, type Env } from '../config/env';
 import { DB, SQL_CLIENT } from '../db/db.module';
+import { AuditService, systemActor } from '../common/audit.service';
+import { ImageCleanup } from '../images/image-cleanup.service';
+import { retireBookingImages, withoutDocuments } from '../images/links';
 import { NotificationService } from '../notifications/notification.service';
 import { classifyEvent } from './classify';
 import { parseIcs, type IcsEvent } from './ical.parser';
@@ -73,6 +76,8 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
     @Inject(SQL_CLIENT) private readonly client: SqlClient,
     @Inject(ENV) private readonly env: Env,
     private readonly notifier: NotificationService,
+    private readonly audit: AuditService,
+    private readonly cleanup: ImageCleanup,
   ) {}
 
   onApplicationBootstrap() {
@@ -197,7 +202,8 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
   private async upsertEvent(feed: FeedRow, event: IcsEvent, result: FeedSyncResult) {
     const kind = classifyEvent(feed.channelCode, event.summary);
     const existing = await this.db.query.bookings.findFirst({
-      where: and(eq(bookings.icalFeedId, feed.id), eq(bookings.externalUid, event.uid)),
+      where: and(eq(bookings.tenantId, feed.tenantId), eq(bookings.propertyId, feed.propertyId),
+        eq(bookings.icalFeedId, feed.id), eq(bookings.externalUid, event.uid)),
     });
 
     try {
@@ -209,15 +215,26 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
           (existing.deletedAt !== null && existing.deletedById === null) ||
           existing.externalSummary !== event.summary;
         if (!changed) return;
-        await this.db
-          .update(bookings)
-          .set({
+        const restoring = existing.deletedAt !== null && existing.deletedById === null;
+        const removed = await this.db.transaction(async (tx) => {
+          const [updated] = await tx.update(bookings).set({
             checkIn: event.start,
             checkOut: event.end,
             externalSummary: event.summary,
-            ...(existing.deletedById === null ? { deletedAt: null, deleteReason: null } : {}),
-          })
-          .where(eq(bookings.id, existing.id));
+            version: sql`${bookings.version} + 1`,
+            ...(restoring ? { deletedAt: null, deleteReason: null, residents: withoutDocuments(existing.residents) } : {}),
+          }).where(and(eq(bookings.id, existing.id), eq(bookings.version, existing.version),
+            eq(bookings.tenantId, feed.tenantId), eq(bookings.propertyId, feed.propertyId),
+            eq(bookings.icalFeedId, feed.id))).returning({ id: bookings.id });
+          if (!updated) return 0;
+          const count = restoring ? await retireBookingImages(tx, existing) : 0;
+          await this.audit.log(tx, systemActor(feed.tenantId), {
+            action: restoring ? 'restore' : 'update', entityType: 'booking', entityId: existing.id,
+            propertyId: feed.propertyId, snapshot: { source: 'ical', removedDocuments: count },
+          });
+          return count;
+        });
+        if (removed) void this.cleanup.run();
         result.updated++;
       } else {
         await this.db.insert(bookings).values({
@@ -312,18 +329,34 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
   private async cancelRemoved(feed: FeedRow, events: IcsEvent[], today: string): Promise<number> {
     const uids = events.map((e) => e.uid);
     const conditions = [
+      eq(bookings.tenantId, feed.tenantId),
+      eq(bookings.propertyId, feed.propertyId),
       eq(bookings.icalFeedId, feed.id),
       isNull(bookings.deletedAt),
       gte(bookings.checkOut, addDays(today, 1)),
     ];
     if (uids.length) conditions.push(notInArray(bookings.externalUid, uids));
-    const cancelled = await this.db
-      .update(bookings)
-      .set({ deletedAt: sql`now()`, deleteReason: `Đã hủy trên ${feed.channelName}` })
-      .where(and(...conditions))
-      .returning({ id: bookings.id });
+    const cancelled = await this.db.transaction(async (tx) => {
+      const rows = await tx.select({
+        id: bookings.id, tenantId: bookings.tenantId, propertyId: bookings.propertyId, residents: bookings.residents,
+      }).from(bookings).where(and(...conditions)).for('update');
+      for (const row of rows) {
+        await tx.update(bookings).set({
+          deletedAt: sql`now()`, deleteReason: `Đã hủy trên ${feed.channelName}`,
+          residents: withoutDocuments(row.residents), version: sql`${bookings.version} + 1`,
+        }).where(and(eq(bookings.id, row.id), eq(bookings.tenantId, feed.tenantId), eq(bookings.propertyId, feed.propertyId)));
+        const count = await retireBookingImages(tx, row);
+        await this.audit.log(tx, systemActor(feed.tenantId), {
+          action: 'delete', entityType: 'booking', entityId: row.id, propertyId: feed.propertyId,
+          snapshot: { source: 'ical', removedDocuments: count },
+        });
+      }
+      return rows.length;
+    });
+    if (cancelled) void this.cleanup.run();
 
     const openConflicts = [
+      eq(syncConflicts.tenantId, feed.tenantId),
       eq(syncConflicts.icalFeedId, feed.id),
       isNull(syncConflicts.resolvedAt),
     ];
@@ -332,7 +365,7 @@ export class IcalSyncService implements OnApplicationBootstrap, OnApplicationShu
       .update(syncConflicts)
       .set({ resolvedAt: sql`now()` })
       .where(and(...openConflicts));
-    return cancelled.length;
+    return cancelled;
   }
 }
 

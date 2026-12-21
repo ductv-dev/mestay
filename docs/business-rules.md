@@ -66,7 +66,12 @@ Chủ đầu tư vào **Tòa & phòng → chọn tòa → menu ⋯ của phòng 
 
 Mỗi người có thể lưu ảnh CCCD hai mặt hoặc hộ chiếu và visa. Chủ và người có quyền vận hành tại tòa được xem, tải lên, thay và gỡ ảnh. Lưu booking hoặc hợp đồng để áp dụng. Đóng biểu mẫu mà không lưu sẽ giữ nguyên ảnh cũ. Nhân viên chỉ xem và Super Admin không được mở giấy tờ.
 
-Ảnh đi theo booking khi chuyển tòa. Xóa mềm booking sẽ chặn xem ảnh, khôi phục booking sẽ cho phép truy cập lại theo quyền hiện tại. Khi trả phòng, giấy tờ vẫn thuộc hồ sơ khách cho đến khi người có quyền gỡ ảnh.
+Ảnh đi theo booking khi chuyển tòa. Các quy tắc sau áp dụng cho từng ảnh CCCD, hộ chiếu và visa.
+
+- Khi thay hoặc gỡ ảnh, ảnh cũ bị chặn đọc ngay sau khi lưu và được đưa đi xóa khỏi kho. Logo cũng tuân theo quy tắc này.
+- Xóa booking ngày, hủy hợp đồng tháng hoặc hủy qua iCal sẽ xóa vĩnh viễn các ảnh giấy tờ. Khôi phục lịch giữ lại thông tin lưu trú bằng chữ. Cần tải lại ảnh nếu vẫn còn trong hạn lưu.
+- Với lượt thuê kết thúc bình thường hoặc trả sớm, ảnh tự hết hạn từ 0 giờ Việt Nam vào ngày tròn **6 tháng lịch sau ngày trả phòng**. Nếu tháng đích thiếu ngày, lấy ngày cuối tháng. Ví dụ trả ngày 31/08/2026 thì ảnh hết hạn ngày 28/02/2027. Gia hạn trước mốc này dời hạn lưu theo ngày trả mới. Gia hạn muộn không khôi phục ảnh đã hết hạn.
+- Chỉ xóa ảnh, giữ hồ sơ khách dạng chữ, các mốc nhắc hạn, hóa đơn và lịch sử thanh toán. Logo dùng chung của Home không phụ thuộc ngày khách trả phòng.
 
 Trong booking ngày hoặc **Sửa hợp đồng** tháng, người có quyền vận hành tòa dùng **Thêm hồ sơ lưu trú** để khai báo riêng từng người. Với khách Việt Nam, nhập ngày đăng ký và hạn tạm trú. Với khách nước ngoài, nhập số visa, ngày hết hạn visa, ngày đăng ký và hạn lưu trú. Cập nhật ngày mới khi gia hạn hoặc đăng ký lại. Hồ sơ và nhắc hạn giấy tờ chỉ hiện cho người có quyền vận hành tòa.
 

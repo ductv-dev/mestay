@@ -275,7 +275,7 @@ export function LeaseEditor({ lease, defaults, onClose }: {
         {term.fields}
       </>}
       <ContactFields contact={contact} update={setContact} />
-      <ResidentFields residents={residents} onChange={setResidents}
+      <ResidentFields residents={residents} onChange={setResidents} checkOut={term.end}
         propertyId={base?.propertyId ?? rooms.data?.find((p) => p.rooms.some((r) => r.id === roomId))?.id}
         names={[contact.guestName, ...contact.occupants.map((person) => person.name)]} />
       <div className="space-y-3 border-t pt-4">

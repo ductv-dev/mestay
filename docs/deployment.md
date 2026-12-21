@@ -42,7 +42,9 @@ Kiểm tra lúc khởi động trong [`apps/api/src/config/env.ts`](../apps/api/
    | `R2_SECRET_ACCESS_KEY` | Secret Access Key tương ứng |
 
 3. Chạy migration 0012 trước khi khởi động bản API mới. API từ chối cấu hình R2 thiếu biến. Nếu thiếu cả bốn, production trả 503 cho thao tác lưu ảnh, các chức năng khác vẫn hoạt động. Chỉ môi trường phát triển và kiểm thử mới được lưu tại `apps/api/.private-images` hoặc đường dẫn `LOCAL_IMAGE_DIR`. Dùng ảnh giả để thử. Đổi cấu hình không tự chuyển ảnh cũ giữa các kho.
-4. Kiểm tra bằng ảnh mẫu. Đăng nhập với chủ, lưu logo và giấy tờ, mở lại sau khi tải trang. Kiểm tra tài khoản chỉ xem bị từ chối khi mở giấy tờ. Gỡ ảnh và lưu, kiểm tra URL API cũ trả 404. Máy chủ dọn ảnh đã gỡ và bản nháp quá 24 giờ theo đợt 5 phút, thử lại nếu kho tạm lỗi. Tránh đặt quy tắc hết hạn chung cho bucket vì có thể xóa ảnh đang sử dụng.
+4. Kiểm tra bằng ảnh mẫu. Đăng nhập với chủ, lưu logo và giấy tờ, mở lại sau khi tải trang. Kiểm tra tài khoản chỉ xem bị từ chối khi mở giấy tờ. Gỡ ảnh và lưu, kiểm tra URL API cũ trả 404 và tệp biến mất khỏi R2.
+
+API bắt đầu xóa tệp sau khi giao dịch gỡ ảnh thành công. Khi khởi động và mỗi 5 phút, API dọn bản nháp quá 24 giờ, giấy tờ của booking đã xóa hoặc hết hạn lưu 6 tháng và thử lại các tệp xóa thất bại. Theo dõi cảnh báo `ImageCleanup` nếu R2 gián đoạn hoặc khóa không đủ quyền. Tệp vẫn có thể còn trong kho trong thời gian chờ thử lại. Tránh đặt quy tắc hết hạn chung cho bucket vì có thể xóa ảnh đang sử dụng.
 
 [R2 Standard](https://developers.cloudflare.com/r2/pricing/) có hạn mức miễn phí hằng tháng gồm 10 GB-tháng lưu trữ, 1 triệu thao tác loại A và 10 triệu thao tác loại B. Theo dõi mức dùng để kiểm soát phí vượt hạn mức. Ảnh đi qua API nên cần theo dõi cả lưu lượng Railway.
 

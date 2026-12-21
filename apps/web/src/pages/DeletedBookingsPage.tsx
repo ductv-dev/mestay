@@ -27,7 +27,7 @@ export function DeletedBookingsPage() {
     <>
       <PageHeader
         title="Booking đã xóa"
-        description="Booking bị xóa không còn trên lịch và báo cáo. Khôi phục được nếu phòng vẫn còn trống trong những ngày đó."
+        description="Có thể khôi phục booking nếu phòng vẫn trống. Ảnh giấy tờ đã bị xóa vĩnh viễn và cần tải lại."
       />
       {error ? (
         <ErrorBlock error={error} />

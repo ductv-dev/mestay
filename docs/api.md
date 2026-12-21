@@ -39,8 +39,8 @@
 | GET | `/bookings/:id/history` | Tenant | `AuditLogEntry[]`, cũ trước |
 | POST | `/bookings` | Tenant (edit) | `bookingInputSchema` với `requestId?` (UUID) → `BookingDetail`; 409 nếu trùng lịch hoặc trùng mã đặt phòng |
 | PATCH | `/bookings/:id` | Tenant (edit) | `bookingUpdateSchema` với `requestId?` (UUID), bắt buộc `version`; chuỗi rỗng = xóa giá trị, bỏ key = giữ nguyên; 409 nếu người khác vừa sửa |
-| DELETE | `/bookings/:id` | Tenant (edit) | Xóa mềm (cũng là hủy booking); body `bookingReasonSchema` (`reason?`) không bắt buộc; 204 |
-| POST | `/bookings/:id/restore` | owner | Khôi phục booking đã xóa; 409 nếu phòng đã có booking khác |
+| DELETE | `/bookings/:id` | Tenant (edit) | Xóa mềm booking, gỡ vĩnh viễn ảnh giấy tờ. Body `bookingReasonSchema` (`reason?`) không bắt buộc. Trả 204. |
+| POST | `/bookings/:id/restore` | owner | Khôi phục lịch và thông tin khách, không khôi phục ảnh giấy tờ. Trả 409 nếu phòng đã có booking khác. |
 | PUT | `/bookings/:id/closures/:channelId` | Tenant (edit) | `bookingClosureSchema` (`closed`): đánh dấu đã khóa lịch trên kênh đó |
 | GET | `/leases` | Tenant | `LeaseSummary[]` gồm ngày cuối kỳ cần lập hóa đơn `nextDue`, số kỳ đến hạn `dueCount`, số hóa đơn chưa xác nhận `pendingCount`, số kỳ và tổng tiền đã chốt chưa thu `unpaidCount`, `unpaidAmount`. |
 | GET | `/leases/payments` | owner | Query `month=YYYY-MM`, `propertyId?`. Trả `LeasePayment[]` theo tháng thực thu tại Việt Nam, gồm tổng hóa đơn, `credit`, `collection`, thời điểm và người thu. |
@@ -78,6 +78,8 @@
 `AuthUser` trả thêm `homePending` và `logoId`. Khi chờ thiết lập, chỉ cho phép xem phiên `/auth/me`, chủ cập nhật `/home` và xử lý logo. Gọi lại `/auth/me` sau khi lưu để cập nhật giao diện.
 
 Tải từng ảnh JPG, PNG hoặc WebP tĩnh tối đa 8 MB, 36 megapixel. Gắn UUID nhận được vào `logoId` hoặc `residents[].documents` theo khóa `idFront`, `idBack`, `passport`, `visa` trong 24 giờ. Không dùng lại một ảnh cho nhiều vị trí. Giữ UUID hiện tại để giữ ảnh, thay bằng UUID mới để đổi ảnh, bỏ khóa tương ứng để gỡ giấy tờ hoặc đặt `logoId=null` để gỡ logo. Liên kết được cập nhật cùng giao dịch lưu hồ sơ.
+
+Ảnh đã thay, đã gỡ, thuộc booking bị xóa hoặc hợp đồng bị hủy (`action=cancel`) trả 404 ngay sau khi ghi thành công. Các ảnh giấy tờ còn lại hết hạn từ ngày `documentExpiry(checkOut)`, tính theo 6 tháng lịch và giờ Việt Nam. Khi đó API ẩn `documents` ngay, từ chối gắn ảnh vào lượt thuê đã hết hạn lưu và trả 404 khi mở ảnh. Quy tắc này áp dụng ngay cả khi tác vụ dọn kho đang thử lại.
 
 ### Hồ sơ lưu trú
 

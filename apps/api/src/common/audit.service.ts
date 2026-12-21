@@ -4,6 +4,14 @@ import { Injectable } from '@nestjs/common';
 import { rethrowPgError } from './pg-errors';
 import type { RequestUser } from './request-user';
 
+type AuditActor = RequestUser | {
+  id: null; tenantId: string; fullName: string; role: 'system'; ip: null; userAgent: null;
+};
+
+export function systemActor(tenantId: string): AuditActor {
+  return { id: null, tenantId, fullName: 'Hệ thống', role: 'system', ip: null, userAgent: null };
+}
+
 export type AuditEntity = 'booking' | 'room' | 'property' | 'user' | 'tenant' | 'sales_channel' | 'image';
 
 export interface AuditEntry {
@@ -59,11 +67,11 @@ export function snapshotOf(row: Record<string, unknown>): Record<string, unknown
  */
 @Injectable()
 export class AuditService {
-  async log(tx: DbExecutor, user: RequestUser, entry: AuditEntry) {
+  async log(tx: DbExecutor, user: AuditActor, entry: AuditEntry) {
     await this.logMany(tx, user, [entry]);
   }
 
-  async logMany(tx: DbExecutor, user: RequestUser, entries: AuditEntry[]) {
+  async logMany(tx: DbExecutor, user: AuditActor, entries: AuditEntry[]) {
     if (!entries.length) return;
     try {
       await tx.insert(auditLogs).values(entries.map((entry) => ({

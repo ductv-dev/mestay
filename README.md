@@ -55,7 +55,7 @@ Lệnh khác:
 
 Super Admin chọn **Người dùng → Tạo Home và tài khoản chủ** để tạo khách hàng mới. Lần đầu đăng nhập, chủ nhập tên Home và số điện thoại, rồi tạo từng tòa với tên và mô tả riêng. Chủ có thể đổi thông tin và logo ở **Hồ sơ Home**.
 
-Trong booking ngày hoặc hợp đồng tháng, chọn **Thêm hồ sơ lưu trú** để lưu giấy tờ riêng cho từng khách. Cần [cấu hình R2 riêng tư](docs/deployment.md#kho-ảnh-riêng-tư) để dùng ảnh trên production.
+Trong booking ngày hoặc hợp đồng tháng, chọn **Thêm hồ sơ lưu trú** để lưu giấy tờ riêng cho từng khách. Ảnh giấy tờ sẽ bị xóa vĩnh viễn khi xóa booking, hủy hợp đồng hoặc sau 6 tháng kể từ ngày trả phòng. Cần [cấu hình R2 riêng tư](docs/deployment.md#kho-ảnh-riêng-tư) để dùng ảnh trên production.
 
 Chủ chọn **Thuê tháng → Phương thức thu** để thêm tài khoản nhận chuyển khoản và phương thức riêng cho từng tòa. Khi thu, có thể chia một hóa đơn thành nhiều khoản và [xử lý tiền dư](docs/business-rules.md#tiền-dư).
 

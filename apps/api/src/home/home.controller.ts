@@ -7,12 +7,17 @@ import type { TenantUser } from '../common/request-user';
 import { ZodPipe } from '../common/zod.pipe';
 import { DB } from '../db/db.module';
 import { linkLogo } from '../images/links';
+import { ImageCleanup } from '../images/image-cleanup.service';
 
 @Controller('home')
 @Roles('owner')
 @DuringHomeSetup()
 export class HomeController {
-  constructor(@Inject(DB) private readonly db: Database, private readonly audit: AuditService) {}
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    private readonly audit: AuditService,
+    private readonly cleanup: ImageCleanup,
+  ) {}
 
   @Get()
   async get(@TenantUserParam() user: TenantUser): Promise<HomeInput> {
@@ -27,16 +32,18 @@ export class HomeController {
   @Put()
   async save(@TenantUserParam() user: TenantUser, @Body(new ZodPipe(homeInputSchema)) input: HomeInput) {
     const target = eq(tenants.id, user.tenantId);
-    return this.db.transaction(async (tx) => {
+    const removed = await this.db.transaction(async (tx) => {
       const [before] = await tx.select().from(tenants).where(target).for('update');
       if (!before) throw new NotFoundException('Không tìm thấy Home');
-      await linkLogo(tx, user, before.logoId, input.logoId);
+      const retired = await linkLogo(tx, user, before.logoId, input.logoId);
       const fields = { ...input, email: input.email || null, address: input.address || null, homePending: false };
       await tx.update(tenants).set(fields).where(target);
       await this.audit.log(tx, user, {
         entityType: 'tenant', entityId: user.tenantId, action: 'update', changes: diffRecords(before, fields),
       });
-      return input;
+      return retired;
     });
+    if (removed) void this.cleanup.run();
+    return input;
   }
 }
