@@ -1,5 +1,5 @@
 import { diffDays, installmentTotal, leaseDueDate, paymentHistory, paymentTone, remainingBalance, paymentEntries, PAYMENT_LABELS, type LeaseDetail, type LeasePeriod } from '@mestay/shared';
-import { CalendarPlus, Check, FileText, Pencil, Zap } from 'lucide-react';
+import { CalendarPlus, Check, FileText, MessageSquareText, Pencil, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ActionButton } from '@/components/common/action-button';
@@ -14,6 +14,7 @@ import { useBooking, useLease, useSaveLease, useSetClosure } from '@/lib/queries
 import { useTodayIso } from '@/lib/sync';
 import { AdvanceEditor, BillEditor, BillingRanges, ChargeLines, EarlyCheckoutEditor, LeaseEditor, PeriodEditor, TermEditor } from './LeaseForms';
 import { InvoiceDialog } from './LeaseInvoice';
+import { OwnerMessageDialog } from './OwnerMessageDialog';
 import { PaymentDialog } from './PaymentDialog';
 import { ResidentDocuments } from './ResidentFields';
 
@@ -31,7 +32,8 @@ export function LeaseDialog({ id, onClose }: { id: string; onClose: () => void }
 
 function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void }) {
   const [editor, setEditor] = useState<'edit' | 'extend' | 'shorten' | 'advance' |
-    { start: string; opening?: boolean; mode: 'prices' | 'bill' | 'payment' | 'invoice'; afterVersion?: number } | null>(null);
+    { start: string; opening?: boolean; mode: 'prices' | 'bill' | 'payment' | 'invoice' | 'message'; afterVersion?: number } | null>(null);
+  const [receipt, setReceipt] = useState<{ start: string; opening?: boolean; version: number; notice: string }>();
   const today = useTodayIso();
   const { confirm, element } = useConfirm();
   const { id, version, periods, contact, prices, readOnly } = lease;
@@ -97,12 +99,24 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
     if (period) {
       const props = { lease, period, onClose: closeEditor };
       if (editor.mode === 'invoice' && period.invoice) return <InvoiceDialog {...props} />;
-      if (!readOnly && editor.mode === 'payment') return <PaymentDialog {...props} />;
+      if (editor.mode === 'message' && (period.paidAt || period.installments?.length)) return <OwnerMessageDialog {...props} />;
+      if (!readOnly && editor.mode === 'payment') return <PaymentDialog {...props} onSaved={(notice, previousVersion) => {
+        setReceipt({ start: period.start, opening: period.opening, version: previousVersion + 1, notice });
+        closeEditor();
+      }} />;
       if (!readOnly && editor.mode === 'prices') return <PeriodEditor {...props} />;
       if (!readOnly && editor.mode === 'bill') {
         return <BillEditor {...props} onSaved={() => setEditor({ start: period.start, opening: period.opening, mode: 'invoice', afterVersion: version })} />;
       }
     }
+  }
+
+  function messageButton({ start, opening }: Pick<LeasePeriod, 'start' | 'opening'>) {
+    return (
+      <Button size="lg" variant="outline" disabled={busy} onClick={() => setEditor({ start, opening, mode: 'message' })}>
+        <MessageSquareText /> Tin nhắn gửi chủ
+      </Button>
+    );
   }
 
   function periodRow(period: LeasePeriod) {
@@ -174,6 +188,7 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
               <FileText /> Xuất hóa đơn
             </Button>
           )}
+          {history.length > 0 && messageButton(period)}
           {!readOnly && history.length > 0 && (
             <Button size="lg" variant="ghost" disabled={busy} onClick={() => confirmAction(period, 'undoPayment')}>
               Hoàn tác lần cuối
@@ -215,6 +230,12 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
       </>}>
       {element}
       <div className="space-y-4">
+        {receipt?.version === version && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
+            <span>{receipt.notice}</span>
+            {messageButton(receipt)}
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 break-words">
             <h3 className="font-semibold">{contact.guestName}</h3>

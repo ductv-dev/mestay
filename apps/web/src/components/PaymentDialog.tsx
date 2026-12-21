@@ -4,7 +4,6 @@ import {
 } from '@mestay/shared';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { toast } from 'sonner';
 import { ActionButton } from '@/components/common/action-button';
 import { AppDialog } from '@/components/common/app-dialog';
 import { FormError, FormField, MoneyInput, moneyText, moneyValue } from '@/components/common/form';
@@ -17,8 +16,9 @@ import { usePaymentOptions, useSaveLease } from '@/lib/queries';
 
 const emptyLine = (amount: number) => ({ choice: '', amount, reference: '' });
 
-export function PaymentDialog({ lease, period, onClose }: {
+export function PaymentDialog({ lease, period, onClose, onSaved }: {
   lease: LeaseDetail; period: LeasePeriod; onClose: () => void;
+  onSaved: (notice: string, previousVersion: number) => void;
 }) {
   const [base] = useState(() => {
     // Hóa đơn nhận phòng trùng ngày đầu với kỳ đầu: tìm theo cả start và opening, kỳ sau là phần tử kế tiếp.
@@ -79,9 +79,8 @@ export function PaymentDialog({ lease, period, onClose }: {
         event.preventDefault();
         if (blocked || !parsed.success || save.isPending) return;
         save.mutate({ id: lease.id, body: parsed.data }, { onSuccess: () => {
-          toast.success(refundDue ? 'Đã ghi nhận hoàn tiền cho khách'
-            : surplus === 'carry' ? 'Đã ghi nhận và chuyển tiền dư sang kỳ sau' : 'Đã ghi nhận thanh toán');
-          onClose();
+          onSaved(refundDue ? 'Đã ghi nhận hoàn tiền cho khách'
+            : surplus === 'carry' ? 'Đã ghi nhận và chuyển tiền dư sang kỳ sau' : 'Đã ghi nhận thanh toán', base.version);
         } });
       }}>
         <div className="space-y-1 rounded-xl bg-muted p-3 text-sm tabular-nums">

@@ -134,6 +134,12 @@ Bấm tên cột để sắp xếp tăng, giảm hoặc trở về thứ tự ba
 7. **Hoàn tác lần cuối** gỡ từng lần theo thứ tự ngược, giữ nguyên các lần trước. Không đổi lịch làm mất khoản thu, sửa điện ảnh hưởng kỳ đã nhận tiền hay chuyển dư vào kỳ đã nhận tiền. Hoàn tác các lần bị ảnh hưởng trước. Hủy hợp đồng khi chưa lập hóa đơn cũng phải hoàn tác tiền trả trước.
 8. Chủ chọn **Thuê tháng → Đối soát thu tiền** để lọc theo tháng thực thu ở Việt Nam, tòa, phương thức, tài khoản, mã hóa đơn, khách, phòng, mã giao dịch hoặc người thu. Từng lần thu vào đúng tháng nhận tiền. Lọc theo phương thức chỉ cộng các khoản khớp. Tổng thực thu đã trừ tiền trả lại và tiền hoàn cọc, bao gồm tiền dư nhận ở kỳ gốc. Báo cáo doanh thu vẫn chỉ tính tiền phòng sau giảm giá theo đêm ở.
 
+### Sao chép tin nhắn gửi chủ
+
+Sau khi ghi nhận thanh toán, chọn **Tin nhắn gửi chủ** ở đầu hợp đồng hoặc tại kỳ đã có giao dịch. MeStay điền tên phòng và tòa, khoảng ngày tính điện nước và tiền phòng, chi tiết chi phí, tổng sau khi trừ cọc và tiền dư nếu có, số đã nhận hoặc đã hoàn và phần còn thiếu. Mỗi lần thu ghi phương thức, số tiền và thời điểm theo giờ Việt Nam. Chuyển khoản chỉ hiện bốn số cuối tài khoản nhận khi có thông tin. Tin nhắn không kèm mã giao dịch hay ghi chú nội bộ.
+
+Có thể sửa bản nháp, chẳng hạn thêm giải thích về tiền nước còn thiếu của tháng trước, rồi bấm **Sao chép tin nhắn** để dán vào ứng dụng nhắn tin. Bản nháp chỉ lấy số liệu của kỳ đã chọn. Sửa chữ hoặc số trong tin nhắn không tự tính lại tổng, không thay đổi hóa đơn và không ghi nhận thêm khoản thu.
+
 ### Tiền dư
 
 - Cần thu bằng tổng chi phí trừ dư kỳ trước, tiền cọc dùng khi quyết toán và các lần đã nhận, tối thiểu 0 đ. Nếu số dư đã đủ, sau khi khách xác nhận chọn **Tất toán** mà không nhập khoản thu mới.
