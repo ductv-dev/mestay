@@ -300,18 +300,30 @@ export function LeaseEditor({ lease, defaults, onClose }: {
   );
 }
 
-export function TermEditor({ lease, onClose }: { lease: LeaseDetail; onClose: () => void }) {
+export function TermEditor({ lease, onClose, onInvoice }: {
+  lease: LeaseDetail; onClose: () => void; onInvoice: (start: string, afterVersion: number) => void;
+}) {
   const [base] = useState(lease);
   const [prices, setPrices] = useState(base.prices);
   const term = useTerm(base.checkOut, base.anchorDay);
   const title = 'Gia hạn';
+  const last = base.periods.at(-1)!;
+  const replaceInvoice = !!base.advanceFrom && !last.paidAt && last.total !== null;
+  const partial = replaceInvoice && !!last.installments?.length;
   return (
     <LeaseForm title={`${title} · ${base.roomName}`} description={`Hợp đồng hiện tại · ${formatBillingPeriod(base.checkIn, base.checkOut)}`}
-      submit={title} id={base.id} onClose={onClose}
+      submit={replaceInvoice ? 'Gia hạn và thay hóa đơn' : title} id={base.id} onClose={onClose} disabled={partial}
+      onSaved={replaceInvoice ? () => onInvoice(last.start, base.version) : undefined}
       body={{ action: 'extend', version: base.version, checkOut: term.end, prices }}>
       {term.fields}
-      {base.advanceFrom && <p className="rounded-lg bg-muted p-3 text-sm">
-        {base.periods.at(-1)?.paidAt
+      {partial && <FormError message="Hóa đơn trả phòng đã thu một phần. Hãy chọn “Hoàn tác lần cuối” cho từng khoản thu trước khi gia hạn." />}
+      {replaceInvoice && !partial && <div className="space-y-1 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+        <p className="font-medium">Thay hóa đơn trả phòng, giữ nguyên cọc {formatVND(base.depositHeld)}.</p>
+        <p>Hóa đơn mới giữ tiền điện, nước và dịch vụ đã chốt, cộng tiền phòng kỳ gia hạn đầu tiên và bỏ phụ phí trả phòng.
+          Hãy gửi hóa đơn mới cho khách xác nhận.</p>
+      </div>}
+      {base.advanceFrom && !replaceInvoice && <p className="rounded-lg bg-muted p-3 text-sm">
+        {last.paidAt
           ? `Đã quyết toán. Kỳ gia hạn sẽ thu tiền phòng và cọc mới ${formatVND(prices.rent)}.`
           : 'Tiền phòng gia hạn sẽ được cộng vào hóa đơn chốt điện nước cuối kỳ hiện tại.'}
       </p>}

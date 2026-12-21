@@ -85,7 +85,8 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
 
   if (!readOnly && editor === 'edit') return <LeaseEditor lease={lease} onClose={closeEditor} />;
   if (!readOnly && editor === 'advance') return <AdvanceEditor lease={lease} onClose={closeEditor} />;
-  if (!readOnly && editor === 'extend') return <TermEditor lease={lease} onClose={closeEditor} />;
+  if (!readOnly && editor === 'extend') return <TermEditor lease={lease} onClose={closeEditor}
+    onInvoice={(start, afterVersion) => setEditor({ start, mode: 'invoice', afterVersion })} />;
   if (!readOnly && editor === 'shorten') return <EarlyCheckoutEditor lease={lease} onClose={closeEditor}
     onBill={(start) => setEditor({ start, mode: 'bill', afterVersion: version })} />;
   if (editor && typeof editor !== 'string') {

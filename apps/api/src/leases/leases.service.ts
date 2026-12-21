@@ -105,6 +105,30 @@ function newInvoice(period: Period, names: InvoiceNames, version: number) {
   };
 }
 
+function extendClosingPeriod(
+  last: Period, first: LeaseDates, prices: LeasePrices, names: InvoiceNames, version: number,
+) {
+  if (last.installments?.length) {
+    throw new ConflictException('Hãy hoàn tác các lần thu một phần trên hóa đơn trả phòng trước khi gia hạn.');
+  }
+  if (last.total === null) return rentFields(first, prices);
+
+  // Điện, nước và dịch vụ đã chốt theo kỳ cũ. Chỉ chia tiền phòng và giảm giá theo kỳ mới.
+  const rent = rentFields(first, periodPrices(prices, first));
+  const { total, error } = leaseBill({ ...pricesOf(last), ...rent }, last.people, last.startMeter!, last.endMeter!);
+  if (error) throw new BadRequestException(error);
+  return {
+    ...rent, total, depositUsed: 0, extras: null,
+    ...newInvoice(last, last.invoice ?? names, version),
+  };
+}
+
+function recordPeriodChanges(changes: AuditChanges, period: Period, values: Partial<Period>) {
+  for (const [field, pair] of Object.entries(diffRecords(period, values) ?? {})) {
+    changes[`periods.${period.start}.${period.opening ? 'opening.' : ''}${field}`] = pair;
+  }
+}
+
 function periodValues(
   change: PeriodChange, period: Period, startMeter: number | null, names: InvoiceNames, user: TenantUser,
   options: PaymentOption[], depositHeld: number, final: boolean,
@@ -525,19 +549,19 @@ export class LeasesService {
             }
             patch.checkOut = change.checkOut;
             const anchorDay = nextAnchor(periods, lease.anchorDay);
-            await tx.update(leases).set({ anchorDay, ...change.prices }).where(target);
             const dates = leaseSchedule(booking.checkOut, change.checkOut, anchorDay);
             const last = periods.at(-1)!;
-            if (lease.advanceFrom && last.total !== null && !last.paidAt) {
-              throw new ConflictException('Cần tất toán hóa đơn trả phòng đã lập trước khi gia hạn và nhận cọc mới');
+            changes = diffRecords({ ...booking, ...lease }, { ...patch, ...change.prices }) ?? {};
+            if (lease.advanceFrom && !last.paidAt) {
+              const values = extendClosingPeriod(last, dates[0]!, change.prices, {
+                guestName: booking.guestName!, roomName, propertyName,
+              }, change.version);
+              await tx.update(leasePeriods).set(values).where(and(periodTarget, periodTargetKey(last)));
+              recordPeriodChanges(changes, last, values);
             }
-            if (lease.advanceFrom && last.total === null) {
-              await tx.update(leasePeriods).set(rentFields(dates[0], change.prices))
-                .where(and(periodTarget, periodTargetKey(last)));
-            }
+            await tx.update(leases).set({ anchorDay, ...change.prices }).where(target);
             await tx.insert(leasePeriods).values(schedule(scope, dates, booking.adults, change.prices,
               !!lease.advanceFrom, lease.advanceFrom && last.paidAt ? change.prices.rent : undefined));
-            changes = diffRecords({ ...booking, ...lease }, { ...patch, ...change.prices });
             break;
           }
           case 'shorten': {
@@ -588,14 +612,8 @@ export class LeasesService {
             }, user, options, lease.externalDeposit);
             for (const { period, values } of updates) {
               await tx.update(leasePeriods).set(values).where(and(periodTarget, periodTargetKey(period)));
-              const diff = diffRecords(period, values);
-              if (updates.length === 1) changes = diff;
-              else {
-                changes ??= {};
-                for (const [field, pair] of Object.entries(diff ?? {})) {
-                  changes[`periods.${period.start}.${period.opening ? 'opening.' : ''}${field}`] = pair;
-                }
-              }
+              if (updates.length === 1) changes = diffRecords(period, values);
+              else recordPeriodChanges(changes ??= {}, period, values);
             }
             break;
           }

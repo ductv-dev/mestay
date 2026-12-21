@@ -32,6 +32,7 @@ function setup() {
   };
   const db = { transaction: (run: (transaction: typeof tx) => Promise<unknown>) => run(tx) };
   const access = {
+    propertyAccess: vi.fn().mockResolvedValue({ scope: ['property'], readOnly: new Set() }),
     propertyScope: vi.fn().mockResolvedValue(['property']), propertyCondition: vi.fn(), assertPropertyAccess: vi.fn(),
   };
   const audit = { log: vi.fn() };
@@ -332,6 +333,77 @@ describe('Hợp đồng thuê tháng', () => {
     periods.pop();
     await expect(service.change(user, 'booking', payment)).rejects.toThrow('Chưa có kỳ tiếp theo');
     expect(tx.set).not.toHaveBeenCalled();
+  });
+
+  function setupCheckout() {
+    const context = setup();
+    const { lease, periods } = context;
+    Object.assign(lease, { advanceFrom: bill.start, externalDeposit: 2_000_000 });
+    Object.assign(periods[0]!, { paidAt: new Date() });
+    const last = periods[1]!;
+    Object.assign(last, prices, {
+      rentStart: null, rent: 0, discount: 0, depositUsed: 2_000_000, credit: 50_000,
+      people: 2, startMeter: 400, endMeter: 430, total: 385_000,
+      extras: { cleaning: 100_000, damage: 0, note: 'Vệ sinh' },
+      invoice: { number: 'MS-OLD', guestName: 'Mai', roomName: '101', propertyName: 'Nhà A' },
+      sentAt: new Date(), confirmedAt: new Date(), invoiceLanguage: 'vi', installments: [],
+    });
+    const extend = { action: 'extend', version: 3, checkOut: '2020-06-30',
+      prices: { ...prices, rent: 3_600_000, electricityRate: 5000, waterRate: 0, serviceFee: 0 } } satisfies LeaseChange;
+    return { ...context, last, extend };
+  }
+
+  it('gia hạn 3 tháng thay quyết toán chưa thu, giữ cọc, tiền dư và phí đã chốt', async () => {
+    const { service, last, extend, tx, audit, periods } = setupCheckout();
+    await service.change(user, 'booking', extend);
+    const update = tx.set.mock.calls[0]![0];
+    expect(update).toMatchObject({
+      rentStart: '2020-03-31', rentEnd: '2020-04-30', rentFullEnd: '2020-04-30',
+      rent: 3_600_000, discount: 100_000, total: 3_785_000, depositUsed: 0, extras: null,
+      invoice: { number: 'MS-BOOKING-20200229-3' }, sentAt: null, confirmedAt: null, invoiceLanguage: null, paidAt: null,
+    });
+    const [newPeriods] = tx.values.mock.calls[0]!;
+    expect(newPeriods).toEqual([
+      expect.objectContaining({ opening: false, depositCharge: 0, start: '2020-03-31', rentStart: '2020-04-30' }),
+      expect.objectContaining({ opening: false, depositCharge: 0, start: '2020-04-30', rentStart: '2020-05-31' }),
+      expect.objectContaining({ opening: false, depositCharge: 0, start: '2020-05-31', rentStart: null, end: extend.checkOut }),
+    ]);
+    expect(audit.log.mock.calls[0]![2].changes).toMatchObject({
+      'periods.2020-02-29.depositUsed': [2_000_000, 0],
+      'periods.2020-02-29.total': [385_000, 3_785_000],
+      'periods.2020-02-29.invoice': [expect.objectContaining({ number: 'MS-OLD' }), update.invoice],
+    });
+    Object.assign(last, update);
+    periods.push(...newPeriods.map((period: object) => ({ ...period, total: null, paidAt: null })));
+    const detail = await service.detail(user, 'booking');
+    expect(detail.depositHeld).toBe(2_000_000);
+    expect(detail.periods[1]).toMatchObject({ credit: 50_000, endMeter: 430, prices: { electricityRate: 3500 } });
+    expect(detail.periods[2]?.startMeter).toBe(430);
+    expect(detail.periods.at(-1)?.depositUsed).toBe(2_000_000);
+  });
+
+  it('gia hạn nửa tháng chỉ chia tiền phòng và giảm giá, giữ nguyên điện nước kỳ cũ', async () => {
+    const { service, extend, tx } = setupCheckout();
+    await service.change(user, 'booking', { ...extend, checkOut: '2020-04-15' });
+    expect(tx.set).toHaveBeenCalledWith(expect.objectContaining({
+      rent: 1_800_000, discount: 50_000, total: 2_035_000, rentEnd: '2020-04-15', rentFullEnd: '2020-04-30',
+    }));
+  });
+
+  it('không thay hóa đơn đang thu dở', async () => {
+    const { service, extend, last, tx, audit } = setupCheckout();
+    Object.assign(last, { depositUsed: 0, installments: [{ received: 100_000, advance: false }] });
+    await expect(service.change(user, 'booking', extend)).rejects.toThrow('hoàn tác');
+    expect(tx.set).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('mở kỳ nhận phòng mới nếu đã tất toán', async () => {
+    const { service, extend, last, tx } = setupCheckout();
+    Object.assign(last, { paidAt: new Date() });
+    await service.change(user, 'booking', extend);
+    expect(tx.values.mock.calls[0]![0][0]).toMatchObject({ opening: true, depositCharge: 3_600_000 });
+    expect(tx.set).not.toHaveBeenCalledWith(expect.objectContaining({ invoice: expect.anything() }));
   });
 
   it('gia hạn giữ ngày 31, chia kỳ lẻ và trả lỗi 409 khi trùng lịch', async () => {
