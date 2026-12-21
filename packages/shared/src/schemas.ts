@@ -66,6 +66,8 @@ export const imageUploadSchema = z.union([
 ]);
 export type ImageUpload = z.infer<typeof imageUploadSchema>;
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+export const MAX_IMAGE_PIXELS = 36_000_000;
+export const IMAGE_MAX_SIDE = { logo: 512, document: 2048 } as const;
 
 // ---------- Tòa nhà (property) ----------
 const propertyFields = {

@@ -1,6 +1,7 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { privateImages } from '@mestay/db';
+import { IMAGE_MAX_SIDE, MAX_IMAGE_PIXELS } from '@mestay/shared';
 import { BadRequestException, Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { AwsClient } from 'aws4fetch';
 import sharp from 'sharp';
@@ -11,10 +12,10 @@ type Image = Pick<typeof privateImages.$inferSelect, 'backend' | 'tenantId' | 'i
 export async function normalizeImage(buffer: Buffer, logo: boolean) {
   try {
     // Chỉ giải mã ảnh tĩnh. Mã hóa lại để loại EXIF (kể cả tọa độ GPS) và tên tệp gốc.
-    const image = sharp(buffer, { limitInputPixels: 36_000_000, failOn: 'warning' });
+    const image = sharp(buffer, { limitInputPixels: MAX_IMAGE_PIXELS, failOn: 'warning' });
     const meta = await image.metadata();
     if (!['jpeg', 'png', 'webp'].includes(meta.format) || (meta.pages ?? 1) !== 1) throw new Error();
-    const side = logo ? 512 : 2048;
+    const side = logo ? IMAGE_MAX_SIDE.logo : IMAGE_MAX_SIDE.document;
     return await image.rotate().resize(side, side, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 86 }).toBuffer();
   } catch {

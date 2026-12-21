@@ -4,9 +4,11 @@ import { Eye, ImagePlus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { api, errorMessage } from '@/lib/api';
+import { exportCrop, imageFileError, type Crop } from '@/lib/image-crop';
 import { useActionMutation } from '@/lib/use-action-mutation';
 import { AppDialog } from './app-dialog';
 import { FormError } from './form';
+import { ImageEditor } from './image-editor';
 import { Spinner } from './page';
 
 const mutationKey = ['upload-image'];
@@ -62,16 +64,24 @@ export function ImageField({ label, value, target, onChange }: {
   onChange: (id: string | null) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File>();
+  const [problem, setProblem] = useState<string | null>(null);
   const logo = target.kind === 'logo';
   const upload = useActionMutation({
     mutationKey, gcTime: 0, retry: false,
-    mutationFn: async (file: File) => {
-      if (file.size > MAX_IMAGE_BYTES) throw new Error('Ảnh vượt quá 8 MB. Vui lòng chọn ảnh nhỏ hơn.');
+    mutationFn: async ({ image, crop }: { image: HTMLImageElement; crop: Crop }) => {
+      const blob = await exportCrop(image, crop, logo);
+      if (blob.size > MAX_IMAGE_BYTES) throw new Error('Ảnh sau khi cắt vẫn vượt quá 8 MB. Vui lòng chọn vùng nhỏ hơn.');
       const body = new FormData();
-      body.append('file', file);
+      body.append('file', blob, 'image.' + blob.type.split('/')[1]);
       return api<{ id: string }>('/images', { method: 'POST', body, query: target });
     },
   });
+
+  function closeEditor() {
+    upload.reset();
+    setFile(undefined);
+  }
 
   return (
     <div className="min-w-0 space-y-2">
@@ -79,18 +89,27 @@ export function ImageField({ label, value, target, onChange }: {
       <div className="flex flex-wrap items-center gap-2">
         <input type="file" hidden ref={input} aria-label={label} accept="image/jpeg,image/png,image/webp"
           onChange={(event) => {
-            const file = event.target.files?.[0];
+            const selected = event.target.files?.[0];
             event.target.value = '';
-            if (file) upload.mutate(file, { onSuccess: ({ id }) => onChange(id) });
+            if (!selected) return;
+            const error = imageFileError(selected);
+            setProblem(error);
+            if (!error) setFile(selected);
           }} />
         {value && <ImageViewer id={value} label={label} logo={logo} />}
         <Button type="button" variant="outline" disabled={upload.isPending} onClick={() => input.current?.click()}>
           {upload.isPending ? <><Spinner /> Đang tải…</> : <><ImagePlus /> {value ? 'Thay ảnh' : 'Tải ảnh lên'}</>}
         </Button>
         {value && <Button type="button" variant="ghost" size="icon-lg" aria-label={'Xóa ' + label}
-          className="text-destructive" onClick={() => { upload.reset(); onChange(null); }}><Trash2 /></Button>}
+          className="text-destructive" onClick={() => { setProblem(null); onChange(null); }}><Trash2 /></Button>}
       </div>
-      <FormError message={upload.error ? errorMessage(upload.error) : null} />
+      <FormError message={problem} />
+      {file && <ImageEditor file={file} label={label} logo={logo} busy={upload.isPending}
+        error={upload.error ? errorMessage(upload.error) : null} onClose={closeEditor}
+        onApply={(image, crop) => upload.mutate({ image, crop }, { onSuccess: ({ id }) => {
+          closeEditor();
+          onChange(id);
+        } })} />}
     </div>
   );
 }

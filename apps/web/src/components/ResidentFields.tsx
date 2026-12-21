@@ -88,7 +88,7 @@ export function ResidentFields({ residents, names, onChange, propertyId, checkOu
                     update({ ...person, documents });
                   }} />)}
               <p className="col-span-full text-xs text-muted-foreground">
-                JPG, PNG hoặc WebP, tối đa 8 MB mỗi ảnh. Ảnh cũ bị xóa khi lưu thay đổi.
+                JPG, PNG hoặc WebP tĩnh, tối đa 8 MB mỗi ảnh. Chọn ảnh để cắt hoặc xoay. Ảnh cũ bị xóa khi lưu thay đổi.
                 {expiry && <> Ảnh tự xóa ngày {formatDate(expiry)}, sau 6 tháng kể từ ngày trả phòng.</>}
               </p>
             </> : <p className="col-span-full text-xs text-muted-foreground">Chọn phòng trước khi tải giấy tờ lên.</p>}

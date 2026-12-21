@@ -66,6 +66,10 @@ Chủ đầu tư vào **Tòa & phòng → chọn tòa → menu ⋯ của phòng 
 
 Mỗi người có thể lưu ảnh CCCD hai mặt hoặc hộ chiếu và visa. Chủ và người có quyền vận hành tại tòa được xem, tải lên, thay và gỡ ảnh. Lưu booking hoặc hợp đồng để áp dụng. Đóng biểu mẫu mà không lưu sẽ giữ nguyên ảnh cũ. Nhân viên chỉ xem và Super Admin không được mở giấy tờ.
 
+Khi chọn ảnh mới hoặc thay ảnh, MeStay mở **Chỉnh ảnh** ngay trên thiết bị. Ban đầu ảnh được giữ trọn. Kéo các góc để cắt tự do hoặc chọn khung vuông, khung thẻ (giấy tờ). Có thể xoay trái/phải từng 90°, dùng hai ngón tay hoặc thanh trượt để phóng, rồi kéo để căn ảnh. **Đặt lại** quay về ảnh ban đầu. Bấm **Xem trước** để kiểm tra, nhất là các góc và dòng chữ trên giấy tờ.
+
+**Dùng ảnh này** tải lên bản đã chọn. **Hủy** đóng trình chỉnh mà không tải tệp lên hay thay ảnh hiện có. Khi lỗi tải lên, giữ vùng cắt để thử lại. Cần lưu hồ sơ Home, booking hoặc hợp đồng để áp dụng thay đổi.
+
 Ảnh đi theo booking khi chuyển tòa. Các quy tắc sau áp dụng cho từng ảnh CCCD, hộ chiếu và visa.
 
 - Khi thay hoặc gỡ ảnh, ảnh cũ bị chặn đọc ngay sau khi lưu và được đưa đi xóa khỏi kho. Logo cũng tuân theo quy tắc này.

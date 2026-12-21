@@ -84,7 +84,7 @@ function HomeForm({ initial, setup }: { initial: HomeInput; setup: boolean }) {
           <div className="col-span-full space-y-2">
             <ImageField label="Logo Home" target={{ kind: 'logo' }} value={form.logoId}
               onChange={(logoId) => setForm((value) => ({ ...value, logoId }))} />
-            <p className="text-xs text-muted-foreground">JPG, PNG hoặc WebP, tối đa 8 MB. Khi thay hoặc gỡ logo, ảnh cũ sẽ bị xóa sau khi lưu.</p>
+            <p className="text-xs text-muted-foreground">JPG, PNG hoặc WebP tĩnh, tối đa 8 MB. Chọn ảnh để cắt hoặc xoay. Khi thay hoặc gỡ logo, ảnh cũ sẽ bị xóa sau khi lưu.</p>
           </div>
           <div className="col-span-full space-y-3 border-t pt-4">
             <FormError message={error || (save.error && errorMessage(save.error))} />
