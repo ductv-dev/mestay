@@ -198,6 +198,11 @@ const guestEmail = z
   .nullish()
   .transform((v) => (v === '' ? null : v));
 
+export const guestQuerySchema = z.strictObject({
+  status: z.enum(['current', 'upcoming', 'past', 'all']).default('current'),
+});
+export type GuestQuery = z.infer<typeof guestQuerySchema>;
+
 const documentDate = isoDateSchema.refine((value) => value >= '1000-01-01', 'Năm không hợp lệ').nullable();
 const residentFields = {
   documents: z.partialRecord(z.enum(documentKinds), z.uuid()).optional(),
@@ -411,8 +416,14 @@ export const leaseChangeSchema = z.discriminatedUnion('action', [
   }),
   z.strictObject({ action: z.literal('confirm'), version, ...invoiceKey }),
   z.strictObject({
+    action: z.literal('installment'), version, ...invoiceKey,
+    paidAt: z.iso.datetime().optional(),
+    lines: z.array(paymentLineSchema).min(1).max(20, 'Tối đa 20 khoản cho mỗi lần thu'),
+  }),
+  z.strictObject({
     action: z.literal('payment'), version, ...invoiceKey,
-    lines: z.array(paymentLineSchema).max(20, 'Tối đa 20 khoản thu cho mỗi hóa đơn'),
+    paidAt: z.iso.datetime().optional(),
+    lines: z.array(paymentLineSchema).max(20, 'Tối đa 20 khoản cho mỗi lần thu'),
     surplus: z.enum(['accept', 'return', 'carry']).optional(),
     refund: refundSchema.optional(),
   }),

@@ -1,4 +1,5 @@
-import { addDays, lastBillingDay, PAYMENT_NOTICE_DAYS, STAY_NOTICE_DAYS, type LeaseSummary } from '@mestay/shared';
+import { useTableSort } from '@/components/common/table-sort';
+import { addDays, diffDays, paymentTone, lastBillingDay, PAYMENT_NOTICE_DAYS, STAY_NOTICE_DAYS, type LeaseSummary } from '@mestay/shared';
 import { ChevronRight, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -39,12 +40,19 @@ export function LeasesPage() {
   const paymentSoon = (lease: LeaseSummary) => !!lease.nextDue && lease.nextDue > today && lease.nextDue <= addDays(today, PAYMENT_NOTICE_DAYS);
   const expiring = current.filter(expiresSoon);
   const upcoming = current.filter(paymentSoon);
-  const filtered = filter === 'due' ? due : filter === 'current' ? current : filter === 'expiring' ? expiring
+  const late = (lease: LeaseSummary) => !!lease.firstUnsettled && paymentTone(lease.firstUnsettled, today) === 'red';
+  const overdue = leases.filter(late);
+  const filtered = filter === 'late' ? overdue : filter === 'due' ? due : filter === 'current' ? current : filter === 'expiring' ? expiring
     : filter === 'upcoming' ? upcoming : leases;
   const visible = filtered.filter((lease) =>
     [lease.guestName, lease.roomName, lease.guestPhone].some((value) => value.toLowerCase().includes(search.trim().toLowerCase())),
-  ).sort((first, second) => Number(needsPayment(second)) - Number(needsPayment(first))
+  ).sort((first, second) => Number(late(second)) - Number(late(first)) || Number(needsPayment(second)) - Number(needsPayment(first))
     || (first.nextDue ?? first.checkOut).localeCompare(second.nextDue ?? second.checkOut));
+
+  const sort = useTableSort(visible, {
+    'Phòng': (item) => item.roomName, 'Người thuê': (item) => item.guestName, 'Ngày đến': (item) => item.checkIn,
+    'Ngày đi': (item) => item.checkOut, 'Hạn thu': (item) => item.firstUnsettled, 'Còn thu': (item) => item.unpaidAmount,
+  });
 
   return (
     <>
@@ -61,7 +69,7 @@ export function LeasesPage() {
             <StatCard label="Đang thuê" value={leases.filter((lease) => lease.checkIn <= today && lease.checkOut > today).length} />
             <StatCard label="Cần lập hóa đơn" value={due.reduce((sum, lease) => sum + lease.dueCount, 0)} />
             <div className="col-span-2 md:col-span-1">
-              <StatCard label="Đã chốt, chưa thu" value={formatVND(due.reduce((sum, lease) => sum + lease.unpaidAmount, 0))}
+              <StatCard label="Còn thu sau khi chốt" value={formatVND(due.reduce((sum, lease) => sum + lease.unpaidAmount, 0))}
                 hint={`${due.reduce((sum, lease) => sum + lease.pendingCount, 0)} hóa đơn chưa xác nhận`} />
             </div>
           </div>
@@ -72,6 +80,7 @@ export function LeasesPage() {
             </NativeSelect>
             <NativeSelect className="w-full sm:w-auto" aria-label="Lọc hợp đồng" value={filter} onChange={(event) => setFilter(event.target.value)}>
               <NativeSelectOption value="current">Đang theo dõi</NativeSelectOption>
+              <NativeSelectOption value="late">Quá hạn từ 7 ngày ({overdue.length})</NativeSelectOption>
               <NativeSelectOption value="due">Cần thu ({due.length})</NativeSelectOption>
               <NativeSelectOption value="upcoming">Sắp đến kỳ ({upcoming.length})</NativeSelectOption>
               <NativeSelectOption value="expiring">Sắp hết hạn ({expiring.length})</NativeSelectOption>
@@ -81,6 +90,7 @@ export function LeasesPage() {
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input type="search" className="pl-8" placeholder="Phòng, tên người thuê, SĐT…" value={search} onChange={(event) => setSearch(event.target.value)} />
             </div>
+            {sort.picker('w-full sm:w-auto')}
           </div>
           <SyncStatus query={query} />
           <Panel>
@@ -91,7 +101,7 @@ export function LeasesPage() {
                 action={!canCreate && <Button variant="outline" asChild><Link to="/properties">Tòa & phòng</Link></Button>} />
             ) : (
               <ul className="divide-y">
-                {visible.map((lease) => (
+                {sort.rows.map((lease) => (
                   <li key={lease.id}>
                     <button type="button" onClick={() => setDialog(lease.id)}
                       className="grid w-full grid-cols-[1fr_auto] items-center gap-2 px-4 py-4 text-left text-sm hover:bg-muted/50 md:grid-cols-[1fr_1fr_1fr_auto]">
@@ -105,11 +115,14 @@ export function LeasesPage() {
                       </div>
                       <div className="col-start-1 flex flex-wrap gap-2 md:col-start-auto">
                         {expiresSoon(lease) && <Pill tone="amber">Hết hạn {formatDate(lastBillingDay(lease.checkOut))}</Pill>}
-                        {paymentSoon(lease) && <Pill tone="amber">Đến kỳ {formatDate(lease.nextDue!)}</Pill>}
-                        {lease.dueCount > 0 && <Pill tone="amber">{lease.dueCount} kỳ từ {formatDate(lease.nextDue!)}</Pill>}
+                        {lease.firstUnsettled && lease.firstUnsettled <= today && <Pill tone={paymentTone(lease.firstUnsettled, today)}>
+                          {late(lease) ? `Quá hạn ${diffDays(lease.firstUnsettled, today)} ngày` : `Đến hạn ${formatDate(lease.firstUnsettled)}`}
+                        </Pill>}
+                        {paymentSoon(lease) && <Pill tone="blue">Đến kỳ {formatDate(lease.nextDue!)}</Pill>}
+                        {lease.dueCount > 0 && <Pill tone={late(lease) ? 'red' : 'amber'}>{lease.dueCount} kỳ từ {formatDate(lease.nextDue!)}</Pill>}
                         {lease.pendingCount > 0 && <Pill tone="blue">{lease.pendingCount} hóa đơn chưa xác nhận</Pill>}
-                        {lease.unpaidCount > 0 && <Pill tone="red">
-                          {lease.unpaidAmount ? `Chưa thu ${formatVND(lease.unpaidAmount)}` : 'Chờ tất toán'}
+                        {lease.unpaidCount > 0 && <Pill tone={lease.firstUnsettled ? paymentTone(lease.firstUnsettled, today) : 'blue'}>
+                          {lease.unpaidAmount ? `Còn thu ${formatVND(lease.unpaidAmount)}` : 'Chờ tất toán'}
                         </Pill>}
                         {!needsPayment(lease) && !paymentSoon(lease) && (lease.nextDue
                           ? <Pill tone="blue">Kỳ tới {formatDate(lease.nextDue)}</Pill>

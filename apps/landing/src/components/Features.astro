@@ -5,7 +5,7 @@ const features: { icon: IconName; title: string; body: string }[] = [
   {
     icon: 'calendar',
     title: 'Lịch phòng tổng',
-    body: 'Mọi tòa, mọi phòng trên một dòng thời gian. Màu theo kênh bán, bấm vào ô trống là tạo booking.',
+    body: 'Mọi tòa, mọi phòng trên một dòng thời gian. Chọn ô trống để nhận khách theo ngày, ký hợp đồng tháng hoặc khóa phòng.',
   },
   {
     icon: 'shield',
@@ -15,7 +15,7 @@ const features: { icon: IconName; title: string; body: string }[] = [
   {
     icon: 'hash',
     title: 'Lưu mã đặt phòng của từng kênh',
-    body: 'Ghi mã booking của Airbnb, Booking.com, Agoda để đối soát. Một mã không thể bị nhập hai lần.',
+    body: 'Ghi mã booking của Airbnb, Booking.com, Agoda để đối soát. Hệ thống kiểm tra mã trùng trong cùng phòng và kênh bán.',
   },
   {
     icon: 'chart',
@@ -30,32 +30,28 @@ const features: { icon: IconName; title: string; body: string }[] = [
   {
     icon: 'sun',
     title: 'Tổng quan mỗi sáng',
-    body: 'Khách đến, khách đi, phòng đang có khách và số tiền còn phải thu trong ngày.',
+    body: 'Xem khách đến, khách đi, phòng có khách và các kỳ cần thu. Mở từng nhắc hạn để xử lý.',
   },
 ];
 ---
 
-<section id="tinh-nang" class="py-24">
+<section class="bg-brand-50 py-16 sm:py-20">
   <div class="mx-auto max-w-6xl px-4 sm:px-6">
     <div class="max-w-2xl">
       <p class="text-sm font-semibold text-brand-700">Tính năng</p>
-      <h2 class="mt-2 text-3xl font-bold tracking-tight text-balance">Mọi thứ chủ đầu tư cần, ở cùng một chỗ</h2>
+      <h2 class="mt-2 text-3xl font-bold tracking-tight text-balance">Từ lúc nhận đặt phòng đến khi bàn giao ca</h2>
       <p class="mt-3 text-lg text-slate-600">Dùng ngay trên trình duyệt, cả máy tính và điện thoại. Không cần cài đặt.</p>
     </div>
     <div class="mt-12 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
       {features.map((f) => (
         <div>
-          <div class="flex size-10 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+          <div class="flex size-10 items-center justify-center rounded-md bg-brand-100 text-brand-700">
             <Icon name={f.icon} />
           </div>
           <h3 class="mt-4 font-semibold">{f.title}</h3>
           <p class="mt-2 text-sm leading-relaxed text-slate-600">{f.body}</p>
         </div>
       ))}
-    </div>
-    <div class="mt-14 rounded-xl border border-dashed border-brand-200 bg-brand-50/50 px-6 py-5 text-sm text-slate-700">
-      <span class="font-semibold text-brand-800">Sắp có:</span>
-      tự động đồng bộ lịch với Airbnb, Booking.com, Agoda và cảnh báo trùng phòng qua Telegram.
     </div>
   </div>
 </section>

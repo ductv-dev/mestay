@@ -1,5 +1,41 @@
 import type { LeaseChange, PaymentLineInput } from './schemas';
-import type { LeaseSettlement } from './types';
+import { diffDays } from './dates';
+import type { Installment, LeasePeriod, LeaseSettlement } from './types';
+
+export function paymentTone(date: string, today: string) {
+  const days = diffDays(date, today);
+  return days >= 7 ? 'red' : days >= 0 ? 'amber' : 'blue';
+}
+
+export function installmentTotal(period: { installments?: Installment[] }) {
+  return period.installments?.reduce((sum, payment) => sum + payment.received, 0) ?? 0;
+}
+
+export function remainingBalance(period: Pick<LeasePeriod, 'total' | 'prices' | 'credit' | 'depositUsed' | 'installments'>) {
+  const total = period.total ?? period.prices.rent - period.prices.discount;
+  return total - availableCredit(period) - installmentTotal(period);
+}
+
+/** collection chứa cả các lần trước để giữ nguyên ràng buộc tất toán và hóa đơn cũ. */
+export function paymentHistory(period: LeaseSettlement & {
+  installments?: Installment[]; paidAt: string | null; total: number | null;
+}) {
+  const installments = period.installments ?? [];
+  const earlier = installments.map(({ paidAt, collectedBy, lines, received, advance }) => ({
+    stage: advance ? 'advance' as const : 'partial' as const,
+    paidAt, collectedBy, total: received, credit: 0, paymentMethod: null, paymentReference: null,
+    collection: { lines, received, returned: 0, retained: 0, forwarded: 0 },
+  }));
+  if (!period.paidAt) return earlier;
+  const { collection, paymentMethod, paymentReference, collectedBy, paidAt } = period;
+  const offset = installments.reduce((sum, item) => sum + item.lines.length, 0);
+  return [...earlier, {
+    stage: 'final' as const, paidAt, paymentMethod, paymentReference, collectedBy, credit: period.credit,
+    total: period.total!, collection: collection && {
+      ...collection, received: collection.received - installmentTotal(period), lines: collection.lines.slice(offset),
+    },
+  }];
+}
 
 export const MAX_RETAINED = 10_000;
 export type SurplusAction = Extract<LeaseChange, { action: 'payment' }>['surplus'];

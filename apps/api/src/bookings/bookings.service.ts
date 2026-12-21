@@ -11,6 +11,7 @@ import {
   isNotNull,
   isNull,
   lte,
+  leases,
   ne,
   or,
   properties,
@@ -32,6 +33,8 @@ import {
   type BookingDetail,
   type BookingListQuery,
   type BookingReceipt,
+  type GuestQuery,
+  type GuestStay,
   type DeletedBooking,
   type bookingInputSchema,
   type bookingUpdateSchema,
@@ -213,6 +216,63 @@ export class BookingsService {
           : [asc(bookings.checkIn), asc(properties.sortOrder), asc(rooms.sortOrder)]),
       )
       .limit(opts.limit ?? MAX_LIST);
+  }
+
+  async guests(user: TenantUser, { status }: GuestQuery): Promise<GuestStay[]> {
+    const { scope, readOnly } = await this.access.propertyAccess(user);
+    const today = todayIso();
+    const stays = await this.db.select({
+      bookingId: bookings.id, propertyId: bookings.propertyId, propertyName: properties.name,
+      roomId: bookings.roomId, roomName: rooms.name, kind: bookings.kind,
+      checkIn: bookings.checkIn, checkOut: bookings.checkOut,
+      archived: properties.deletedAt, guestName: bookings.guestName, phone: bookings.guestPhone,
+      residents: bookings.residents, occupants: leases.occupants,
+    }).from(bookings)
+      .innerJoin(properties, and(eq(properties.id, bookings.propertyId), eq(properties.tenantId, user.tenantId)))
+      .innerJoin(rooms, and(eq(rooms.id, bookings.roomId), eq(rooms.tenantId, user.tenantId),
+        eq(rooms.propertyId, bookings.propertyId)))
+      .leftJoin(leases, and(eq(leases.bookingId, bookings.id), eq(leases.tenantId, user.tenantId),
+        eq(leases.propertyId, bookings.propertyId)))
+      .where(and(eq(bookings.tenantId, user.tenantId), this.access.propertyCondition(bookings.propertyId, scope),
+        occupying(), ne(bookings.kind, 'block'),
+        status === 'current' ? and(lte(bookings.checkIn, today), sql`${bookings.checkOut} > ${today}`)
+          : status === 'past' ? lte(bookings.checkOut, today)
+          : status === 'upcoming' ? sql`${bookings.checkIn} > ${today}` : undefined))
+      .orderBy(desc(bookings.checkIn), asc(rooms.name), asc(bookings.id));
+    const result: GuestStay[] = [];
+    const normalize = (name: string) => name.trim().replace(/\s+/g, ' ').normalize().toLowerCase();
+    for (const { residents, occupants, guestName, phone, archived, kind, ...stay } of stays) {
+      if (kind === 'block') continue;
+      const restricted = !!archived || readOnly.has(stay.propertyId);
+      const base: GuestStay = {
+        ...stay, kind, readOnly: restricted, name: guestName || 'Chưa có tên', phone,
+        type: null, registeredOn: null, registeredUntil: null, visaExpiry: null,
+      };
+      if (restricted) {
+        result.push(base);
+        continue;
+      }
+      // Đối chiếu hai danh sách trong cùng lượt ở, không ghép người giữa các booking.
+      const others = [...(occupants ?? [])];
+      const primary = normalize(guestName ?? '');
+      if (!residents.length || (kind === 'monthly' && primary && !residents.some((r) => normalize(r.name) === primary))) {
+        result.push(base);
+      }
+      for (const person of residents) {
+        const name = normalize(person.name);
+        const index = others.findIndex((item) => normalize(item.name) === name);
+        const contact = index < 0 ? null : others.splice(index, 1)[0];
+        result.push({
+          ...base, name: person.name, phone: contact?.phone || (name === primary ? phone : null),
+          type: person.type, registeredOn: person.registeredOn, registeredUntil: person.registeredUntil,
+          visaExpiry: person.type === 'foreign' ? person.visaExpiry : null,
+        });
+      }
+      for (const person of others) {
+        if (normalize(person.name) !== primary) result.push({ ...base, name: person.name, phone: person.phone || null });
+      }
+    }
+    return result;
   }
 
   async list(user: TenantUser, q: BookingListQuery): Promise<Booking[]> {

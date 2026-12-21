@@ -42,6 +42,64 @@ function setup() {
 }
 
 describe('Hợp đồng thuê tháng', () => {
+  it('thu trước tiền phòng tối đa sau giảm giá, không chốt điện hay đặt trạng thái đã thu', async () => {
+    const { service, tx, periods } = setup();
+    const period = periods[1]!;
+    Object.assign(period, prices, { rentStart: '2099-03-31', rentEnd: '2099-04-30', rentFullEnd: '2099-04-30',
+      end: '2099-03-31', credit: 100_000, installments: [] });
+    const receive = (amount: number) => service.change(user, 'booking', {
+      action: 'installment', version: 3, start: period.start, lines: [{ amount, method: 'cash' }],
+    });
+    await expect(receive(2_800_001)).rejects.toThrow('Vượt tiền phòng');
+    await receive(2_800_000);
+    expect(tx.set.mock.calls[0]![0]).toEqual({ installments: [{
+      lines: [{ amount: 2_800_000, method: 'cash' }], received: 2_800_000,
+      paidAt: expect.any(String), collectedBy: user.fullName, advance: true,
+    }] });
+    Object.assign(period, tx.set.mock.calls[0]![0]);
+    await expect(receive(1)).rejects.toThrow('Vượt tiền phòng');
+    await expect(service.change(user, 'booking', { action: 'shorten', version: 3, checkOut: '2020-03-12' }))
+      .rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('lưu từng lần sau xác nhận, cộng đúng lần cuối và hoàn tác từng bước', async () => {
+    const { service, tx, periods, audit } = setup();
+    const period = periods[0]!;
+    const key = { version: 3, start: period.start };
+    const partial = { action: 'installment', ...key, paidAt: '2020-01-31T01:15:00.000Z',
+      lines: [{ method: 'cash', amount: 1_000_000 }] } satisfies LeaseChange;
+    const apply = async (body: LeaseChange) => {
+      tx.set.mockClear();
+      await service.change(user, 'booking', body);
+      Object.assign(period, tx.set.mock.calls[0]![0]);
+    };
+    await expect(apply(partial)).rejects.toThrow('xác nhận');
+    Object.assign(period, { ...prices, confirmedAt: new Date(), installments: [] });
+    await apply(partial);
+    expect(period).toMatchObject({ paidAt: null, collection: null, installments: [{
+      paidAt: partial.paidAt, collectedBy: user.fullName, received: 1_000_000, advance: false,
+    }] });
+    await expect(apply({ ...partial, paidAt: '2099-01-01T00:00:00.000Z' })).rejects.toThrow('Thời gian');
+    await expect(apply({ ...partial, paidAt: '2020-01-30T23:00:00.000Z' })).rejects.toThrow('Thời gian');
+    await expect(apply({ ...bill, ...key })).rejects.toBeInstanceOf(ConflictException);
+    await apply({ action: 'payment', ...key, lines: [{ method: 'card', amount: 2_430_000 }] });
+    expect(period).toMatchObject({ paidAt: expect.any(Date), collection: { received: 3_430_000,
+      lines: [...partial.lines, { method: 'card', amount: 2_430_000 }] } });
+    await apply({ action: 'undoPayment', ...key });
+    expect(period).toMatchObject({ paidAt: null, collection: null, installments: [{ received: 1_000_000 }] });
+    await apply({ action: 'undoPayment', ...key });
+    expect(period).toMatchObject({ installments: [] });
+    expect(audit.log).toHaveBeenCalledTimes(4);
+  });
+
+  it('không sửa điện làm thay đổi kỳ sau đang thu dở', async () => {
+    const { service, periods } = setup();
+    Object.assign(periods[1]!, prices, { total: 3_185_000, startMeter: 400, endMeter: 430, people: 2,
+      installments: [{ received: 1_000_000, advance: false }] });
+    await expect(service.change(user, 'booking', { ...bill, start: periods[0]!.start, endMeter: 410 }))
+      .rejects.toBeInstanceOf(ConflictException);
+  });
+
   it('chỉ gỡ giấy tờ khi hủy hợp đồng thành công, không để mã ảnh trong nhật ký', async () => {
     const { service, booking, periods, tx, cleanup, audit } = setup();
     const person = { name: 'An', type: 'vietnamese', registeredOn: null, registeredUntil: null };

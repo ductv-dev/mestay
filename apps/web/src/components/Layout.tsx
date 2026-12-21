@@ -4,6 +4,7 @@ import {
   Building2,
   CalendarDays,
   House,
+  BookUser,
   ContactRound,
   LayoutDashboard,
   ListChecks,
@@ -55,6 +56,7 @@ export function Layout() {
           { to: '/calendar', label: 'Lịch phòng', icon: CalendarDays, mobileTab: true },
           { to: '/bookings', label: 'Booking', icon: ListChecks, end: true, mobileTab: true },
           { to: '/leases', label: 'Thuê tháng', icon: House, mobileTab: true },
+          { to: '/guests', label: 'Khách lưu trú', icon: BookUser },
           { to: '/properties', label: 'Tòa & phòng', icon: Building2 },
           { to: '/reports', label: 'Báo cáo', icon: BarChart3 },
           ...(user.role === 'owner'
@@ -71,7 +73,7 @@ export function Layout() {
     <div className="flex min-w-0 items-center gap-2">
       <HomeLogo id={user.logoId} />
       <div className="min-w-0 leading-tight">
-        <div className="text-sm font-semibold">MeStay</div>
+        <div className="text-base font-semibold">MeStay</div>
         <div className="truncate text-xs text-muted-foreground">{user.tenantName ?? 'Quản trị hệ thống'}</div>
       </div>
     </div>
@@ -87,8 +89,8 @@ export function Layout() {
           onClick={() => setMenuOpen(false)}
           className={({ isActive }) =>
             cn(
-              'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:py-2',
-              isActive ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+              'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:py-2.5',
+              isActive ? 'bg-primary/10 text-primary lg:bg-sidebar-accent lg:text-white lg:shadow-[inset_3px_0_0_#8cc7ff]' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
             )
           }
         >
@@ -117,8 +119,8 @@ export function Layout() {
   return (
     <div className={cn('flex', isCalendar ? 'h-dvh' : 'h-full')}>
       {/* Máy tính: thanh bên cố định */}
-      <aside className="hidden w-60 shrink-0 flex-col border-r bg-card lg:flex">
-        <div className="flex h-14 items-center px-5">{brand}</div>
+      <aside className="navy-menu hidden w-60 shrink-0 flex-col border-r lg:flex">
+        <div className="mb-3 flex h-17 items-center border-b px-5">{brand}</div>
         {navList}
         {account}
       </aside>

@@ -1,3 +1,4 @@
+import { useTableSort } from '@/components/common/table-sort';
 import { endOfMonth, startOfMonth, type ChannelRef, type RevenueBreakdown } from '@mestay/shared';
 import { useState } from 'react';
 import { ChannelIcon } from '@/components/common/channel-icon';
@@ -112,6 +113,12 @@ function Breakdown({ title, rows, total, channels }: {
   total: number;
   channels?: ChannelRef[];
 }) {
+  const sort = useTableSort(rows, {
+    'Tên': (r) => r.label,
+    'Đêm': (r) => r.roomNights,
+    'Doanh thu': (r) => r.revenue,
+    'Tỷ trọng': (r) => r.revenue,
+  });
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="border-b py-3">
@@ -123,14 +130,14 @@ function Breakdown({ title, rows, total, channels }: {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-4" />
-              <TableHead className="text-right">Đêm</TableHead>
-              <TableHead className="text-right">Doanh thu</TableHead>
-              <TableHead className="hidden w-40 pr-4 sm:table-cell">Tỷ trọng</TableHead>
+              {sort.header('Tên', 'pl-4')}
+              {sort.header('Đêm', 'text-right')}
+              {sort.header('Doanh thu', 'text-right')}
+              {sort.header('Tỷ trọng', 'hidden w-40 pr-4 sm:table-cell')}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((r) => (
+            {sort.rows.map((r) => (
               <TableRow key={r.key}>
                 <TableCell className="pl-4 font-medium whitespace-normal">
                   <SourceIcon row={r} channel={channels?.find((c) => c.id === r.key)} />

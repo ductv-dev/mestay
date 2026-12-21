@@ -1,3 +1,4 @@
+import { useTableSort } from '@/components/common/table-sort';
 import {
   CHANNEL_ICON_KEYS,
   type ChannelIconKey,
@@ -102,6 +103,14 @@ export function AdminChannelsPage() {
     queryKey: keys.adminChannels,
     queryFn: () => api<SalesChannel[]>('/admin/channels'),
   });
+  const sort = useTableSort(data, {
+    'Kênh': (r) => r.name,
+    'Mã': (r) => r.code,
+    'Biểu tượng': (r) => r.iconKey,
+    'Màu': (r) => r.color,
+    'OTA': (r) => r.isOta,
+    'Thứ tự': (r) => r.sortOrder,
+  });
   const empty: SalesChannelInput = { code: '', name: '', iconKey: 'other', color: '#6B7280', isOta: false, sortOrder: 200 };
   const [form, setForm] = useState<SalesChannelInput>(empty);
   const refresh = () =>
@@ -140,17 +149,17 @@ export function AdminChannelsPage() {
             <DataTable>
               <thead>
                 <tr>
-                  <th>Kênh</th>
-                  <th>Mã</th>
-                  <th className="max-sm:hidden">Biểu tượng</th>
-                  <th>Màu</th>
-                  <th>OTA</th>
-                  <th className="max-sm:hidden">Thứ tự</th>
+                  {sort.header('Kênh')}
+                  {sort.header('Mã')}
+                  {sort.header('Biểu tượng', 'max-sm:hidden')}
+                  {sort.header('Màu')}
+                  {sort.header('OTA')}
+                  {sort.header('Thứ tự', 'max-sm:hidden')}
                   <th />
                 </tr>
               </thead>
               <tbody>
-                {data.map((c) => (
+                {sort.rows.map((c) => (
                   <tr key={c.id} className={c.isActive ? '' : 'opacity-50'}>
                     <td className="font-medium">
                       <span className="flex items-center gap-2"><ChannelIcon channel={c} /> {c.name}</span>

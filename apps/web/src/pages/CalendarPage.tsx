@@ -90,7 +90,7 @@ export function CalendarPage() {
             <Button variant="outline" size="icon-lg" disabled={isLoading} onClick={() => changeStart(addDays(from, -step))} aria-label="Lùi">
               <ChevronLeft />
             </Button>
-            <label className="relative flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 border bg-card text-sm font-medium focus-within:ring-2 focus-within:ring-ring md:h-9 min-[560px]:min-w-32 md:min-w-36">
+            <label className="relative flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 border bg-card text-sm font-medium focus-within:ring-2 focus-within:ring-ring min-[560px]:min-w-32 md:min-w-36">
               <CalendarDays className="size-4 shrink-0 text-primary" aria-hidden />
               {formatDate(from)}
               <Input
@@ -110,7 +110,7 @@ export function CalendarPage() {
           </Button>
         </div>
         <NativeSelect
-          className="flex-1 md:max-w-72 [&>select]:bg-card md:[&>select]:h-9"
+          className="flex-1 md:max-w-72 [&>select]:bg-card [&>select]:h-11"
           value={propertyId}
           onChange={(e) => setPropertyId(e.target.value)}
           aria-label="Tòa"
@@ -123,7 +123,7 @@ export function CalendarPage() {
           ))}
         </NativeSelect>
         <NativeSelect
-          className="shrink-0 [&>select]:bg-card md:[&>select]:h-9"
+          className="shrink-0 [&>select]:bg-card [&>select]:h-11"
           value={days}
           onChange={(e) => setDays(Number(e.target.value))}
           aria-label="Số ngày"
@@ -254,8 +254,8 @@ export function CalendarPage() {
 
 // Pha màu trên nền thẻ đặc để đường kẻ ngày không hiện xuyên qua booking.
 const barStyles = {
-  upcoming: 'bg-[color-mix(in_srgb,var(--primary)_6%,var(--card))] text-primary font-medium ring-1 ring-inset ring-primary/35',
-  current: 'bg-[color-mix(in_srgb,var(--primary)_16%,var(--card))] text-teal-950 dark:text-foreground font-semibold ring-1 ring-inset ring-primary/20 shadow-[inset_3px_0_0_var(--primary)]',
+  upcoming: 'bg-blue-50 text-blue-950 font-medium ring-1 ring-inset ring-primary/35',
+  current: 'bg-primary text-primary-foreground font-semibold ring-1 ring-inset ring-primary',
   past: 'bg-muted text-foreground/60 font-medium ring-1 ring-inset ring-border',
   block: 'border border-border bg-[repeating-linear-gradient(45deg,var(--muted),var(--muted)_5px,var(--card)_5px,var(--card)_10px)] text-foreground/60 font-medium',
 };

@@ -1,5 +1,7 @@
 import {
   bookingClosureSchema,
+  guestQuerySchema,
+  type GuestQuery,
   bookingInputSchema,
   bookingListQuerySchema,
   bookingReasonSchema,
@@ -47,6 +49,11 @@ export class BookingsController {
     @Query(new ZodPipe(deletedBookingsQuerySchema)) query: DeletedBookingsQuery,
   ) {
     return this.service.listDeleted(user, query.limit);
+  }
+
+  @Get('guests')
+  guests(@TenantUserParam() user: TenantUser, @Query(new ZodPipe(guestQuerySchema)) query: GuestQuery) {
+    return this.service.guests(user, query);
   }
 
   @Get('requests/:requestId')

@@ -1,5 +1,5 @@
 import {
-  availableCredit, INVOICE_LANGUAGES, type InvoiceLanguage, type LeaseDetail, type LeasePeriod,
+  remainingBalance, INVOICE_LANGUAGES, type InvoiceLanguage, type LeaseDetail, type LeasePeriod,
 } from '@mestay/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, Download, Printer, Share2 } from 'lucide-react';
@@ -30,7 +30,7 @@ export function InvoiceDialog({ lease, period, onClose }: InvoiceProps) {
   const stale = lease.version !== base.version;
   const save = useSaveLease();
   const [optionId, setOptionId] = useState('');
-  const options = usePaymentOptions(!lease.readOnly && !base.period.paidAt && base.period.total! > availableCredit(base.period)
+  const options = usePaymentOptions(!lease.readOnly && !base.period.paidAt && remainingBalance(base.period) > 0
     ? lease.propertyId : '');
   const accounts = options.data?.filter((option) => option.account) ?? [];
   const account = accounts.find((option) => option.id === optionId)?.account;

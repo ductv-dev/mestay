@@ -13,6 +13,7 @@ import {
   type LeaseContact,
   type InvoiceHeader,
   type LeaseCollection,
+  type Installment,
   type PaymentOptionInput,
   type Resident,
 } from '@mestay/shared';
@@ -508,6 +509,7 @@ export const leasePeriods = pgTable('lease_periods', {
   paymentMethod: paymentMethodEnum('payment_method'),
   paymentReference: text('payment_reference'),
   credit: money('credit').notNull().default(0),
+  installments: jsonb('installments').$type<Installment[]>().notNull().default([]),
   collection: jsonb('collection').$type<LeaseCollection>(),
   collectedBy: text('collected_by'),
   paidAt: ts('paid_at'),
@@ -545,6 +547,10 @@ export const leasePeriods = pgTable('lease_periods', {
         and ${table.collectedBy} is not null))
     and (${table.paidAt} is not null or
       (${table.paymentMethod} is null and ${table.paymentReference} is null and ${table.collectedBy} is null))
+  `),
+  check('lease_periods_installments_check', sql`
+    jsonb_typeof(${table.installments}) = 'array' and
+    (${table.installments} = '[]'::jsonb or ${table.paidAt} is null or ${table.collection} is not null)
   `),
   check('lease_periods_collection_check', sql`
     ${table.credit} >= 0 and (${table.collection} is null or (

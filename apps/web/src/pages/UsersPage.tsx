@@ -1,3 +1,4 @@
+import { useTableSort } from '@/components/common/table-sort';
 import {
   ROLE_LABELS, TENANT_ROLES, adminUserInputSchema, adminUserUpdateSchema, userInputSchema, userUpdateSchema,
   type AdminUserUpdate, type PropertyAccess, type TenantRole, type UserInput, type UserSummary,
@@ -24,6 +25,10 @@ export function UsersPage() {
   const me = useUser();
   const qc = useQueryClient();
   const { data = [], isLoading, error } = useQuery({ queryKey: keys.users, staleTime: 5 * 60_000, queryFn: () => api<UserSummary[]>('/users') });
+  const sort = useTableSort(data, {
+    'Họ tên': (u) => u.fullName, 'Email': (u) => u.email, 'Vai trò': (u) => ROLE_LABELS[u.role],
+    'Trạng thái': (u) => u.isActive,
+  });
   const properties = useProperties();
   const [dialog, setDialog] = useState<UserSummary | 'create' | null>(null);
   const setActive = useActionMutation({
@@ -40,11 +45,12 @@ export function UsersPage() {
       <PageHeader
         title="Nhân viên"
         description="Quản lý tòa và lễ tân chỉ thấy các tòa được gán."
-        actions={
+        actions={<>
+          {sort.picker()}
           <Button className="max-md:min-h-11" disabled={isLoading || properties.isLoading || setActive.isPending} onClick={() => setDialog('create')}>
             <Plus /> Thêm nhân viên
           </Button>
-        }
+        </>}
       />
       {error || properties.error ? (
         <ErrorBlock error={error ?? properties.error} />
@@ -53,7 +59,7 @@ export function UsersPage() {
       ) : (
         <Panel>
           <ul className="divide-y">
-            {data.map((u) => (
+            {sort.rows.map((u) => (
               <li key={u.id} className="grid min-w-0 gap-3 p-4 text-sm lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-center">
                 <div className="min-w-0 wrap-anywhere">
                   <div className="flex flex-wrap items-center gap-2">

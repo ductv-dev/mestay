@@ -16,7 +16,7 @@ import {
   type Database,
 } from '@mestay/db';
 import {
-  addDays, diffDays, PAYMENT_NOTICE_DAYS, STAY_NOTICE_DAYS, stayReminders,
+  addDays, diffDays, availableCredit, installmentTotal, PAYMENT_NOTICE_DAYS, STAY_NOTICE_DAYS, stayReminders,
   type StayReminder,
   todayIso,
   type DateRangeQuery,
@@ -193,7 +193,9 @@ export class ReportsService {
       stayReminders(date, stay, readOnly.has(stay.propertyId) ? [] : stay.residents));
     const dueDate = sql`case when ${leasePeriods.opening} then ${leasePeriods.start} else ${leasePeriods.end} - 1 end`;
     const due = await this.db
-      .select({ ...location, bookingId: bookings.id, date: sql<string>`(${dueDate})::text` })
+      .select({ ...location, bookingId: bookings.id, date: sql<string>`(${dueDate})::text`,
+        total: leasePeriods.total, installments: leasePeriods.installments,
+        credit: leasePeriods.credit, depositUsed: leasePeriods.depositUsed })
       .from(leasePeriods)
       .innerJoin(bookings, and(
         eq(bookings.id, leasePeriods.bookingId), eq(bookings.tenantId, user.tenantId),
@@ -204,7 +206,8 @@ export class ReportsService {
         eq(leasePeriods.tenantId, user.tenantId), this.access.propertyCondition(leasePeriods.propertyId, filter),
         isNull(leasePeriods.paidAt), sql`${dueDate} <= ${addDays(date, PAYMENT_NOTICE_DAYS)}`,
       ));
-    const payments = due.map(({ guestName, ...room }): StayReminder => ({
+    const payments = due.map(({ guestName, total, installments, credit, depositUsed, ...room }): StayReminder => ({
+      amountDue: total === null ? null : total - availableCredit({ credit, depositUsed }) - installmentTotal({ installments }),
       ...room, kind: 'payment', name: guestName ?? '',
     }));
     const [conflicts] = await this.db

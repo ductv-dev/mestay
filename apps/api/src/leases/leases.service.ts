@@ -3,7 +3,7 @@ import {
   type AuditChanges, type Database, type DbExecutor,
 } from '@mestay/db';
 import {
-  availableCredit, collectionAmounts, diffDays, lastBillingDay, leaseBill, leaseDueDate, leaseSchedule, nextLeaseBill, periodPrices, todayIso,
+  availableCredit, collectionAmounts, diffDays, installmentTotal, paymentHistory, lastBillingDay, leaseBill, leaseDueDate, leaseSchedule, nextLeaseBill, periodPrices, todayIso,
   type LeaseDates, type PaymentOption,
   type InvoiceHeader, type LeasePayment, type LeasePaymentsQuery,
   type LeaseChange, type LeaseContact, type LeaseDetail, type LeaseInput, type LeasePrices, type LeaseSummary,
@@ -20,6 +20,9 @@ import { ImageCleanup } from '../images/image-cleanup.service';
 import { readPaymentOptions } from './payment-options.service';
 
 type Period = typeof leasePeriods.$inferSelect;
+const hasReceipts = (period: Period) => !!period.paidAt || !!period.installments?.length;
+const installmentsSum = sql`coalesce((select sum((receipt->>'received')::numeric)
+  from jsonb_array_elements(${leasePeriods.installments}) receipt), 0)`;
 type Scope = { bookingId: string; propertyId: string; tenantId: string };
 type PeriodChange = Extract<LeaseChange, { start: string }>;
 type InvoiceNames = Pick<InvoiceHeader, 'guestName' | 'roomName' | 'propertyName'>;
@@ -118,11 +121,21 @@ function periodValues(
     return { ...change.prices, people: change.people };
   }
   if (change.action === 'undoPayment') {
-    if (!period.paidAt) throw new ConflictException('Kỳ này chưa thu tiền');
+    if (!period.paidAt) {
+      const last = period.installments?.at(-1);
+      if (!last) throw new ConflictException('Kỳ này chưa thu tiền');
+      return {
+        installments: period.installments.slice(0, -1),
+        ...(last.advance && period.total !== null ? newInvoice(period, names, change.version) : {}),
+      };
+    }
     return { paidAt: null, paymentMethod: null, paymentReference: null, collectedBy: null, collection: null };
   }
   if (period.paidAt) throw new ConflictException('Kỳ này đã thu tiền. Hãy hoàn tác đã thu trước khi sửa.');
-  if (change.action !== 'bill' && period.total === null) throw new BadRequestException('Cần lập hóa đơn trước');
+  if (change.action === 'bill' && period.installments?.some((item) => !item.advance)) {
+    throw new ConflictException('Hãy hoàn tác các lần thu sau khi chốt trước khi sửa hóa đơn');
+  }
+  if (change.action !== 'bill' && change.action !== 'installment' && period.total === null) throw new BadRequestException('Cần lập hóa đơn trước');
   if (change.action === 'sent') {
     if (period.confirmedAt) throw new ConflictException('Khách đã xác nhận hóa đơn này');
     return {
@@ -135,8 +148,13 @@ function periodValues(
     if (period.confirmedAt) throw new ConflictException('Hóa đơn đã được xác nhận');
     return { confirmedAt: new Date() };
   }
-  if (change.action === 'payment') {
-    if (!period.confirmedAt) throw new BadRequestException('Chỉ thu tiền sau khi khách xác nhận hóa đơn');
+  if (change.action === 'payment' || change.action === 'installment') {
+    const paidAt = change.paidAt ? new Date(change.paidAt) : new Date();
+    const previous = period.installments?.at(-1);
+    if (paidAt.getTime() > Date.now() || (previous && paidAt < new Date(previous.paidAt))) {
+      throw new BadRequestException('Thời gian thu phải từ lần thu gần nhất đến hiện tại');
+    }
+    if (period.total !== null && !period.confirmedAt) throw new BadRequestException('Chỉ thu tiền sau khi khách xác nhận hóa đơn');
     const lines = change.lines.map((line) => {
       if (!line.optionId && line.method !== 'transfer') return line;
       const option = options.find((item) => item.id === line.optionId && item.method === line.method);
@@ -145,7 +163,23 @@ function periodValues(
       }
       return { ...line, label: option.label, account: option.account };
     });
-    const credit = availableCredit(period);
+    const prior = installmentTotal(period);
+    const credit = availableCredit(period) + prior;
+    if (change.action === 'installment') {
+      const advance = period.total === null;
+      if (advance && (!period.rentStart || period.opening || leaseDueDate(period) <= todayIso())) {
+        throw new BadRequestException('Chỉ thu trước tiền phòng của kỳ sắp tới. Kỳ đã đến hạn cần lập hóa đơn.');
+      }
+      const prices = periodPrices(pricesOf(period), { ...period, rentPeriod: rentDates(period) });
+      const limit = (period.total ?? prices.rent - prices.discount) - credit;
+      const received = lines.reduce((sum, line) => sum + line.amount, 0);
+      if (!Number.isSafeInteger(received) || received <= 0 || received > limit || (!advance && received === limit)) {
+        throw new BadRequestException(advance ? 'Vượt tiền phòng còn lại của kỳ này' : 'Kiểm tra lại số còn thiếu để tất toán');
+      }
+      return { installments: [...(period.installments ?? []), {
+        lines, received, advance, paidAt: paidAt.toISOString(), collectedBy: user.fullName,
+      }] };
+    }
     const refundDue = final && credit > period.total!;
     if (refundDue !== !!change.refund || (refundDue && change.surplus && change.surplus !== 'return')) {
       throw new BadRequestException('Kiểm tra số tiền và phương thức hoàn lại cho khách');
@@ -154,10 +188,11 @@ function periodValues(
       period.total!, credit, lines, refundDue ? 'return' : change.surplus,
     );
     if (error) throw new BadRequestException(error);
-    const single = lines.length === 1 ? lines[0] : null;
+    const allLines = [...(period.installments ?? []).flatMap((item) => item.lines), ...lines];
+    const single = allLines.length === 1 ? allLines[0] : null;
     return {
-      paidAt: new Date(), paymentMethod: single?.method ?? null, paymentReference: single?.reference || null,
-      collectedBy: user.fullName, collection: { lines, received, returned, forwarded, retained,
+      paidAt, paymentMethod: single?.method ?? null, paymentReference: single?.reference || null,
+      collectedBy: user.fullName, collection: { lines: allLines, received: received + prior, returned, forwarded, retained,
         ...(change.refund ? { refund: change.refund } : {}) },
     };
   }
@@ -185,15 +220,15 @@ function periodUpdates(
   if (!period) throw new BadRequestException('Không tìm thấy kỳ thu');
   const startMeter = previousMeter(periods, index, initialMeter);
   const final = period.rentStart === null && !period.opening && index === periods.length - 1;
-  if (final && (change.action === 'bill' || change.action === 'payment') &&
-      periods.slice(0, index).some((earlier) => !earlier.paidAt && (earlier.opening || change.action === 'payment'))) {
+  if (final && (change.action === 'bill' || change.action === 'payment' || change.action === 'installment') &&
+      periods.slice(0, index).some((earlier) => !earlier.paidAt && (earlier.opening || change.action !== 'bill'))) {
     throw new ConflictException('Hãy thu xong các hóa đơn trước khi quyết toán cọc');
   }
-  if (change.action === 'undoPayment' && period.opening && periods.slice(index + 1).some((item) => item.depositUsed && item.paidAt)) {
+  if (change.action === 'undoPayment' && period.opening && periods.slice(index + 1).some((item) => item.depositUsed && hasReceipts(item))) {
     throw new ConflictException('Hãy hoàn tác quyết toán cọc trước khi hoàn tác thu cọc');
   }
   const deposit = heldDeposit(periods.slice(0, index), externalDeposit);
-  if (final && change.action === 'payment' && period.depositUsed !== deposit) {
+  if (final && (change.action === 'payment' || change.action === 'installment') && period.depositUsed !== deposit) {
     throw new ConflictException('Số cọc đã thay đổi. Hãy lập lại hóa đơn trả phòng.');
   }
   const values: Partial<Period> = periodValues(change, period, startMeter, names, user, options, deposit, final);
@@ -204,7 +239,7 @@ function periodUpdates(
     const credit = values.collection?.forwarded ?? 0;
     if (credit === before) return updates;
     if (!next) throw new BadRequestException('Chưa có kỳ tiếp theo. Hãy gia hạn hoặc trả lại tiền dư.');
-    if (next.paidAt) throw new ConflictException('Kỳ tiếp theo đã thu tiền. Hãy hoàn tác khoản thu kỳ đó trước.');
+    if (hasReceipts(next)) throw new ConflictException('Kỳ tiếp theo đã thu tiền. Hãy hoàn tác khoản thu kỳ đó trước.');
     if (next.credit !== before) throw new ConflictException('Tiền chuyển kỳ sau không khớp. Hãy kiểm tra lại hợp đồng.');
     updates.push({ period: next, values: {
       credit, ...(next.total === null ? {} : newInvoice(next, next.invoice ?? names, change.version)),
@@ -217,7 +252,7 @@ function periodUpdates(
   }
   const recalculated = nextLeaseBill({ ...next, prices: pricesOf(next) }, change.endMeter);
   if (!recalculated) return updates;
-  if (next.paidAt) throw new ConflictException('Kỳ sau đã thu tiền. Hãy hoàn tác đã thu ở kỳ sau trước khi sửa điện.');
+  if (hasReceipts(next)) throw new ConflictException('Kỳ sau đã thu tiền. Hãy hoàn tác đã thu ở kỳ sau trước khi sửa điện.');
   if (recalculated.error) throw new BadRequestException(recalculated.error);
   updates.push({
     period: next,
@@ -248,11 +283,13 @@ export class LeasesService {
       guestName: sql<string>`coalesce(${bookings.guestName}, '')`,
       guestPhone: sql<string>`coalesce(${bookings.guestPhone}, '')`,
       checkIn: bookings.checkIn, checkOut: bookings.checkOut, rent: leases.rent,
+      firstUnsettled: sql<string | null>`min(${due}) filter (where ${leasePeriods.paidAt} is null
+        and (${leasePeriods.total} is null or ${leasePeriods.total} > ${leasePeriods.credit} + ${leasePeriods.depositUsed} + ${installmentsSum}))::text`,
       nextDue: sql<string | null>`min(${due}) filter (where ${leasePeriods.total} is null)::text`,
       dueCount: sql<number>`count(*) filter (where ${leasePeriods.total} is null and ${due} <= ${todayIso()})::int`,
       pendingCount: sql<number>`count(${leasePeriods.total}) filter (where ${leasePeriods.paidAt} is null and ${leasePeriods.confirmedAt} is null)::int`,
       unpaidCount: sql<number>`count(${leasePeriods.confirmedAt}) filter (where ${leasePeriods.paidAt} is null)::int`,
-      unpaidAmount: sql<number>`coalesce(sum(greatest(${leasePeriods.total} - ${leasePeriods.credit} - ${leasePeriods.depositUsed}, 0))
+      unpaidAmount: sql<number>`coalesce(sum(greatest(${leasePeriods.total} - ${leasePeriods.credit} - ${leasePeriods.depositUsed} - ${installmentsSum}, 0))
         filter (where ${leasePeriods.paidAt} is null and ${leasePeriods.confirmedAt} is not null), 0)::float8`,
     }).from(bookings)
       .innerJoin(leases, leaseJoin)
@@ -272,14 +309,13 @@ export class LeasesService {
 
   async payments(user: TenantUser, query: LeasePaymentsQuery): Promise<LeasePayment[]> {
     const scope = await this.access.resolvePropertyFilter(user, query.propertyId);
-    const from = query.month + '-01';
     const rows = await this.db.select({
       bookingId: bookings.id, guestName: bookings.guestName, propertyName: properties.name, roomName: rooms.name,
       invoice: leasePeriods.invoice, start: leasePeriods.start, end: leasePeriods.end, total: leasePeriods.total,
       opening: leasePeriods.opening, rentStart: leasePeriods.rentStart, rentEnd: leasePeriods.rentEnd,
       rentFullEnd: leasePeriods.rentFullEnd, depositCharge: leasePeriods.depositCharge, depositUsed: leasePeriods.depositUsed,
       paidAt: leasePeriods.paidAt, paymentMethod: leasePeriods.paymentMethod,
-      credit: leasePeriods.credit, collection: leasePeriods.collection,
+      credit: leasePeriods.credit, collection: leasePeriods.collection, installments: leasePeriods.installments,
       paymentReference: leasePeriods.paymentReference, collectedBy: leasePeriods.collectedBy,
     }).from(leasePeriods)
       .innerJoin(bookings, and(eq(bookings.id, leasePeriods.bookingId), eq(bookings.tenantId, user.tenantId),
@@ -288,19 +324,20 @@ export class LeasesService {
       .innerJoin(properties, and(eq(properties.id, bookings.propertyId), eq(properties.tenantId, user.tenantId)))
       .where(and(
         eq(leasePeriods.tenantId, user.tenantId), this.access.propertyCondition(leasePeriods.propertyId, scope),
-        isNotNull(leasePeriods.paidAt),
-        sql`${leasePeriods.paidAt} >= (${from}::timestamp at time zone 'Asia/Ho_Chi_Minh')`,
-        sql`${leasePeriods.paidAt} < ((${from}::timestamp + interval '1 month') at time zone 'Asia/Ho_Chi_Minh')`,
-      )).orderBy(desc(leasePeriods.paidAt));
-    return rows.map((row) => ({
+        sql`(to_char(${leasePeriods.paidAt} at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM') = ${query.month}
+          or exists (select 1 from jsonb_array_elements(${leasePeriods.installments}) receipt
+            where to_char((receipt->>'paidAt')::timestamptz at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM') = ${query.month}))`,
+      ));
+    return rows.flatMap((row) => paymentHistory({ ...row, paidAt: row.paidAt?.toISOString() ?? null })
+      .filter((entry) => todayIso(undefined, new Date(entry.paidAt)).startsWith(query.month))
+      .map((entry) => ({
       ...(row.invoice ?? invoiceHeader(row.bookingId, row.start, {
         guestName: row.guestName!, propertyName: row.propertyName, roomName: row.roomName,
       })),
-      start: row.start, lastDay: lastBillingDay(row.end), total: row.total!, paidAt: row.paidAt!.toISOString(),
-      opening: row.opening, rentPeriod: rentDates(row), depositCharge: row.depositCharge, depositUsed: row.depositUsed,
-      paymentMethod: row.paymentMethod, paymentReference: row.paymentReference, collectedBy: row.collectedBy,
-      credit: row.credit, collection: row.collection,
-    }));
+      start: row.start, lastDay: lastBillingDay(row.end), opening: row.opening, rentPeriod: rentDates(row),
+      depositCharge: entry.stage === 'final' ? row.depositCharge : 0,
+      depositUsed: entry.stage === 'final' ? row.depositUsed : 0, ...entry,
+    }))).sort((a, b) => b.paidAt.localeCompare(a.paidAt));
   }
 
   private async load(tx: DbExecutor, user: TenantUser, id: string, filter: string[] | null, write: boolean) {
@@ -355,7 +392,7 @@ export class LeasesService {
         invoiceLanguage: period.invoiceLanguage, sentAt: period.sentAt?.toISOString() ?? null,
         confirmedAt: period.confirmedAt?.toISOString() ?? null,
         paymentMethod: period.paymentMethod, paymentReference: period.paymentReference, collectedBy: period.collectedBy,
-        credit: period.credit, collection: period.collection,
+        credit: period.credit, collection: period.collection, installments: period.installments,
       })),
     };
   }
@@ -414,7 +451,7 @@ export class LeasesService {
           case 'advance': {
             if (lease.advanceFrom) throw new ConflictException('Hợp đồng này đã thu phòng trước');
             const future = periods.filter((period) => period.start >= change.from);
-            if (future[0]?.start !== change.from || future.some((period) => period.total !== null)) {
+            if (future[0]?.start !== change.from || future.some((period) => period.total !== null || hasReceipts(period))) {
               throw new ConflictException('Chọn kỳ chưa lập hóa đơn đã nhận tiền phòng bên ngoài');
             }
             // Chuyển từ cuối về đầu để mỗi khoảng thuê chỉ xuất hiện trên một hóa đơn.
@@ -441,6 +478,9 @@ export class LeasesService {
             const fields: Partial<typeof leases.$inferInsert> = {
               ...prices, initialMeter, whatsapp: contact.whatsapp, occupants: contact.occupants,
             };
+            if (moved && periods.some((period) => period.installments?.length)) {
+              throw new ConflictException('Hãy hoàn tác các lần thu từng phần trước khi lập lại lịch thuê');
+            }
             if (moved) {
               // Sửa ngày nhập nhầm: bỏ mọi kỳ (kể cả đã lập hóa đơn, đã thu) và lập lại từ ngày mới.
               // Nhật ký giữ bản chụp các kỳ bị bỏ. Hợp đồng thu trước từ ngày đầu giữ cách thu và số cọc;
@@ -502,6 +542,9 @@ export class LeasesService {
           }
           case 'shorten': {
             const end = change.checkOut;
+            if (periods.some((p) => p.installments?.length && ((!p.opening && p.end > end) || (p.rentStart && p.rentStart >= end)))) {
+              throw new ConflictException('Hãy hoàn tác khoản thu trước của kỳ sắp bỏ trước khi trả phòng sớm');
+            }
             if (end <= booking.checkIn || end >= booking.checkOut ||
                 periods.some((period) => period.total !== null && ((!period.opening && end < period.end)
                   || (period.rentStart && period.rentStart >= end)))) {
@@ -526,6 +569,7 @@ export class LeasesService {
           }
           case 'cancel': {
             if (lastBilled) throw new ConflictException('Đã lập hóa đơn. Hãy dùng trả phòng sớm.');
+            if (periods.some(hasReceipts)) throw new ConflictException('Hãy hoàn tác tiền trả trước trước khi hủy hợp đồng');
             Object.assign(patch, { deletedAt: new Date(), deletedById: user.id, deleteReason: change.reason });
             changes = diffRecords(booking, patch);
             break;
@@ -533,10 +577,11 @@ export class LeasesService {
           case 'prices':
           case 'sent':
           case 'confirm':
+          case 'installment':
           case 'payment':
           case 'undoPayment':
           case 'bill': {
-            const options = change.action === 'payment' && change.lines.some((line) => line.optionId)
+            const options = (change.action === 'payment' || change.action === 'installment') && change.lines.some((line) => line.optionId)
               ? await readPaymentOptions(tx, tenantId, propertyId, true) : [];
             const updates = periodUpdates(change, periods, lease.initialMeter, {
               guestName: booking.guestName!, roomName, propertyName,

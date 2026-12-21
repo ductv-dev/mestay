@@ -18,6 +18,7 @@ import { DashboardPage } from '@/pages/DashboardPage';
 import { DeletedBookingsPage } from '@/pages/DeletedBookingsPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { HomePage } from '@/pages/HomePage';
+import { GuestsPage } from '@/pages/GuestsPage';
 import { LeasesPage } from '@/pages/LeasesPage';
 import { PropertiesPage } from '@/pages/PropertiesPage';
 import { PropertyDetailPage } from '@/pages/PropertyDetailPage';
@@ -72,6 +73,7 @@ function App() {
         <Route index element={<DashboardPage />} />
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="bookings" element={<BookingsPage />} />
+        <Route path="guests" element={<GuestsPage />} />
         <Route path="leases" element={<LeasesPage />} />
         <Route element={<OwnerRoutes />}>
           <Route path="home" element={<HomePage />} />

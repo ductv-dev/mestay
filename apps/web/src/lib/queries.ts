@@ -8,6 +8,8 @@ import type {
   CalendarProperty,
   CalendarResponse,
   DeletedBooking,
+  GuestQuery,
+  GuestStay,
   LeaseChange,
   LeaseDetail,
   LeaseInput,
@@ -104,6 +106,13 @@ export const useRoomOptions = () =>
     queryKey: keys.roomOptions,
     staleTime: catalogTime,
     queryFn: () => api<CalendarProperty[]>('/calendar/rooms'),
+  });
+
+export const useGuests = (status: GuestQuery['status'], today: string) =>
+  useQuery({
+    ...bookingSync,
+    queryKey: [...keys.bookingLists, 'guests', status, today],
+    queryFn: ({ signal }) => api<GuestStay[]>('/bookings/guests', { query: { status }, signal }),
   });
 
 export const useLeases = () =>

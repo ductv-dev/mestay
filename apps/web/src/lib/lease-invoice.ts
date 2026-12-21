@@ -1,5 +1,5 @@
 import {
-  availableCredit, lastBillingDay, leaseBill, PAYMENT_LABELS, type InvoiceLanguage, type LeasePeriod, type PaymentMethod,
+  availableCredit, installmentTotal, lastBillingDay, leaseBill, PAYMENT_LABELS, type InvoiceLanguage, type LeasePeriod, type PaymentMethod,
   type PaymentOption,
 } from '@mestay/shared';
 
@@ -114,7 +114,8 @@ export function invoiceContent(period: LeasePeriod, language: InvoiceLanguage, a
   const rentPeriod = period.rentPeriod === undefined ? period : period.rentPeriod;
   const settlement = rentPeriod === null;
   const { credit, collection, depositCharge = 0, depositUsed = 0 } = period;
-  const balance = total - availableCredit(period);
+  const prior = paidAt ? 0 : installmentTotal(period);
+  const balance = total - availableCredit(period) - prior;
   const refund = settlement && balance < 0;
   const due = Math.max(0, balance);
   const labels = translations[language];
@@ -150,6 +151,7 @@ export function invoiceContent(period: LeasePeriod, language: InvoiceLanguage, a
   if (extras?.cleaning) charges.push([labels.cleaning, number(extras.cleaning), '']);
   if (credit && (total || settlement)) charges.push([labels.credit, number(-(settlement ? credit : Math.min(credit, total))), '']);
   if (depositUsed) charges.push([labels.depositUsed, number(-depositUsed), '']);
+  if (prior) charges.push([labels.paid, number(-prior), '']);
   const amount = number(refund ? -balance : due) + ' VND';
   const totalLabel = refund ? paidAt ? labels.refunded : labels.refund : paidAt ? labels.paid : labels.total;
   const notes = paidAt ? [refund ? labels.refunded : labels.paid]
@@ -166,7 +168,7 @@ export function invoiceContent(period: LeasePeriod, language: InvoiceLanguage, a
     if (collection.forwarded) notes.push(`${labels.forwarded} ${number(collection.forwarded)} VND`);
     if (collection.retained) notes.push(`${labels.retained} ${number(collection.retained)} VND`);
   } else if (paidAt && paymentMethod) notes.push(labels.methods[paymentMethod]);
-  if (!paidAt && !settlement && credit > total) notes.push(`${labels.remaining} ${number(credit - total)} VND`);
+  if (!paidAt && !settlement && credit + prior > total) notes.push(`${labels.remaining} ${number(credit + prior - total)} VND`);
   const note = notes.join(' · ');
   const text = [
     invoice.propertyName, `${labels.title} · ${invoice.number}`,
@@ -203,9 +205,9 @@ export function invoiceImage(content: ReturnType<typeof invoiceContent>, logo?: 
   canvas.height = 5200;
   const context = canvas.getContext('2d')!;
   context.scale(2, 2);
-  const ink = '#142f35';
-  const muted = '#48616b';
-  const accent = '#0f766e';
+  const ink = '#132943';
+  const muted = '#4f6480';
+  const accent = '#153b68';
   const rect = (top: number, height: number, color: string, left = 0, width = 720) => {
     context.fillStyle = color;
     context.fillRect(left, top, width, height);
@@ -233,7 +235,7 @@ export function invoiceImage(content: ReturnType<typeof invoiceContent>, logo?: 
     return [...lines, line];
   };
   rect(0, canvas.height / 2, 'white');
-  rect(0, 146, '#e6f5f1');
+  rect(0, 146, '#e7eff9');
   rect(0, 9, accent);
   write(content.title, 40, 73, 42, logo ? 440 : 480, ink, 700);
   if (logo?.width && logo.height) {
@@ -260,7 +262,7 @@ export function invoiceImage(content: ReturnType<typeof invoiceContent>, logo?: 
   }
   top += 8;
   for (const [label, value, formula] of content.charges) {
-    rect(top, 1, '#d7e4e4', 40, 640);
+    rect(top, 1, '#d9e2ee', 40, 640);
     top += 41;
     write(label, 40, top, 24, 340);
     write(value, 680, top, 25, 290, ink, 600, 'right');
@@ -279,7 +281,7 @@ export function invoiceImage(content: ReturnType<typeof invoiceContent>, logo?: 
     top += 30;
   }
   top += 6;
-  rect(top, 1, '#d7e4e4', 40, 640);
+  rect(top, 1, '#d9e2ee', 40, 640);
   top += 34;
   write(content.footer, 360, top, 19, 640, muted, 400, 'center');
   top += 6;

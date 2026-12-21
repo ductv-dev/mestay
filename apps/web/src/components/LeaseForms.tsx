@@ -1,6 +1,6 @@
 import {
   addDays, addLeaseMonths, diffDays, isValidIsoDate, leaseBill, leaseChangeSchema, leaseInputSchema, nextLeaseBill,
-  availableCredit, leaseDue, leaseDueDate, periodPrices, todayIso,
+  availableCredit, installmentTotal, leaseDue, leaseDueDate, periodPrices, todayIso,
   type CheckoutExtras, type CheckoutFees,
   type LeaseChange, type LeaseContact, type LeaseDetail, type LeaseInput, type LeasePeriod, type LeasePrices,
 } from '@mestay/shared';
@@ -224,6 +224,7 @@ export function LeaseEditor({ lease, defaults, onClose }: {
   // Sửa ngày nhập nhầm: máy chủ bỏ mọi kỳ cũ (kể cả đã lập hóa đơn, đã thu) và lập lại từ ngày mới.
   const moved = !!base && (term.start !== base.checkIn || term.end !== base.checkOut);
   const billed = base?.periods.filter((period) => period.total !== null) ?? [];
+  const hasInstallments = base?.periods.some((period) => period.installments?.length);
   const paid = billed.filter((period) => period.paidAt);
   const opening = base?.advanceFrom === base?.checkIn ? base?.periods.find((period) => period.opening) : undefined;
   const external = !!base?.advanceFrom && base.advanceFrom !== base.checkIn;
@@ -244,14 +245,15 @@ export function LeaseEditor({ lease, defaults, onClose }: {
   return (
     <LeaseForm title={base ? `Sửa hợp đồng · ${base.roomName}` : 'Tạo hợp đồng thuê tháng'}
       submit={base ? 'Lưu thay đổi' : 'Tạo hợp đồng'} id={base?.id} onClose={onClose} beforeSubmit={confirmDates}
-      disabled={!base && !options.some((room) => room.id === roomId)}
+      disabled={(moved && hasInstallments) || (!base && !options.some((room) => room.id === roomId))}
       body={base ? { ...fields, action: 'edit', version: base.version, ...(moved ? { checkIn: term.start, checkOut: term.end } : {}) }
         : { ...fields, deposit: deposit ?? prices.rent, roomId, checkIn: term.start, checkOut: term.end }}>
       {element}
       {base && <div className="space-y-3">
         <h3 className="text-sm font-semibold">Ngày hợp đồng</h3>
         {term.fields}
-        {moved && <div className="space-y-1 rounded-lg bg-amber-50 p-3 text-sm text-amber-950" aria-live="polite">
+        {moved && hasInstallments && <FormError message="Hãy hoàn tác các lần thu trước hoặc thu từng phần trước khi đổi ngày hợp đồng." />}
+        {moved && !hasInstallments && <div className="space-y-1 rounded-lg bg-amber-50 p-3 text-sm text-amber-950" aria-live="polite">
           <p className="font-semibold">Đổi ngày sẽ lập lại toàn bộ kỳ thu từ {isValidIsoDate(term.start) ? formatDate(term.start) : 'ngày mới'}.</p>
           {billed.length > 0 && <p>
             {billed.length} hóa đơn đã lập{paid.length > 0 && `, gồm ${paid.length} hóa đơn đã thu,`} sẽ hết hiệu lực.
@@ -433,7 +435,7 @@ export function ChargeLines({ prices, people, startMeter, endMeter, period, extr
 }) {
   const { credit, depositCharge, depositUsed } = period;
   const { usage, electricity, water, total, error } = leaseBill(prices, people, startMeter, endMeter, { depositCharge, extras });
-  const balance = total - availableCredit(period);
+  const balance = total - (availableCredit(period) + installmentTotal(period));
   if (error) return <FormError message={error} />;
   const line = (label: string, value: number) => (
     <div className="flex justify-between gap-2"><dt>{label}</dt><dd>{formatVND(value)}</dd></div>
@@ -452,9 +454,12 @@ export function ChargeLines({ prices, people, startMeter, endMeter, period, extr
       {!!extras?.cleaning && line('Vệ sinh thêm', extras.cleaning)}
       {extras?.note && <p className="wrap-anywhere text-muted-foreground">{extras.note}</p>}
       {!!depositUsed && line('Trừ tiền cọc', -depositUsed)}
+      {!period.paidAt && !!installmentTotal(period) && line('Đã nhận', -installmentTotal(period))}
       {credit > 0 && line('Trừ dư kỳ trước', -credit)}
       <div className="mt-2 border-t pt-2 font-semibold text-primary">
-        {line(balance < 0 ? period.rentPeriod === null ? 'Hoàn cho khách' : 'Còn dư' : 'Cần thu', Math.abs(balance))}
+        {period.paidAt
+          ? line('Thực thu', period.collection?.received ?? period.total!)
+          : line(balance < 0 ? period.rentPeriod === null ? 'Hoàn cho khách' : 'Còn dư' : 'Cần thu', Math.abs(balance))}
       </div>
     </dl>
   );
@@ -516,7 +521,7 @@ export function BillEditor({ lease, period, onClose, onSaved }: PeriodEditorProp
       {!period.opening && <div className="grid grid-cols-2 gap-3">
         <FormField label="Điện đầu kỳ (kWh)"><Input readOnly value={formatNumber(startMeter)} /></FormField>
         <FormField label="Điện cuối kỳ (kWh)">
-          <Input type="number" required readOnly={!!next?.paidAt} min={startMeter} max={next?.endMeter ?? 999999999} inputMode="numeric"
+          <Input type="number" required readOnly={!!next?.paidAt || (!!next?.installments?.length && next.total !== null)} min={startMeter} max={next?.endMeter ?? 999999999} inputMode="numeric"
             value={meter} onChange={(event) => setMeter(event.target.value)} />
         </FormField>
       </div>}
@@ -531,21 +536,21 @@ export function BillEditor({ lease, period, onClose, onSaved }: PeriodEditorProp
           <Textarea maxLength={500} rows={2} value={extras.note} onChange={(event) => setExtras({ ...extras, note: event.target.value })} />
         </FormField>
       </div>}
-      {next?.paidAt && (
+      {(next?.paidAt || (!!next?.installments?.length && next.total !== null)) && (
         <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          Để sửa số điện, chọn <b>Hoàn tác đã thu</b> ở kỳ {formatBillingPeriod(next.start, next.end)}.
+          Để sửa số điện, chọn <b>Hoàn tác lần cuối</b> ở kỳ {formatBillingPeriod(next.start, next.end)}.
           Bạn vẫn có thể sửa giá riêng kỳ này.
         </p>
       )}
       {revised?.error ? <FormError message={revised.error} /> : next && revised ? (
         <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm tabular-nums text-amber-950" aria-live="polite">
           <p className="font-semibold">Số điện mới làm thay đổi 2 hóa đơn</p>
-          <p>Kỳ này · {formatVND(leaseDue(period.total!, availableCredit(period)))} → <b>{formatVND(leaseDue(bill.total, availableCredit(period)))}</b></p>
+          <p>Kỳ này · {formatVND(leaseDue(period.total!, (availableCredit(period) + installmentTotal(period))))} → <b>{formatVND(leaseDue(bill.total, (availableCredit(period) + installmentTotal(period))))}</b></p>
           <div>
             <p>Kỳ {formatBillingPeriod(next.start, next.end)}</p>
             <p>Điện {formatNumber(endMeter)} → {formatNumber(next.endMeter!)} kWh
               {' '}({formatNumber(revised.usage)} kWh × {formatVND(next.prices.electricityRate)})</p>
-            <p>Cần thu (+) hoặc hoàn (−) · {formatVND(next.total! - availableCredit(next))} → <b>{formatVND(revised.total - availableCredit(next))}</b></p>
+            <p>Cần thu (+) hoặc hoàn (−) · {formatVND(next.total! - (availableCredit(next) + installmentTotal(next)))} → <b>{formatVND(revised.total - (availableCredit(next) + installmentTotal(next)))}</b></p>
           </div>
           <p>Cả hai hóa đơn sẽ có mã mới. Hãy gửi lại cả hai cho khách xác nhận trước khi thu.</p>
         </div>

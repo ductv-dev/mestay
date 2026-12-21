@@ -30,6 +30,15 @@ it.each([
   expect(content.text.endsWith(content.footer)).toBe(true);
 });
 
+it.each(['vi', 'ru', 'en', 'zh', 'ko'] as const)('hóa đơn %s trừ khoản đã nhận và không lộ ghi chú', (language) => {
+  const content = invoiceContent({ ...period, credit: 60_000, installments: [{
+    received: 1_000_000, advance: true, paidAt: '2026-08-30T03:00:00Z', collectedBy: 'PRIVATE',
+    lines: [{ method: 'cash', amount: 1_000_000, reference: 'PRIVATE' }],
+  }] }, language);
+  expect(content.amount.replace(/\D/g, '')).toBe('2300000');
+  expect(content.text).not.toContain('PRIVATE');
+});
+
 it('ẩn thông tin đối soát nội bộ trong bản khách nhận', () => {
   const content = invoiceContent({
     ...period, paidAt: '2026-09-09T03:00:00.000Z', paymentMethod: 'transfer',

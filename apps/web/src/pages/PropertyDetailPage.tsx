@@ -1,3 +1,4 @@
+import { useTableSort } from '@/components/common/table-sort';
 import { propertyUpdateSchema, type Room } from '@mestay/shared';
 import type { ExtraInfoItem, PropertyDetail, PropertyUpdate, RoomInput } from '@mestay/shared';
 import { useQueryClient } from '@tanstack/react-query';
@@ -29,6 +30,14 @@ export function PropertyDetailPage() {
   const { id = '' } = useParams();
   const user = useUser();
   const { data, isLoading, error } = useProperty(id);
+  const sort = useTableSort(data?.rooms ?? [], {
+    'Phòng': (r) => r.name,
+    'Tầng': (r) => r.floor,
+    'Sức chứa': (r) => r.capacity,
+    'Giá gốc': (r) => r.basePrice,
+    'Wifi': (r) => r.wifiName,
+    'Trạng thái': (r) => r.isActive,
+  });
   const canEditRooms = (user.role === 'owner' || user.role === 'manager') && !data?.readOnly;
   const [editing, setEditing] = useState(false);
   const [bulk, setBulk] = useState(false);
@@ -178,17 +187,17 @@ export function PropertyDetailPage() {
             <DataTable>
               <thead>
                 <tr>
-                  <th>Phòng</th>
-                  <th className="max-sm:hidden">Tầng</th>
-                  <th className="max-sm:hidden">Sức chứa</th>
-                  <th className="text-right">Giá gốc</th>
-                  <th className="max-sm:hidden">Wifi</th>
-                  <th>Trạng thái</th>
+                  {sort.header('Phòng')}
+                  {sort.header('Tầng', 'max-sm:hidden')}
+                  {sort.header('Sức chứa', 'max-sm:hidden')}
+                  {sort.header('Giá gốc', 'text-right')}
+                  {sort.header('Wifi', 'max-sm:hidden')}
+                  {sort.header('Trạng thái')}
                   <th />
                 </tr>
               </thead>
               <tbody>
-                {data.rooms.map((r) => (
+                {sort.rows.map((r) => (
                   <tr key={r.id}>
                     <td>
                       <Link to={`/rooms/${r.id}`} className="font-medium text-primary hover:underline">

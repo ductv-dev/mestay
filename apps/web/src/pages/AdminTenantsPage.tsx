@@ -1,3 +1,4 @@
+import { useTableSort } from '@/components/common/table-sort';
 import type { TenantInput, TenantSummary } from '@mestay/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
@@ -17,6 +18,14 @@ import { useActionMutation } from '@/lib/use-action-mutation';
 /** Quản trị hệ thống: các khách hàng (chủ đầu tư) đang dùng MeStay. */
 export function AdminTenantsPage() {
   const { data = [], isLoading, error } = useQuery({ queryKey: keys.tenants, queryFn: () => api<TenantSummary[]>('/admin/tenants') });
+  const sort = useTableSort(data, {
+    'Tên': (r) => r.name,
+    'Mã': (r) => r.slug,
+    'Tòa': (r) => r.propertyCount,
+    'Phòng': (r) => r.roomCount,
+    'Ngày tạo': (r) => r.createdAt,
+    'Trạng thái': (r) => r.isActive ? Number(!r.homePending) : -1,
+  });
   const [params, setParams] = useSearchParams();
   const open = params.has('create');
 
@@ -40,16 +49,16 @@ export function AdminTenantsPage() {
           <DataTable>
             <thead>
               <tr>
-                <th>Tên</th>
-                <th className="max-sm:hidden">Mã</th>
-                <th className="text-right max-sm:hidden">Tòa</th>
-                <th className="text-right max-sm:hidden">Phòng</th>
-                <th className="max-sm:hidden">Ngày tạo</th>
-                <th>Trạng thái</th>
+                {sort.header('Tên')}
+                {sort.header('Mã', 'max-sm:hidden')}
+                {sort.header('Tòa', 'text-right max-sm:hidden')}
+                {sort.header('Phòng', 'text-right max-sm:hidden')}
+                {sort.header('Ngày tạo', 'max-sm:hidden')}
+                {sort.header('Trạng thái')}
               </tr>
             </thead>
             <tbody>
-              {data.map((t) => (
+              {sort.rows.map((t) => (
                 <tr key={t.id}>
                   <td className="font-medium">
                     <span className="wrap-anywhere">{t.name}</span>

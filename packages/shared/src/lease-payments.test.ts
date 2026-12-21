@@ -1,8 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { collectionAmounts, leaseDue, paymentEntries } from './lease-payments';
+import { collectionAmounts, leaseDue, paymentEntries, paymentHistory, paymentTone } from './lease-payments';
 import { paymentOptionSchema } from './schemas';
 
 describe('Thanh toán thuê tháng', () => {
+  it('cảnh báo theo hạn hóa đơn kể cả khi khách đã trả trước', () => {
+    const due = '2026-12-28';
+    expect(paymentTone(due, '2026-12-27')).toBe('blue');
+    expect(paymentTone(due, due)).toBe('amber');
+    expect(paymentTone(due, '2027-01-03')).toBe('amber');
+    expect(paymentTone(due, '2027-01-04')).toBe('red');
+  });
+
+  it('tách khoản trả trước và lần cuối, chỉ hoàn tiền dư đúng một lần', () => {
+    const first = { method: 'cash', amount: 300_000 } as const;
+    const last = { method: 'card', amount: 800_000 } as const;
+    const history = paymentHistory({
+      total: 1_000_000, credit: 50_000, paidAt: '2026-08-31T17:00:00.000Z',
+      paymentMethod: null, paymentReference: null, collectedBy: 'B',
+      installments: [{ advance: true, received: 300_000, lines: [first], collectedBy: 'A', paidAt: '2026-08-31T16:59:00.000Z' }],
+      collection: { lines: [first, last], received: 950_000, returned: 150_000, retained: 0, forwarded: 0 },
+    });
+    expect(history.map((h) => [h.stage, h.collectedBy, h.collection?.received, h.credit])).toEqual([
+      ['advance', 'A', 300_000, 0], ['final', 'B', 650_000, 50_000],
+    ]);
+    expect(history.flatMap((item) => paymentEntries(item).map((entry) => entry.amount))).toEqual([300_000, 800_000, -150_000]);
+  });
+
   const split = [{ amount: 70_000 }, { amount: 40_000 }];
   it('nhận đúng tiền, chênh tối đa 10.000 và chặn thiếu hoặc dư lớn chưa xử lý', () => {
     expect(collectionAmounts(110_000, 0, split)).toMatchObject({ received: 110_000, retained: 0, error: null });

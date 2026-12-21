@@ -266,6 +266,7 @@ export interface LeaseSummary {
   checkOut: string;
   rent: number;
   nextDue: string | null;
+  firstUnsettled: string | null;
   unpaidAmount: number;
   unpaidCount: number;
   pendingCount: number;
@@ -289,6 +290,14 @@ export interface PaymentLine extends PaymentLineInput {
   account?: PaymentOptionInput['account'];
 }
 
+export interface Installment {
+  paidAt: string;
+  collectedBy: string;
+  lines: PaymentLine[];
+  received: number;
+  advance: boolean;
+}
+
 export interface LeaseCollection {
   refund?: LeaseRefund;
   lines: PaymentLine[];
@@ -309,6 +318,7 @@ export interface LeaseSettlement {
 }
 
 export interface LeasePayment extends InvoiceHeader, LeaseSettlement {
+  stage: 'advance' | 'partial' | 'final';
   opening: boolean;
   rentPeriod: LeaseDates | null;
   start: string;
@@ -330,6 +340,7 @@ export interface LeaseBillingDates extends LeaseDates {
 }
 
 export interface LeasePeriod extends LeaseSettlement, LeaseBillingDates {
+  installments?: Installment[];
   extras?: CheckoutExtras | null;
   prices: LeasePrices;
   monthlyPrices: LeasePrices | null;
@@ -356,6 +367,24 @@ export interface LeaseDetail extends LeaseInput {
   readOnly: boolean;
   anchorDay: number;
   periods: LeasePeriod[];
+}
+
+export interface GuestStay {
+  bookingId: string;
+  propertyId: string;
+  propertyName: string;
+  roomId: string;
+  roomName: string;
+  kind: 'monthly' | 'reservation';
+  checkIn: string;
+  checkOut: string;
+  name: string;
+  phone: string | null;
+  type: Resident['type'] | null;
+  registeredOn: string | null;
+  registeredUntil: string | null;
+  visaExpiry: string | null;
+  readOnly: boolean;
 }
 
 // ---------- Báo cáo ----------
@@ -390,6 +419,7 @@ export interface RevenueReport {
 }
 
 export interface StayReminder {
+  amountDue?: number | null;
   bookingId: string;
   propertyName: string;
   roomName: string;

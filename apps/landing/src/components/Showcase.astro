@@ -1,0 +1,43 @@
+---
+const screens = [
+  {
+    eyebrow: 'Thuê tháng',
+    title: 'Biết từng phòng còn phải thu bao nhiêu',
+    body: 'Khách chuyển tiền phòng trước ngày chốt điện? Ghi nhận ngay vào kỳ tới. Khi có chỉ số điện, MeStay trừ tiền đã nhận để tính phần còn lại.',
+    notes: [
+      'Thu nhiều lần, kết hợp tiền mặt và chuyển khoản. Đối soát theo thời điểm và người thu.',
+      'Đến hạn hiện vàng. Sau 7 ngày vẫn còn thiếu, cảnh báo chuyển đỏ.',
+      'Xuất hóa đơn tiếng Việt, Anh, Nga, Trung hoặc Hàn để khách xác nhận.',
+    ],
+    image: '/thue-thang.png', width: 1136, height: 736,
+  },
+  {
+    eyebrow: 'Khách lưu trú',
+    title: 'Xem ai sắp hết hạn visa hoặc đăng ký',
+    body: 'Mỗi người có một dòng theo từng lượt ở. Tìm theo tên, tòa hoặc phòng và sắp xếp theo ngày đến, ngày đi.',
+    notes: [
+      'Lọc khách đang ở, sắp đến, đã trả phòng hoặc còn thiếu thông tin.',
+      'Theo dõi ngày đăng ký, hạn tạm trú, lưu trú và visa. Xem nhắc hạn trước 7 ngày.',
+      'Mở booking hoặc hợp đồng để cập nhật hồ sơ và ảnh giấy tờ theo quyền của từng tòa.',
+    ],
+    image: '/khach-luu-tru.png', width: 1136, height: 704,
+  },
+];
+---
+<section id="tinh-nang" class="mx-auto max-w-6xl space-y-16 px-4 py-14 sm:px-6 md:space-y-24 md:py-24">
+  {screens.map((screen, index) => (
+    <article class="grid items-center gap-7 lg:grid-cols-12 lg:gap-12">
+      <div class:list={['lg:col-span-5', index === 1 && 'lg:order-last']}>
+        <p class="text-sm font-semibold text-brand-600">{screen.eyebrow}</p>
+        <h2 class="mt-3 text-3xl leading-tight font-bold tracking-tight text-balance text-brand-900 sm:text-4xl">{screen.title}</h2>
+        <p class="mt-4 leading-relaxed text-slate-600">{screen.body}</p>
+        <ul class="mt-5 space-y-3 text-sm leading-relaxed">
+          {screen.notes.map((note) => <li class="flex gap-3"><span class="font-bold text-brand-600" aria-hidden="true">✓</span>{note}</li>)}
+        </ul>
+      </div>
+      <a href={screen.image} target="_blank" rel="noopener" class="overflow-hidden rounded-lg border border-brand-200 shadow-lg shadow-brand-800/10 lg:col-span-7">
+        <img src={screen.image} loading="lazy" width={screen.width} height={screen.height} class="w-full" alt={`Mở rộng màn hình ${screen.eyebrow} của MeStay`} />
+      </a>
+    </article>
+  ))}
+</section>

@@ -1,3 +1,4 @@
+import { useTableSort } from '@/components/common/table-sort';
 import type { Booking } from '@mestay/shared';
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -31,11 +32,19 @@ export function BookingList({
   disabled?: boolean;
   extra?: { header: string; render: (b: Booking) => ReactNode };
 }) {
+  const sort = useTableSort(bookings, {
+    'Đến': (r) => r.checkIn,
+    'Đi': (r) => r.checkOut,
+    'Phòng': (r) => r.roomName,
+    'Khách': (r) => r.guestName,
+    'Kênh': (r) => r.channel?.name,
+    'Tổng tiền': (r) => r.totalAmount,
+  });
   return (
     <>
-      {/* Điện thoại */}
+      {sort.picker('mx-4 my-2 md:hidden')}
       <ul className="divide-y md:hidden">
-        {bookings.map((b) => (
+        {sort.rows.map((b) => (
           <li key={b.id}>
             <button disabled={disabled} type="button" className="w-full px-4 py-3 text-left active:bg-muted" onClick={() => onOpen(b.id)}>
               <div className="flex items-start justify-between gap-3">
@@ -64,21 +73,23 @@ export function BookingList({
       <Table className="hidden md:table">
         <TableHeader>
           <TableRow>
-            <TableHead className="pl-4">Đến → Đi</TableHead>
-            <TableHead>Phòng</TableHead>
-            <TableHead>Khách</TableHead>
-            <TableHead>Kênh</TableHead>
+            {sort.header('Đến', 'pl-4')}
+            {sort.header('Đi')}
+            {sort.header('Phòng')}
+            {sort.header('Khách')}
+            {sort.header('Kênh')}
             {extra && <TableHead>{extra.header}</TableHead>}
-            <TableHead className="pr-4 text-right">Tổng tiền</TableHead>
+            {sort.header('Tổng tiền', 'pr-4 text-right')}
           </TableRow>
         </TableHeader>
         <TableBody>
-          {bookings.map((b) => (
+          {sort.rows.map((b) => (
             <TableRow key={b.id} className={disabled ? undefined : 'cursor-pointer'} onClick={() => !disabled && onOpen(b.id)}>
               <TableCell className="pl-4">
-                {formatDate(b.checkIn)} → {formatDate(b.checkOut)}
+                {formatDate(b.checkIn)}
                 <div className="text-xs text-muted-foreground">{b.nights} đêm</div>
               </TableCell>
+              <TableCell>{formatDate(b.checkOut)}</TableCell>
               <TableCell>
                 <div className="font-medium">{b.roomName}</div>
                 <div className="text-xs text-muted-foreground">{b.propertyName}</div>

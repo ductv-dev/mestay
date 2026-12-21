@@ -1,3 +1,4 @@
+import { useTableSort } from '@/components/common/table-sort';
 import type { PropertyInput } from '@mestay/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Building2, Plus } from 'lucide-react';
@@ -18,6 +19,9 @@ export function PropertiesPage() {
   const user = useUser();
   const { data = [], isLoading, error } = useProperties();
   const [open, setOpen] = useState(false);
+  const sort = useTableSort(data, {
+    'Tên tòa': (p) => p.name, 'Số phòng': (p) => p.roomCount, 'Trạng thái': (p) => p.isActive,
+  });
   const totalRooms = data.reduce((sum, property) => sum + (property.isActive ? property.roomCount : 0), 0);
 
   return (
@@ -25,13 +29,14 @@ export function PropertiesPage() {
       <PageHeader
         title="Tòa & phòng"
         description={`${data.length} tòa · ${totalRooms} phòng đang hoạt động`}
-        actions={
-          user.role === 'owner' && (
+        actions={<>
+          {sort.picker()}
+          {user.role === 'owner' && (
             <Button disabled={isLoading} onClick={() => setOpen(true)}>
               <Plus className="size-4" /> Thêm tòa
             </Button>
-          )
-        }
+          )}
+        </>}
       />
       {error ? (
         <ErrorBlock error={error} />
@@ -43,7 +48,7 @@ export function PropertiesPage() {
         </Panel>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {data.map((p) => (
+          {sort.rows.map((p) => (
             <Link key={p.id} to={`/properties/${p.id}`}>
               <Panel className="h-full p-5 transition-shadow hover:shadow-md">
                 <div className="flex items-start gap-3">

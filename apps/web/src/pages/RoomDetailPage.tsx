@@ -1,3 +1,4 @@
+import { useTableSort } from '@/components/common/table-sort';
 import type { IcalFeedInput, RoomDetail, RoomListingsInput } from '@mestay/shared';
 import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft, Copy, Pencil, RefreshCw, Trash2 } from 'lucide-react';
@@ -45,6 +46,12 @@ export function RoomDetailPage() {
   const { id = '' } = useParams();
   const user = useUser();
   const { data, isLoading, error } = useRoom(id);
+  const sort = useTableSort(data?.feeds ?? [], {
+    'Kênh': (r) => r.channel.name,
+    'Link': (r) => r.url,
+    'Lần đồng bộ cuối': (r) => r.lastSyncedAt,
+    'Trạng thái': (r) => r.lastStatus,
+  });
   const { data: channels = [] } = useChannels();
   const canEdit = (user.role === 'owner' || user.role === 'manager') && !data?.readOnly;
   const qc = useQueryClient();
@@ -220,15 +227,15 @@ export function RoomDetailPage() {
                 <DataTable>
                   <thead>
                     <tr>
-                      <th>Kênh</th>
-                      <th>Link</th>
-                      <th>Lần đồng bộ cuối</th>
-                      <th>Trạng thái</th>
+                      {sort.header('Kênh')}
+                      {sort.header('Link')}
+                      {sort.header('Lần đồng bộ cuối')}
+                      {sort.header('Trạng thái')}
                       <th />
                     </tr>
                   </thead>
                   <tbody>
-                    {data.feeds.map((f) => (
+                    {sort.rows.map((f) => (
                       <tr key={f.id}>
                         <td>
                           <ChannelBadge channel={f.channel} />

@@ -92,6 +92,13 @@
       "when": 1797783076274,
       "tag": "0012_home_and_guest_images",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797821590470,
+      "tag": "0013_lease_installments",
+      "breakpoints": true
     }
   ]
 }

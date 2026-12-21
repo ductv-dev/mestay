@@ -1,11 +1,11 @@
-import { diffDays, endOfMonth, PAYMENT_NOTICE_DAYS, startOfMonth, STAY_NOTICE_DAYS, type Booking, type StayReminder } from '@mestay/shared';
+import { diffDays, paymentTone, endOfMonth, PAYMENT_NOTICE_DAYS, startOfMonth, STAY_NOTICE_DAYS, type Booking, type StayReminder } from '@mestay/shared';
 import { AlertTriangle, Bell, Check, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { BookingDialog } from '@/components/BookingDialog';
 import { BookingList } from '@/components/BookingList';
 import { ChannelBadge } from '@/components/common/channel-badge';
-import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, StatCard } from '@/components/common/page';
+import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Pill, StatCard } from '@/components/common/page';
 import { SyncStatus } from '@/components/common/sync-status';
 import { ActionButton } from '@/components/common/action-button';
 import { Button } from '@/components/ui/button';
@@ -155,6 +155,7 @@ function StayReminders({ items, today, onOpen }: { items: StayReminder[]; today:
       <ul className="divide-y">
         {(expanded ? filtered : filtered.slice(0, 5)).map((item, index) => {
           const days = diffDays(today, item.date);
+          const settled = item.amountDue != null && item.amountDue <= 0;
           return (
             <li key={index}>
               <button className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm hover:bg-muted/50"
@@ -162,11 +163,12 @@ function StayReminders({ items, today, onOpen }: { items: StayReminder[]; today:
                 <span className="min-w-0 flex-1 wrap-anywhere">
                   <span className="block font-semibold">{reminderLabels[item.kind]} · {item.roomName}</span>
                   <span className="text-muted-foreground">{item.propertyName} · {item.name}</span>
+                  {item.amountDue != null && item.amountDue > 0 && <span className="block font-semibold">Còn thu {formatVND(item.amountDue)}</span>}
                 </span>
                 <span className="shrink-0 text-right">
-                  <span className={days <= 0 ? 'font-medium text-destructive' : 'font-medium text-amber-700'}>
-                    {days < 0 ? `Quá hạn ${-days} ngày` : days === 0 ? 'Hôm nay' : `Còn ${days} ngày`}
-                  </span>
+                  <Pill tone={settled ? 'blue' : item.kind === 'payment' ? paymentTone(item.date, today) : days < 0 ? 'red' : 'amber'}>
+                    {settled ? item.amountDue! < 0 ? 'Còn dư' : 'Chờ tất toán' : days < 0 ? `Quá hạn ${-days} ngày` : days === 0 ? 'Đến hạn hôm nay' : `Còn ${days} ngày`}
+                  </Pill>
                   <span className="block text-xs text-muted-foreground">{formatDate(item.date)}</span>
                 </span>
                 <ChevronRight className="size-4 text-muted-foreground" />

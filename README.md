@@ -59,7 +59,9 @@ Trong booking ngày hoặc hợp đồng tháng, chọn **Thêm hồ sơ lưu tr
 
 Chủ chọn **Thuê tháng → Phương thức thu** để thêm tài khoản nhận chuyển khoản và phương thức riêng cho từng tòa. Khi thu, có thể chia một hóa đơn thành nhiều khoản và [xử lý tiền dư](docs/business-rules.md#tiền-dư).
 
-Trong **Tòa & phòng**, đặt hình thức cho thuê của từng phòng là **Theo tháng** hoặc **Ngày và tháng**. Phòng cũ mặc định **Theo ngày**. Vào **Thuê tháng** để tạo hợp đồng, nhập người ở, đơn giá, chỉ số điện và gia hạn. Chọn **Cần thu** để lập hóa đơn bằng một trong năm ngôn ngữ, ghi nhận phản hồi của khách và thu tiền. Chủ đầu tư có thể **Đối soát thu tiền** theo tháng và phương thức. Xem [quy tắc tính tiền và gia hạn](docs/business-rules.md#thuê-tháng).
+**Khách lưu trú** tổng hợp từng lượt ở, ngày nhận và trả phòng, hạn visa và đăng ký. Lọc và sắp xếp theo tòa, phòng, khách hoặc mốc thời gian.
+
+Mỗi phòng đều nhận khách ngày hoặc tháng. Có thể thu trước tiền phòng của kỳ tới, thu một hóa đơn nhiều lần và xem thời điểm từng khoản. Phần còn thiếu hiện vàng từ hạn thanh toán và đỏ sau 7 ngày. Vào **Thuê tháng** để tạo hợp đồng, nhập người ở, đơn giá, chỉ số điện và gia hạn. Chọn **Cần thu** để lập hóa đơn bằng một trong năm ngôn ngữ, ghi nhận phản hồi của khách và thu tiền. Chủ đầu tư có thể **Đối soát thu tiền** theo tháng và phương thức. Xem [quy tắc tính tiền và gia hạn](docs/business-rules.md#thuê-tháng).
 
 ## Nhập booking từ OTA (hiện tại)
 

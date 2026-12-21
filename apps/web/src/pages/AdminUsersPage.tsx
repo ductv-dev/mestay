@@ -1,3 +1,4 @@
+import { useTableSort } from '@/components/common/table-sort';
 import {
   ROLE_LABELS, resetPasswordSchema, type AdminUserDirectory, type TenantSummary, type UserSummary,
 } from '@mestay/shared';
@@ -71,6 +72,10 @@ function Directory({ tenant }: { tenant: TenantSummary }) {
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
+  const sort = useTableSort(query.data?.users ?? [], {
+    'Họ tên': (u) => u.fullName, 'Email': (u) => u.email, 'Vai trò': (u) => ROLE_LABELS[u.role],
+    'Trạng thái': (u) => u.isActive,
+  });
   if (query.error) return <ErrorBlock error={query.error} />;
   if (!query.data) return <LoadingBlock />;
   const { users, properties } = query.data;
@@ -78,7 +83,7 @@ function Directory({ tenant }: { tenant: TenantSummary }) {
   const owners = users.filter((user) => user.isActive && user.role === 'owner');
   const lastOwner = (user: UserSummary) => owners.length === 1 && owners[0]?.id === user.id;
   const term = search.trim().toLowerCase();
-  const matches = users.filter((user) => [user.fullName, user.email, ROLE_LABELS[user.role]]
+  const matches = sort.rows.filter((user) => [user.fullName, user.email, ROLE_LABELS[user.role]]
     .some((field) => field.toLowerCase().includes(term)));
 
   async function confirmAction(user: UserSummary, action: AccountAction) {
@@ -105,6 +110,7 @@ function Directory({ tenant }: { tenant: TenantSummary }) {
       <div className="flex flex-wrap items-center gap-2">
         <Input className="min-w-44 flex-1" type="search" aria-label="Tìm người dùng" placeholder="Họ tên, email, vai trò…"
           value={search} onChange={(event) => setSearch(event.target.value)} />
+        {sort.picker()}
         <Button size="lg" disabled={change.isPending} onClick={() => setEdit('create')}><Plus /> Thêm người dùng</Button>
       </div>
       <Panel>

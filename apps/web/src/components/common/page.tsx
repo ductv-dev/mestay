@@ -8,7 +8,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
   return (
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3 sm:mb-6">
       <div className="min-w-0">
-        <h1 className="text-lg font-semibold tracking-tight sm:text-xl">{title}</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-primary sm:text-2xl">{title}</h1>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">{actions}</div>}
@@ -40,7 +40,7 @@ export function EmptyState({ title, description, action }: { title: string; desc
 
 export function ErrorBlock({ error }: { error: unknown }) {
   return (
-    <Alert variant="destructive">
+    <Alert className="border-rose-400 bg-rose-50 font-medium" variant="destructive">
       <AlertDescription>{error instanceof Error ? error.message : 'Không tải được dữ liệu'}</AlertDescription>
     </Alert>
   );
@@ -107,7 +107,7 @@ export function PanelHeader({ title, description, actions }: { title: ReactNode;
 export function DataTable({ children }: { children: ReactNode }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full caption-bottom text-left text-sm [&_tbody_tr]:border-t [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-muted/50 [&_td]:px-3 [&_td]:py-2.5 [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th]:h-10 [&_th]:px-3 [&_th]:font-medium [&_th]:whitespace-nowrap [&_th]:text-muted-foreground [&_th:first-child]:pl-4 [&_th:last-child]:pr-4 [&_thead_tr]:border-b">
+      <table className="w-full caption-bottom text-left [&_thead]:bg-muted/70 text-sm [&_tbody_tr]:border-t [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-muted/50 [&_td]:px-3 [&_td]:py-2.5 [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th]:h-10 [&_th]:px-3 [&_th]:font-medium [&_th]:whitespace-nowrap [&_th]:text-muted-foreground [&_th:first-child]:pl-4 [&_th:last-child]:pr-4 [&_thead_tr]:border-b">
         {children}
       </table>
     </div>
@@ -117,15 +117,15 @@ export function DataTable({ children }: { children: ReactNode }) {
 const PILL_TONES = {
   gray: 'bg-muted text-muted-foreground',
   green: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 ring-inset',
-  red: 'bg-destructive/10 text-destructive',
-  amber: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200 ring-inset',
-  blue: 'bg-sky-50 text-sky-700 ring-1 ring-sky-200 ring-inset',
+  red: 'bg-rose-100 text-rose-900 ring-1 ring-rose-400 ring-inset',
+  amber: 'bg-amber-100 text-amber-950 ring-1 ring-amber-400 ring-inset',
+  blue: 'bg-blue-50 text-blue-900 ring-1 ring-blue-200 ring-inset',
 };
 
 /** Nhãn trạng thái có màu (hoạt động, ngừng, lỗi…). */
 export function Pill({ tone = 'gray', children, className }: { tone?: keyof typeof PILL_TONES; children: ReactNode; className?: string }) {
   return (
-    <span className={cn('inline-flex h-5 items-center rounded-full px-2 text-xs font-medium whitespace-nowrap', PILL_TONES[tone], className)}>
+    <span className={cn('inline-flex min-h-6 items-center rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap', PILL_TONES[tone], className)}>
       {children}
     </span>
   );

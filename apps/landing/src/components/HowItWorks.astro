@@ -2,7 +2,7 @@
 const steps = [
   {
     title: 'Khai báo tòa và phòng',
-    body: 'Nhập danh sách tòa, loại phòng và phòng. Chúng tôi hỗ trợ chuyển dữ liệu từ file Excel đang dùng.',
+    body: 'Điền hồ sơ Home, tạo từng tòa và thêm phòng hàng loạt theo số tầng, số phòng và tiền tố.',
   },
   {
     title: 'Tạo tài khoản cho đội ngũ',
@@ -10,16 +10,16 @@ const steps = [
   },
   {
     title: 'Nhập booking, xem báo cáo',
-    body: 'Mọi booking từ các kênh về một lịch. Doanh thu và công suất cập nhật ngay khi có booking mới.',
+    body: 'Nhập đặt phòng từ các kênh, tạo hợp đồng tháng và xem doanh thu, công suất theo tòa.',
   },
 ];
 ---
 
-<section id="cach-hoat-dong" class="bg-slate-900 py-24 text-white">
+<section id="cach-hoat-dong" class="bg-brand-900 py-16 sm:py-20 text-white">
   <div class="mx-auto max-w-6xl px-4 sm:px-6">
     <div class="max-w-2xl">
       <p class="text-sm font-semibold text-brand-200">Cách hoạt động</p>
-      <h2 class="mt-2 text-3xl font-bold tracking-tight text-balance">Bắt đầu nhanh, không phải đổi cách làm việc</h2>
+      <h2 class="mt-2 text-3xl font-bold tracking-tight text-balance">Thiết lập MeStay cho đội ngũ của bạn</h2>
     </div>
     <ol class="mt-12 grid gap-8 md:grid-cols-3">
       {steps.map((s, i) => (

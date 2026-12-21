@@ -4,16 +4,16 @@ const offlinePage = `<!doctype html>
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#0f766e">
+    <meta name="theme-color" content="#153b68">
     <title>Mất kết nối · MeStay</title>
     <style>
       body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
         font: 1rem/1.5 system-ui, sans-serif; text-align: center; color: #171717; background: #fafafa }
       main { padding: 1.5rem; max-width: 21rem }
-      strong { color: #0f766e }
+      strong { color: #153b68 }
       h1 { margin: 1rem 0 .5rem; font-size: 1.25rem }
       p { color: #525252; font-size: .9rem; margin: 0 0 1.5rem }
-      button { background: #0f766e; color: white; font: inherit; border: 0; border-radius: .6rem;
+      button { background: #153b68; color: white; font: inherit; border: 0; border-radius: .6rem;
         padding: .65rem 1.5rem; cursor: pointer }
     </style>
   </head>

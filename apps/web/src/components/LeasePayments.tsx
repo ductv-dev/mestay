@@ -1,3 +1,4 @@
+import { useTableSort } from '@/components/common/table-sort';
 import { paymentEntries, PAYMENT_LABELS, PAYMENT_METHODS } from '@mestay/shared';
 import { useState } from 'react';
 import { AppDialog } from '@/components/common/app-dialog';
@@ -5,7 +6,7 @@ import { EmptyState, ErrorBlock, LoadingBlock, Pill } from '@/components/common/
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { formatDate, formatDateTime, formatVND } from '@/lib/format';
+import { formatBillingPeriod, formatDate, formatDateTime, formatVND } from '@/lib/format';
 import { useLeasePayments, useProperties } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
 
@@ -32,6 +33,10 @@ export function LeasePayments({ propertyId, onClose }: { propertyId: string; onC
     }
     return [{ ...row, entries, amount: entries.reduce((sum, entry) => sum + entry.amount, 0) }];
   });
+  const sort = useTableSort(payments, {
+    'Thời điểm': (item) => item.paidAt, 'Số tiền': (item) => item.amount, 'Phòng': (item) => item.roomName,
+    'Người thu': (item) => item.collectedBy,
+  });
   return (
     <AppDialog open size="lg" title="Đối soát thu tiền" description="Thực thu theo tháng, đã trừ tiền trả lại hoặc hoàn cọc cho khách. Tiền chuyển kỳ sau chỉ tính một lần khi nhận."
       onClose={onClose} footer={<Button variant="outline" onClick={onClose}>Đóng</Button>}>
@@ -46,6 +51,7 @@ export function LeasePayments({ propertyId, onClose }: { propertyId: string; onC
           {PAYMENT_METHODS.map((key) => <NativeSelectOption key={key} value={key}>{PAYMENT_LABELS[key]}</NativeSelectOption>)}
           <NativeSelectOption value="unknown">Chưa có phương thức</NativeSelectOption>
         </NativeSelect>
+        {sort.picker('col-span-2 w-full')}
         <Input className="col-span-2" type="search" placeholder="Giao dịch, tài khoản, hóa đơn, phòng, khách…"
           value={search} onChange={(event) => setSearch(event.target.value)} />
       </div>
@@ -53,7 +59,7 @@ export function LeasePayments({ propertyId, onClose }: { propertyId: string; onC
         ? <EmptyState title="Không có khoản thu phù hợp" /> : <>
           <div className="mt-4 space-y-1 rounded-xl bg-muted p-3 text-sm tabular-nums">
             <div className="flex flex-wrap justify-between gap-1 text-base font-semibold">
-              <span>Đã thu · {payments.length} hóa đơn</span>
+              <span>Đã thu · {payments.length} lần</span>
               <span>{formatVND(payments.reduce((sum, row) => sum + row.amount, 0))}</span>
             </div>
             {[...sums].map(([label, total]) => (
@@ -61,14 +67,18 @@ export function LeasePayments({ propertyId, onClose }: { propertyId: string; onC
             ))}
           </div>
           <ul className="divide-y">
-            {payments.map((row) => (
-              <li key={row.number} className="space-y-1 break-words py-3 text-sm">
+            {sort.rows.map((row, position) => (
+              <li key={row.number + row.paidAt + position} className="space-y-1 break-words py-3 text-sm">
                 <div className="flex flex-wrap justify-between gap-2 font-medium">
                   <span>{row.propertyName} · {row.roomName} · {row.guestName}</span>
                   <span>{formatVND(row.amount)}</span>
                 </div>
-                <div className="text-xs text-muted-foreground">{row.number} · {formatDate(row.start)} – {formatDate(row.lastDay)}</div>
-                <div>{formatDateTime(row.paidAt)} {row.collectedBy && `· ${row.collectedBy}`}</div>
+                <div className="text-xs text-muted-foreground">
+                  {row.stage === 'advance' && !row.issuedOn ? 'Chưa lập hóa đơn' : row.number} · {' '}
+                  {row.stage === 'advance' && row.rentPeriod ? formatBillingPeriod(row.rentPeriod.start, row.rentPeriod.end)
+                    : `${formatDate(row.start)} – ${formatDate(row.lastDay)}`}
+                </div>
+                <div>{row.stage === 'advance' ? 'Trả trước' : row.stage === 'partial' ? 'Thu một phần' : 'Tất toán'} · {formatDateTime(row.paidAt)} {row.collectedBy && `· ${row.collectedBy}`}</div>
                 {row.entries.map((line, index) => (
                   <div key={index} className="space-y-1 rounded-lg bg-muted/50 p-2 wrap-anywhere">
                     <div className="flex flex-wrap items-center justify-between gap-1">
