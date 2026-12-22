@@ -257,6 +257,23 @@ describe('Hợp đồng thuê tháng', () => {
     await expect(service.change(user, 'booking', bill)).rejects.toThrow('Tòa đã xóa');
   });
 
+  it('lưu riêng hồ sơ, kiểm tra quyền và phiên bản, không sửa hóa đơn hay ghi lịch sử visa vào nhật ký', async () => {
+    const { service, tx, access, audit, bookings } = setup();
+    const residents = [{ type: 'foreign', name: 'An', visaNumber: 'SECRET-V2', visaExpiry: '2020-03-20',
+      visaHistory: [{ visaNumber: 'SECRET-V1', visaExpiry: '2020-02-01' }], registeredOn: null, registeredUntil: null }];
+    const body = leaseChangeSchema.parse({ action: 'residents', version: 3, residents });
+    await expect(service.change(user, 'booking', { ...body, version: 2 })).rejects.toThrow(ConflictException);
+    access.assertPropertyAccess.mockRejectedValueOnce(new ForbiddenException());
+    await expect(service.change(user, 'booking', body)).rejects.toThrow(ForbiddenException);
+    expect(tx.update).not.toHaveBeenCalled();
+    await service.change(user, 'booking', body);
+    expect(access.assertPropertyAccess).toHaveBeenCalledWith(user, 'property', 'write', tx);
+    expect(tx.set).toHaveBeenCalledExactlyOnceWith({ version: 4, updatedById: user.id, residents });
+    expect(bookings.rebuildClosures).not.toHaveBeenCalled();
+    expect(audit.log).toHaveBeenCalledWith(tx, user, expect.objectContaining({ changes: { residents: [0, 1] } }));
+    expect(JSON.stringify(audit.log.mock.calls[0]![2])).not.toContain('SECRET');
+  });
+
   it('ghi nhận thay đổi hồ sơ mà không đưa số visa vào nhật ký', async () => {
     const { service, tx, booking, audit } = setup();
     Object.assign(booking, { residents: [] });

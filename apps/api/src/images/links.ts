@@ -7,14 +7,40 @@ type Ref = { id: string; kind: ImageUpload['kind'] };
 type Stay = { id: string; propertyId: string; residents: Resident[]; checkOut: string };
 
 function documents(residents: Resident[]): Ref[] {
-  return residents.flatMap(({ documents }) => documentKinds.flatMap((kind) => {
-    const id = documents?.[kind];
-    return id ? [{ kind, id }] : [];
-  }));
+  const refs: Ref[] = [];
+  for (const person of residents) {
+    for (const kind of documentKinds) {
+      const id = person.documents?.[kind];
+      if (id) refs.push({ kind, id });
+    }
+    if (person.type === 'foreign') {
+      for (const { imageId } of person.visaHistory ?? []) {
+        if (imageId) refs.push({ kind: 'visa', id: imageId });
+      }
+    }
+  }
+  return refs;
+}
+
+// Gia hạn muộn có thể kèm ảnh mới. Chỉ gỡ các mã đã hết hạn, kể cả trong lịch sử visa.
+function stripImages(residents: Resident[], expiredIds?: Set<string>): Resident[] {
+  return residents.map(({ documents, ...person }) => {
+    if (person.type === 'foreign' && person.visaHistory) {
+      person.visaHistory = person.visaHistory.map(({ imageId, ...visa }) =>
+        imageId && expiredIds && !expiredIds.has(imageId) ? { ...visa, imageId } : visa);
+    }
+    if (!documents || !expiredIds) return person;
+    const remaining = { ...documents };
+    for (const kind of documentKinds) {
+      const id = remaining[kind];
+      if (id && expiredIds.has(id)) delete remaining[kind];
+    }
+    return { ...person, documents: remaining };
+  });
 }
 
 export function withoutDocuments(residents: Resident[]) {
-  return residents.map(({ documents: _documents, ...person }) => person);
+  return stripImages(residents);
 }
 
 export function visibleResidents(residents: Resident[], checkOut: string) {
@@ -32,15 +58,7 @@ export function residentsForUpdate(before: Stay, checkOut: string, next: Residen
     if (documents(next).some(({ id }) => !old.has(id))) throw expiredError();
     return withoutDocuments(next);
   }
-  return next.map((person) => {
-    if (!person.documents) return person;
-    const remaining = { ...person.documents };
-    for (const kind of documentKinds) {
-      const id = remaining[kind];
-      if (id && old.has(id)) delete remaining[kind];
-    }
-    return { ...person, documents: remaining };
-  });
+  return stripImages(next, old);
 }
 
 function expiredError() {

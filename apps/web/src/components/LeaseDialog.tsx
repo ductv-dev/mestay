@@ -1,5 +1,5 @@
 import { diffDays, installmentTotal, leaseDueDate, paymentHistory, paymentTone, remainingBalance, paymentEntries, PAYMENT_LABELS, type LeaseDetail, type LeasePeriod } from '@mestay/shared';
-import { CalendarPlus, Check, FileText, MessageSquareText, Pencil, Trash2, Zap } from 'lucide-react';
+import { CalendarPlus, Check, ClipboardList, Contact, FileText, MessageSquareText, Pencil, Trash2, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ActionButton } from '@/components/common/action-button';
@@ -12,11 +12,10 @@ import { formatBillingPeriod, formatDate, formatDateTime, formatNumber, formatVN
 import { languageNames } from '@/lib/lease-invoice';
 import { useBooking, useLease, useSaveLease, useSetClosure } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
-import { AdvanceEditor, BillEditor, BillingRanges, ChargeLines, EarlyCheckoutEditor, LeaseEditor, PeriodEditor, TermEditor } from './LeaseForms';
+import { AdvanceEditor, BillEditor, BillingRanges, ChargeLines, EarlyCheckoutEditor, LeaseEditor, LeaseResidentsEditor, PeriodEditor, TermEditor } from './LeaseForms';
 import { InvoiceDialog } from './LeaseInvoice';
 import { OwnerMessageDialog } from './OwnerMessageDialog';
 import { PaymentDialog } from './PaymentDialog';
-import { ResidentDocuments } from './ResidentFields';
 
 export function LeaseDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const query = useLease(id);
@@ -31,7 +30,7 @@ export function LeaseDialog({ id, onClose }: { id: string; onClose: () => void }
 }
 
 function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void }) {
-  const [editor, setEditor] = useState<'edit' | 'extend' | 'shorten' | 'advance' |
+  const [editor, setEditor] = useState<'edit' | 'profile' | 'registration' | 'extend' | 'shorten' | 'advance' |
     { start: string; opening?: boolean; mode: 'prices' | 'bill' | 'payment' | 'invoice' | 'message'; afterVersion?: number } | null>(null);
   const [receipt, setReceipt] = useState<{ start: string; opening?: boolean; version: number; notice: string }>();
   const today = useTodayIso();
@@ -103,6 +102,9 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
     });
   }
 
+  if (!readOnly && (editor === 'profile' || editor === 'registration')) {
+    return <LeaseResidentsEditor lease={lease} section={editor} onClose={closeEditor} />;
+  }
   if (!readOnly && editor === 'edit') return <LeaseEditor lease={lease} onClose={closeEditor} />;
   if (!readOnly && editor === 'advance') return <AdvanceEditor lease={lease} onClose={closeEditor} />;
   if (!readOnly && editor === 'extend') return <TermEditor lease={lease} onClose={closeEditor}
@@ -262,26 +264,22 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
           </div>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0 break-words">
-            <h3 className="font-semibold">{contact.guestName}</h3>
-            <p className="text-sm text-muted-foreground">{contact.guestPhone} · {contact.people} người</p>
-          </div>
+          <h3 className="font-semibold">Thuê tháng · {contact.people} người</h3>
           {!readOnly && <Button variant="outline" onClick={() => setEditor('edit')}><Pencil /> Sửa hợp đồng</Button>}
         </div>
+        {!readOnly && <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="lg" className="flex-1" onClick={() => setEditor('profile')}>
+            <Contact /> Thông tin khách
+          </Button>
+          <Button variant="outline" size="lg" className="flex-1" onClick={() => setEditor('registration')}>
+            <ClipboardList /> Đăng ký lưu trú
+          </Button>
+        </div>}
         {lease.advanceFrom ? <div className="rounded-lg bg-muted p-3 text-sm">
           Thu phòng trước từ {formatDate(lease.advanceFrom)} · Thực thu {formatVND(collected)} · <b>Cọc đang giữ {formatVND(lease.depositHeld)}</b>
         </div> : !readOnly && stays.some((item) => item.total === null) && (
           <Button variant="outline" className="h-auto min-h-11 whitespace-normal" onClick={() => setEditor('advance')}>Ghi nhận cọc và tiền phòng đã thu bên ngoài</Button>
         )}
-        {lease.residents?.map((person, index) => (
-          <div key={index} className="rounded-lg bg-muted/60 p-3 text-sm wrap-anywhere">
-            <b>{person.name}</b>
-            {person.type === 'foreign' && <p>Visa {person.visaNumber || '—'} · Hạn {person.visaExpiry ? formatDate(person.visaExpiry) : '—'}</p>}
-            <p>{person.type === 'foreign' ? 'Lưu trú' : 'Tạm trú'} · {person.registeredOn ? formatDate(person.registeredOn) : '—'}
-              {' → '}{person.registeredUntil ? formatDate(person.registeredUntil) : 'Chưa nhập hạn'}</p>
-            <ResidentDocuments person={person} />
-          </div>
-        ))}
         {booking.data && booking.data.closures.length > 0 && (
           <ClosureChecklist booking={booking.data} disabled={readOnly || busy} setClosure={closure} />
         )}
@@ -295,13 +293,15 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
           </section>
         )}
         <details className="rounded-xl border">
-          <summary className="cursor-pointer p-3 text-sm font-medium">Người ở và đơn giá · {formatVND(prices.rent)}/tháng</summary>
+          <summary className="cursor-pointer p-3 text-sm font-medium">{readOnly ? 'Người ở và đơn giá' : 'Đơn giá và ghi chú'} · {formatVND(prices.rent)}/tháng</summary>
           <InfoList items={[
-            ['WhatsApp', contact.whatsapp], ['Điện ban đầu', `${formatNumber(lease.initialMeter)} kWh`],
+            ['Người thuê', readOnly ? contact.guestName : null],
+            ['Điện thoại', readOnly ? contact.guestPhone : null],
+            ['WhatsApp', readOnly ? contact.whatsapp : null], ['Điện ban đầu', `${formatNumber(lease.initialMeter)} kWh`],
             ['Giá điện', `${formatVND(prices.electricityRate)}/kWh`],
             ['Nước', `${formatVND(prices.waterRate)}/${prices.waterPerPerson ? 'người' : 'phòng'}`],
             ['Dịch vụ', formatVND(prices.serviceFee)], ['Giảm giá', formatVND(prices.discount)],
-            ...contact.occupants.map((person, index): [string, string] => [
+            ...(readOnly ? contact.occupants : []).map((person, index): [string, string] => [
               `Người ở ${index + 1}`, [person.name, person.phone, person.notes].filter(Boolean).join(' · '),
             ]),
             ['Ghi chú', contact.notes],

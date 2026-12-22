@@ -199,6 +199,7 @@ export interface Booking {
 
 export interface BookingDetail extends Booking {
   readOnly: boolean;
+  /** Gồm lịch sử visa của từng người trong lượt ở, chỉ trả cho người được vận hành tòa. */
   residents?: Resident[];
   closures: BookingClosure[];
   /** Booking khác (phòng khác) dùng chung mã đặt phòng của cùng kênh. */

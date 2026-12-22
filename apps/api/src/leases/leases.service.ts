@@ -508,6 +508,11 @@ export class LeasesService {
         let removedPeriods: Period[] = [];
 
         switch (change.action) {
+          case 'residents': {
+            patch.residents = change.residents;
+            changes = diffRecords(booking, patch);
+            break;
+          }
           case 'advance': {
             if (lease.advanceFrom) throw new ConflictException('Hợp đồng này đã thu phòng trước');
             const future = periods.filter((period) => period.start >= change.from);

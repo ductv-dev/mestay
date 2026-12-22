@@ -206,6 +206,13 @@ export const guestQuerySchema = z.strictObject({
 export type GuestQuery = z.infer<typeof guestQuerySchema>;
 
 const documentDate = isoDateSchema.refine((value) => value >= '1000-01-01', 'Năm không hợp lệ').nullable();
+const visaFields = {
+  visaNumber: z.string().trim().max(80),
+  visaExpiry: documentDate,
+};
+const visaRecordSchema = z.strictObject({ ...visaFields, imageId: z.uuid().optional() });
+export type VisaRecord = z.infer<typeof visaRecordSchema>;
+
 const residentFields = {
   documents: z.partialRecord(z.enum(documentKinds), z.uuid()).optional(),
   name: z.string().trim().min(1, 'Nhập họ tên người lưu trú').max(120),
@@ -216,8 +223,8 @@ export const residentsSchema = z.array(z.discriminatedUnion('type', [
   z.strictObject({ ...residentFields, type: z.literal('vietnamese') }),
   z.strictObject({
     ...residentFields, type: z.literal('foreign'),
-    visaNumber: z.string().trim().max(80),
-    visaExpiry: documentDate,
+    ...visaFields,
+    visaHistory: z.array(visaRecordSchema).optional(),
   }),
 ]).refine((person) => !person.registeredOn || !person.registeredUntil || person.registeredUntil >= person.registeredOn, {
   message: 'Hạn đăng ký không được trước ngày đăng ký', path: ['registeredUntil'],
@@ -399,6 +406,7 @@ export type LeaseRefund = z.infer<typeof refundSchema>;
 
 const invoiceKey = { start: leaseDate, opening: z.boolean().optional() };
 export const leaseChangeSchema = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('residents'), version, residents: residentsSchema }),
   // Gửi checkIn/checkOut khác ngày hiện tại để sửa ngày nhập nhầm: mọi kỳ thu được lập lại từ đầu.
   z.strictObject({
     action: z.literal('edit'), version, contact: contactSchema, initialMeter: meter, prices: pricesSchema,

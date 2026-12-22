@@ -32,9 +32,9 @@ Mọi bảng nghiệp vụ có `tenant_id` (xóa tenant thì xóa dây chuyền)
 
 Mỗi ảnh có UUID riêng, `tenant_id`, `created_by_id`, `created_at`, loại `kind`, kho `backend` và trạng thái `state`. Giấy tờ có thêm `property_id` và khi lưu xong có `booking_id`. Tệp WebP lưu tại `<tenant_id>/<id>.webp` trong kho riêng tư. PostgreSQL chỉ lưu siêu dữ liệu.
 
-Bản nháp `draft` được chuyển thành `linked` trong giao dịch gắn UUID vào `tenants.logo_id` hoặc `bookings.residents[].documents`. Khi thay hoặc gỡ ảnh, xóa booking hoặc hủy hợp đồng, API chuyển ảnh sang `retired` cùng giao dịch gỡ liên kết rồi bắt đầu xóa tệp sau khi commit. Dòng `retired` chỉ bị xóa sau khi kho xác nhận đã xóa tệp.
+Bản nháp `draft` được chuyển thành `linked` trong giao dịch gắn UUID vào `tenants.logo_id`, `bookings.residents[].documents` hoặc `bookings.residents[].visaHistory[].imageId`. Khi thay hoặc gỡ ảnh, xóa booking hoặc hủy hợp đồng, API chuyển ảnh sang `retired` cùng giao dịch gỡ liên kết rồi bắt đầu xóa tệp sau khi commit. Dòng `retired` chỉ bị xóa sau khi kho xác nhận đã xóa tệp.
 
-Tác vụ `ImageCleanup` cũng xử lý booking đã xóa từ phiên bản cũ và ảnh hết hạn sau 6 tháng kể từ ngày trả phòng. Tác vụ khóa dòng booking, kiểm tra cùng tenant và tòa, chỉ bỏ `documents`, tăng phiên bản và ghi nhật ký hệ thống. Không ghi nội dung giấy tờ vào nhật ký.
+Tác vụ `ImageCleanup` cũng xử lý booking đã xóa từ phiên bản cũ và ảnh hết hạn sau 6 tháng kể từ ngày trả phòng. Tác vụ khóa dòng booking, kiểm tra cùng tenant và tòa, chỉ bỏ `documents` và `visaHistory[].imageId`, tăng phiên bản và ghi nhật ký hệ thống. Không ghi nội dung giấy tờ vào nhật ký.
 
 ### `users`
 `id, tenant_id (null với super_admin), email, password_hash (bcrypt), full_name, phone, role, is_active, deleted_at, session_version, failed_login_count, locked_until, password_changed_at, last_login_at`.
@@ -80,7 +80,7 @@ Một booking là **một phòng**. Khách đặt nhiều phòng = nhiều booki
 |---|---|
 | `room_id`, `property_id` | `property_id` lưu thừa để lọc theo tòa nhanh; luôn bằng tòa của phòng |
 | `kind` | `reservation` (khách thuê ngày), `monthly` (hợp đồng tháng) hoặc `block` (khóa phòng) |
-| `residents` | Mảng JSONB hồ sơ lưu trú, mặc định `[]`. Mỗi phần tử có tên, loại khách, ngày đăng ký và hạn. Khách nước ngoài có thêm số và hạn visa. Nhật ký chỉ ghi số hồ sơ khi thay đổi. |
+| `residents` | Mảng JSONB hồ sơ lưu trú, mặc định `[]`. Mỗi phần tử có tên, loại khách, ngày đăng ký và hạn. Khách nước ngoài có thêm số và hạn visa hiện tại, ảnh ở `documents.visa`. Mảng tùy chọn `visaHistory` lưu số, hạn và mã ảnh của từng visa cũ trong lượt ở, mới nhất trước. Nhật ký chỉ ghi số hồ sơ khi thay đổi. |
 | `channel_id` | FK `sales_channels`. Bắt buộc với `reservation`, null với `monthly` và khóa phòng thủ công |
 | `external_ref` | Mã đặt phòng trên kênh, nhập tay, chữ in hoa |
 | `check_in`, `check_out` | `date`; ngày đến, ngày đi; khoảng `[check_in, check_out)` |

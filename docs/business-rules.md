@@ -70,20 +70,25 @@ Chủ đầu tư vào **Tòa & phòng → chọn tòa → menu ⋯ của phòng 
 
 ## Hồ sơ lưu trú và nhắc hạn
 
-Mỗi người có thể lưu ảnh CCCD hai mặt hoặc hộ chiếu và visa. Chủ và người có quyền vận hành tại tòa được xem, tải lên, thay và gỡ ảnh. Lưu booking hoặc hợp đồng để áp dụng. Đóng biểu mẫu mà không lưu sẽ giữ nguyên ảnh cũ. Nhân viên chỉ xem và Super Admin không được mở giấy tờ.
+Khi mở lượt thuê tháng, chọn **Thông tin khách** để xem liên hệ và quản lý giấy tờ cá nhân, hoặc **Đăng ký lưu trú** để xem các mốc đăng ký và visa. Mỗi mục lưu riêng, không thay đổi đơn giá hay kỳ thu. Khi tạo hợp đồng hoặc nhập booking ngày, hai mục này nằm trong biểu mẫu và được lưu cùng lượt ở.
+
+- Trong **Thông tin khách**, chọn **Thêm hồ sơ khách**, nhập tên và chọn quốc tịch. Có thể tải CCCD hai mặt hoặc hộ chiếu trước khi đăng ký lưu trú. Hồ sơ thuộc về từng người trong lượt ở.
+- Trong **Đăng ký lưu trú**, nhập ngày đăng ký và hạn tạm trú cho khách Việt Nam. Với khách nước ngoài, nhập ngày đăng ký, hạn lưu trú, số visa, ngày hết hạn và ảnh visa. Khi đăng ký lại, cập nhật ngày đăng ký và hạn mới.
+- Khi khách được gia hạn hoặc cấp lại visa, chọn **Gia hạn visa**, nhập thông tin mới, tải ảnh mới, bấm **Áp dụng** rồi lưu. **Lịch sử visa** giữ số, hạn và ảnh các bản trước, mới nhất ở trên. Nhắc hạn và bộ lọc chỉ xét visa hiện tại. Gia hạn visa giữ nguyên ngày đăng ký và hạn lưu trú.
+- Dùng **Sửa visa** để chỉnh thông tin nhập nhầm. Thao tác này không tạo lịch sử. Đóng biểu mẫu mà không lưu sẽ giữ nguyên dữ liệu cũ.
+
+Chủ và người có quyền vận hành tại tòa được mở giấy tờ. Nhân viên chỉ xem và Super Admin không được mở. Khi xem ảnh, **Chia sẻ** gửi tệp ảnh qua menu của thiết bị, **Tải về** lưu tệp WebP. Nếu trình duyệt chưa hỗ trợ chia sẻ tệp, hãy tải ảnh về để gửi. MeStay không tạo liên kết công khai.
 
 Khi chọn ảnh mới hoặc thay ảnh, MeStay mở **Chỉnh ảnh** ngay trên thiết bị. Ban đầu ảnh được giữ trọn. Kéo các góc để cắt tự do hoặc chọn khung vuông, khung thẻ (giấy tờ). Có thể xoay trái/phải từng 90°, dùng hai ngón tay hoặc thanh trượt để phóng, rồi kéo để căn ảnh. **Đặt lại** quay về ảnh ban đầu. Bấm **Xem trước** để kiểm tra, nhất là các góc và dòng chữ trên giấy tờ.
 
 **Dùng ảnh này** tải lên bản đã chọn. **Hủy** đóng trình chỉnh mà không tải tệp lên hay thay ảnh hiện có. Khi lỗi tải lên, giữ vùng cắt để thử lại. Cần lưu hồ sơ Home, booking hoặc hợp đồng để áp dụng thay đổi.
 
-Ảnh đi theo booking khi chuyển tòa. Các quy tắc sau áp dụng cho từng ảnh CCCD, hộ chiếu và visa.
+Ảnh đi theo booking khi chuyển tòa. Các quy tắc sau áp dụng cho từng ảnh CCCD, hộ chiếu và visa, kể cả ảnh trong lịch sử visa.
 
 - Khi thay hoặc gỡ ảnh, ảnh cũ bị chặn đọc ngay sau khi lưu và được đưa đi xóa khỏi kho. Logo cũng tuân theo quy tắc này.
 - Xóa booking ngày, hủy hợp đồng tháng hoặc hủy qua iCal sẽ xóa vĩnh viễn các ảnh giấy tờ. Khôi phục lịch giữ lại thông tin lưu trú bằng chữ. Cần tải lại ảnh nếu vẫn còn trong hạn lưu.
 - Với lượt thuê kết thúc bình thường hoặc trả sớm, ảnh tự hết hạn từ 0 giờ Việt Nam vào ngày tròn **6 tháng lịch sau ngày trả phòng**. Nếu tháng đích thiếu ngày, lấy ngày cuối tháng. Ví dụ trả ngày 31/08/2026 thì ảnh hết hạn ngày 28/02/2027. Gia hạn trước mốc này dời hạn lưu theo ngày trả mới. Gia hạn muộn không khôi phục ảnh đã hết hạn.
 - Chỉ xóa ảnh, giữ hồ sơ khách dạng chữ, các mốc nhắc hạn, hóa đơn và lịch sử thanh toán. Logo dùng chung của Home không phụ thuộc ngày khách trả phòng.
-
-Trong booking ngày hoặc **Sửa hợp đồng** tháng, người có quyền vận hành tòa dùng **Thêm hồ sơ lưu trú** để khai báo riêng từng người. Với khách Việt Nam, nhập ngày đăng ký và hạn tạm trú. Với khách nước ngoài, nhập số visa, ngày hết hạn visa, ngày đăng ký và hạn lưu trú. Cập nhật ngày mới khi gia hạn hoặc đăng ký lại. Hồ sơ và nhắc hạn giấy tờ chỉ hiện cho người có quyền vận hành tòa.
 
 **Tổng quan → Nhắc hạn** cho phép lọc theo loại và mở trực tiếp booking hoặc hợp đồng. Ngày tính theo giờ Việt Nam.
 

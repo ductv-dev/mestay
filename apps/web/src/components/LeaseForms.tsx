@@ -2,7 +2,7 @@ import {
   addDays, addLeaseMonths, diffDays, isValidIsoDate, leaseBill, leaseChangeSchema, leaseInputSchema, nextLeaseBill,
   availableCredit, installmentTotal, leaseDue, leaseDueDate, periodPrices, todayIso,
   type CheckoutExtras, type CheckoutFees,
-  type LeaseChange, type LeaseContact, type LeaseDetail, type LeaseInput, type LeasePeriod, type LeasePrices,
+  type LeaseChange, type LeaseContact, type LeaseDetail, type LeaseInput, type LeasePeriod, type LeasePrices, type Resident,
 } from '@mestay/shared';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -45,7 +45,7 @@ function LeaseForm({ title, description, submit, id, body, onClose, onSaved, bef
   const [validation, setValidation] = useState('');
   const changed = useFormChanged('action' in body ? leaseChangeSchema : leaseInputSchema, body);
   const uploading = useUploadingImage();
-  const blocked = disabled || uploading || save.isPending || ('action' in body && ['edit', 'prices'].includes(body.action) && !changed);
+  const blocked = disabled || uploading || save.isPending || ('action' in body && ['edit', 'residents', 'prices'].includes(body.action) && !changed);
 
   async function submitForm() {
     if (blocked) return;
@@ -202,6 +202,34 @@ function ContactFields({ contact, update }: { contact: LeaseContact; update: (va
   );
 }
 
+export function LeaseResidentsEditor({ lease, section, onClose }: {
+  lease: LeaseDetail;
+  section: 'profile' | 'registration';
+  onClose: () => void;
+}) {
+  const [base] = useState(lease);
+  const [residents, setResidents] = useState(base.residents ?? []);
+  const { contact } = base;
+  const profile = section === 'profile';
+  return (
+    <LeaseForm title={profile ? 'Thông tin khách' : 'Đăng ký lưu trú'}
+      description={`${base.propertyName} · Phòng ${base.roomName}`}
+      submit={profile ? 'Lưu hồ sơ' : 'Lưu đăng ký'} id={base.id} onClose={onClose}
+      body={{ action: 'residents', version: base.version, residents }}>
+      {profile && <div className="space-y-1 rounded-xl bg-muted p-3 text-sm wrap-anywhere">
+        <p className="font-semibold">{contact.guestName} · {contact.people} người</p>
+        <p>{contact.guestPhone}{contact.whatsapp && ` · WhatsApp ${contact.whatsapp}`}</p>
+        {contact.occupants.map((person, index) => (
+          <p key={index}>{[person.name, person.phone, person.notes].filter(Boolean).join(' · ')}</p>
+        ))}
+      </div>}
+      <ResidentFields section={section} residents={residents} onChange={setResidents}
+        checkOut={base.checkOut} propertyId={base.propertyId}
+        names={[contact.guestName, ...contact.occupants.map((person) => person.name)]} />
+    </LeaseForm>
+  );
+}
+
 export function LeaseEditor({ lease, defaults, onClose }: {
   lease?: LeaseDetail;
   defaults?: { propertyId?: string; roomId?: string; checkIn?: string };
@@ -210,7 +238,7 @@ export function LeaseEditor({ lease, defaults, onClose }: {
   const [base] = useState(lease);
   const [roomId, setRoomId] = useState(defaults?.roomId ?? '');
   const [contact, setContact] = useState(base?.contact ?? emptyContact);
-  const [residents, setResidents] = useState(base?.residents ?? []);
+  const [residents, setResidents] = useState<Resident[]>([]);
   const [prices, setPrices] = useState(base?.prices ?? emptyPrices);
   const [deposit, setDeposit] = useState<number>();
   const [meter, setMeter] = useState(base?.initialMeter.toString() ?? '');
@@ -219,7 +247,7 @@ export function LeaseEditor({ lease, defaults, onClose }: {
   const rooms = useRoomOptions();
   const picker = useRoomPicker(rooms.data ?? [], roomId, defaults?.propertyId);
   const roomProperty = picker.roomProperty?.readOnly ? undefined : picker.roomProperty;
-  const fields = { contact, residents, prices, initialMeter: Number(meter) };
+  const fields = { contact, prices, initialMeter: Number(meter) };
   // Sửa ngày nhập nhầm: máy chủ bỏ mọi kỳ cũ (kể cả đã lập hóa đơn, đã thu) và lập lại từ ngày mới.
   const moved = !!base && (term.start !== base.checkIn || term.end !== base.checkOut);
   const billed = base?.periods.filter((period) => period.total !== null) ?? [];
@@ -246,7 +274,7 @@ export function LeaseEditor({ lease, defaults, onClose }: {
       submit={base ? 'Lưu thay đổi' : 'Tạo hợp đồng'} id={base?.id} onClose={onClose} beforeSubmit={confirmDates}
       disabled={(moved && hasInstallments) || (!base && !roomProperty)}
       body={base ? { ...fields, action: 'edit', version: base.version, ...(moved ? { checkIn: term.start, checkOut: term.end } : {}) }
-        : { ...fields, deposit: deposit ?? prices.rent, roomId, checkIn: term.start, checkOut: term.end }}>
+        : { ...fields, residents, deposit: deposit ?? prices.rent, roomId, checkIn: term.start, checkOut: term.end }}>
       {element}
       {base && <div className="space-y-3">
         <h3 className="text-sm font-semibold">Ngày hợp đồng</h3>
@@ -271,9 +299,9 @@ export function LeaseEditor({ lease, defaults, onClose }: {
         {term.fields}
       </>}
       <ContactFields contact={contact} update={setContact} />
-      <ResidentFields residents={residents} onChange={setResidents} checkOut={term.end}
-        propertyId={base?.propertyId ?? roomProperty?.id}
-        names={[contact.guestName, ...contact.occupants.map((person) => person.name)]} />
+      {!base && <ResidentFields residents={residents} onChange={setResidents} checkOut={term.end}
+        propertyId={roomProperty?.id}
+        names={[contact.guestName, ...contact.occupants.map((person) => person.name)]} />}
       <div className="space-y-3 border-t pt-4">
         <h3 className="text-sm font-semibold">Chỉ số đầu và đơn giá mặc định mỗi tháng</h3>
         <FormField label="Chỉ số điện ban đầu (kWh)">

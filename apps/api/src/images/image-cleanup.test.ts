@@ -65,6 +65,20 @@ describe('Hạn lưu ảnh theo ngày trả phòng', () => {
     expect(withoutDocuments([guest])).toEqual([person]);
     expect(guest.documents.passport).toBe('old');
   });
+
+  it('gỡ cả ảnh visa lịch sử, giữ phần chữ và không khôi phục ảnh khi gia hạn muộn', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-21T00:00:00Z'));
+    const previous = { visaNumber: 'old-number', visaExpiry: '2026-01-01' };
+    const resident = { ...guest, visaHistory: [{ ...previous, imageId: 'previous' }] };
+    const before = { ...stay, residents: [resident] };
+    const textOnly = { ...person, visaHistory: [previous] };
+    expect(withoutDocuments([resident])).toEqual([textOnly]);
+    expect(visibleResidents([resident], stay.checkOut)).toEqual([textOnly]);
+    expect(residentsForUpdate(before, '2027-07-01', [resident])).toEqual([{ ...textOnly, documents: {} }]);
+    expect(() => residentsForUpdate(stay, stay.checkOut, [resident])).toThrow(BadRequestException);
+    expect(resident.visaHistory[0]!.imageId).toBe('previous');
+  });
 });
 
 describe('Xóa ảnh sau khi lưu thành công', () => {

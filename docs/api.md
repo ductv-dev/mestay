@@ -51,7 +51,7 @@
 | DELETE | `/leases/payment-options/:propertyId/:id` | owner | Ngừng dùng phương thức, giữ lịch sử thu. Trả 204. |
 | GET | `/leases/:id` | Tenant | `LeaseDetail` kèm `readOnly`, `canExtend`, `advanceFrom` (ngày bắt đầu thu tiền phòng trước, `null` nếu thu cuối kỳ), `depositHeld` (cọc đang giữ), hồ sơ, đơn giá và các kỳ. `id` là UUID booking. `period.end` là mốc loại trừ, ngày cuối ghi trên hóa đơn là `lastBillingDay(period.end)`. Mỗi kỳ có `opening` (hóa đơn nhận phòng), `rentPeriod` (khoảng thuê mà tiền phòng trên hóa đơn trả cho, `null` ở quyết toán), `depositCharge`, `depositUsed`, `fees`, `extras`. Hạn của kỳ là `leaseDueDate(period)`. |
 | POST | `/leases` | Tenant (edit) | `leaseInputSchema` gồm `roomId`, `checkIn`, `checkOut`, `initialMeter`, `contact`, `prices`, `deposit?` (mặc định bằng `prices.rent`). Tạo hợp đồng thu trước với hóa đơn nhận phòng. Trả `{ id }`. |
-| PATCH | `/leases/:id` | Tenant (edit) | `leaseChangeSchema` bắt buộc `version` và `action` thuộc `edit`, `extend`, `advance`, `shorten`, `prices`, `bill`, `sent`, `confirm`, `unbill`, `installment`, `payment`, `undoPayment`, `cancel`. Trả `{ id }` hoặc 409 nếu trùng lịch hay phiên bản đã đổi. |
+| PATCH | `/leases/:id` | Tenant (edit) | `leaseChangeSchema` bắt buộc `version` và `action` thuộc `edit`, `residents`, `extend`, `advance`, `shorten`, `prices`, `bill`, `sent`, `confirm`, `unbill`, `installment`, `payment`, `undoPayment`, `cancel`. Trả `{ id }` hoặc 409 nếu trùng lịch hay phiên bản đã đổi. |
 | GET | `/calendar/rooms` | Tenant | `CalendarProperty[]` gồm các tòa và phòng đang hoạt động trong phạm vi được phân, kèm `readOnly` trên từng tòa, `rentalMode` trên từng phòng. Không tải booking. |
 | GET | `/calendar` | Tenant | Query `dateRangeQuerySchema` → `CalendarResponse` gồm tòa, phòng hoạt động, booking còn chiếm phòng và số kênh chưa khóa. `leaseReminder` là `null` hoặc kỳ thuê tháng sớm nhất cần xử lý, gồm ngày hạn `date` và `stage` (`billing`, `confirmation`, `payment`). Không trả số tiền trên lịch. |
 | GET | `/reports/revenue` | Tenant | Query `dateRangeQuerySchema` → `RevenueReport` (`byChannel`, `byProperty`) |
@@ -85,15 +85,17 @@
 
 `AuthUser` trả thêm `homePending` và `logoId`. Khi chờ thiết lập, cho phép xem phiên `/auth/me`, đăng xuất `/auth/logout`, chủ cập nhật `/home` và xử lý logo. Gọi lại `/auth/me` sau khi lưu để cập nhật giao diện.
 
-Tải từng ảnh JPG, PNG hoặc WebP tĩnh tối đa 8 MB, 36 megapixel. Gắn UUID nhận được vào `logoId` hoặc `residents[].documents` theo khóa `idFront`, `idBack`, `passport`, `visa` trong 24 giờ. Không dùng lại một ảnh cho nhiều vị trí. Giữ UUID hiện tại để giữ ảnh, thay bằng UUID mới để đổi ảnh, bỏ khóa tương ứng để gỡ giấy tờ hoặc đặt `logoId=null` để gỡ logo. Liên kết được cập nhật cùng giao dịch lưu hồ sơ.
+Tải từng ảnh JPG, PNG hoặc WebP tĩnh tối đa 8 MB, 36 megapixel. Gắn UUID nhận được vào `logoId` hoặc `residents[].documents` theo khóa `idFront`, `idBack`, `passport`, `visa` trong 24 giờ. Khi gia hạn visa, chuyển UUID ảnh visa cũ sang `residents[].visaHistory[].imageId` và gắn UUID mới vào `documents.visa` nếu có ảnh mới. Không dùng lại một ảnh cho nhiều vị trí. Giữ UUID hiện tại để giữ ảnh, thay bằng UUID mới để đổi ảnh, bỏ khóa tương ứng để gỡ giấy tờ hoặc đặt `logoId=null` để gỡ logo. Liên kết được cập nhật cùng giao dịch lưu hồ sơ.
 
-Ảnh đã thay, đã gỡ, thuộc booking bị xóa hoặc hợp đồng bị hủy (`action=cancel`) trả 404 ngay sau khi ghi thành công. Các ảnh giấy tờ còn lại hết hạn từ ngày `documentExpiry(checkOut)`, tính theo 6 tháng lịch và giờ Việt Nam. Khi đó API ẩn `documents` ngay, từ chối gắn ảnh vào lượt thuê đã hết hạn lưu và trả 404 khi mở ảnh. Quy tắc này áp dụng ngay cả khi tác vụ dọn kho đang thử lại.
+Ảnh đã thay, đã gỡ, thuộc booking bị xóa hoặc hợp đồng bị hủy (`action=cancel`) trả 404 ngay sau khi ghi thành công. Các ảnh giấy tờ còn lại hết hạn từ ngày `documentExpiry(checkOut)`, tính theo 6 tháng lịch và giờ Việt Nam. Khi đó API ẩn `documents` và `visaHistory[].imageId` ngay, từ chối gắn ảnh vào lượt thuê đã hết hạn lưu và trả 404 khi mở ảnh. Quy tắc này áp dụng ngay cả khi tác vụ dọn kho đang thử lại.
 
 ### Hồ sơ lưu trú
 
 `POST /bookings`, `PATCH /bookings/:id`, `POST /leases` và thao tác `edit` của `PATCH /leases/:id` nhận `residents?` theo `residentsSchema`. Bỏ trường này khi sửa để giữ nguyên, gửi `[]` để xóa hồ sơ. Lịch khóa không nhận hồ sơ.
 
-Mỗi người có `name`, `type` (`vietnamese` hoặc `foreign`), `registeredOn`, `registeredUntil`. Loại `foreign` có thêm `visaNumber` và `visaExpiry`. Ngày dạng `YYYY-MM-DD` hoặc `null`. Chỉ người có quyền vận hành tòa nhận `residents` trong chi tiết booking hoặc hợp đồng. `BookingDetail.readOnly` cho biết giới hạn ghi theo tòa.
+Để lưu riêng hồ sơ khách hoặc đăng ký lưu trú của hợp đồng, gửi `PATCH /leases/:id` với `{ action: "residents", version, residents }`. Gửi đủ các hồ sơ và lịch sử visa cần giữ. Thao tác này kiểm tra quyền ghi và phiên bản, chỉ cập nhật hồ sơ và liên kết ảnh, không ghi lại đơn giá hay hóa đơn.
+
+Mỗi người có `name`, `type` (`vietnamese` hoặc `foreign`), `registeredOn`, `registeredUntil`. Loại `foreign` có thêm `visaNumber` (chuỗi rỗng nếu chưa nhập), `visaExpiry` và `visaHistory?` gồm các bản trước theo thứ tự mới đến cũ. Mỗi bản có `visaNumber`, `visaExpiry`, `imageId?`. Ngày dạng `YYYY-MM-DD` hoặc `null`. Chỉ người có quyền vận hành tòa nhận `residents` trong chi tiết booking hoặc hợp đồng. `BookingDetail.readOnly` cho biết giới hạn ghi theo tòa.
 
 Mỗi nhắc hạn có `bookingId, propertyName, roomName, name, kind, date`. Loại `payment` có `amountDue` (chưa lập hóa đơn là `null`) và nhắc trước 3 ngày, `lease`, `visa`, `registration` và `temporaryResidence` trước 7 ngày. Quyền chỉ xem có hai loại `payment` và `lease`.
 

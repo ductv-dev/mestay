@@ -93,6 +93,22 @@ describe('Ảnh riêng tư', () => {
     expect(storage.put).not.toHaveBeenCalled();
   });
 
+  it('chuyển ảnh visa sang lịch sử mà không xóa, không cho dùng trùng ảnh', async () => {
+    const person: Resident = { name: 'A', type: 'foreign', registeredOn: null, registeredUntil: null,
+      visaNumber: 'V1', visaExpiry: null, documents: { visa: 'previous', passport: 'passport' } };
+    const stay = { id: 'stay', propertyId: 'property', residents: [person], checkOut: '2100-01-01' };
+    const resident = { ...person, visaNumber: 'V2', documents: { passport: 'passport', visa: 'new' },
+      visaHistory: [{ visaNumber: 'V1', visaExpiry: null, imageId: 'previous' }] };
+    const db = { update: vi.fn().mockReturnThis(), set: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(), returning: vi.fn().mockResolvedValue([{ id: 'new' }]) };
+    const tx = db as unknown as DbExecutor;
+    expect(await linkDocuments(tx, user, { ...stay, residents: [resident] }, stay)).toBe(0);
+    expect(db.set).toHaveBeenCalledExactlyOnceWith({ state: 'linked', bookingId: 'stay' });
+    const duplicate = { ...resident, documents: person.documents };
+    await expect(linkDocuments(tx, user, { ...stay, residents: [duplicate] }, stay)).rejects.toThrow(BadRequestException);
+    expect(await linkDocuments(tx, user, { ...stay, residents: [] }, { ...stay, residents: [resident] })).toBe(3);
+  });
+
   it('từ chối gắn trùng, đổi loại và dùng ảnh không thuộc bản nháp hợp lệ', async () => {
     const person: Resident = { name: 'A', type: 'vietnamese', registeredOn: null, registeredUntil: null,
       documents: { idFront: 'img' } };

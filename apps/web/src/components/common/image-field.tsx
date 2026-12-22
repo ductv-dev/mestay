@@ -1,7 +1,8 @@
 import { MAX_IMAGE_BYTES, type ImageUpload } from '@mestay/shared';
 import { useIsMutating, useQuery } from '@tanstack/react-query';
-import { Eye, ImagePlus, Trash2 } from 'lucide-react';
+import { Download, Eye, ImagePlus, Share2, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { api, errorMessage } from '@/lib/api';
 import { exportCrop, imageFileError, type Crop } from '@/lib/image-crop';
@@ -30,7 +31,7 @@ function usePrivateImage(id?: string | null) {
     setPreview({ id, url });
     return () => URL.revokeObjectURL(url);
   }, [id, image.data]);
-  return { url: preview?.id === id ? preview?.url : undefined, error: image.error };
+  return { url: image.data && preview?.id === id ? preview?.url : undefined, blob: image.data, error: image.error };
 }
 
 export function HomeLogo({ id }: { id: string | null }) {
@@ -38,21 +39,43 @@ export function HomeLogo({ id }: { id: string | null }) {
   return <img src={url ?? '/favicon.svg'} alt="" className="size-8 shrink-0 rounded-md object-contain" />;
 }
 
-export function ImageViewer({ id, label, logo = false, showLabel = false }: {
-  id: string; label: string; logo?: boolean; showLabel?: boolean;
+export function ImageViewer({ id, label, logo = false }: {
+  id: string; label: string; logo?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // Chỉ yêu cầu giấy tờ khi người dùng chủ động mở ảnh.
   const preview = usePrivateImage(logo || open ? id : null);
+  const filename = label.toLowerCase().replaceAll(' ', '-') + '.webp';
+
+  async function share() {
+    if (!preview.blob) return;
+    try {
+      const files = [new File([preview.blob], filename, { type: 'image/webp' })];
+      if (!navigator.share || !navigator.canShare?.({ files })) {
+        toast.info('Trình duyệt này chưa hỗ trợ chia sẻ ảnh. Hãy tải về để gửi.');
+        return;
+      }
+      await navigator.share({ files });
+    } catch (error) {
+      if (!(error instanceof Error && error.name === 'AbortError')) toast.error('Chưa chia sẻ được. Hãy tải ảnh về để gửi.');
+    }
+  }
+
   return <>
     <Button type="button" variant="outline" aria-label={'Xem ' + label}
       className={logo ? 'size-16 p-1' : ''} onClick={() => setOpen(true)}>
       {logo && preview.url ? <img src={preview.url} className="size-full object-contain" alt={label} />
-        : <><Eye /> {showLabel ? label : 'Xem'}</>}
+        : <><Eye /> Xem</>}
     </Button>
-    {open && <AppDialog open size="xl" title={label} onClose={() => setOpen(false)}>
+    {open && <AppDialog open size="xl" title={label} onClose={() => setOpen(false)}
+      footer={!logo && preview.url && !preview.error && <>
+        <Button asChild variant="outline" size="lg">
+          <a download={filename} href={preview.url}><Download /> Tải về</a>
+        </Button>
+        <Button type="button" size="lg" onClick={share}><Share2 /> Chia sẻ</Button>
+      </>}>
       {preview.error ? <FormError message={errorMessage(preview.error)} />
-        : preview.url ? <img src={preview.url} alt={label} className="mx-auto max-h-[75dvh] object-contain" /> : <Spinner />}
+        : preview.url ? <img src={preview.url} alt={label} className="mx-auto max-h-[65dvh] object-contain" /> : <Spinner />}
     </AppDialog>}
   </>;
 }
