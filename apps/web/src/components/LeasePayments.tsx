@@ -95,6 +95,7 @@ export function LeasePayments({ propertyId, onClose }: { propertyId: string; onC
                 {!!row.credit && <p>Tiền dư kỳ trước {formatVND(row.credit)}</p>}
                 {!!row.collection?.forwarded && <p>Chuyển kỳ sau {formatVND(row.collection.forwarded)}</p>}
                 {!!row.collection?.retained && <p>Chênh lệch {formatVND(row.collection.retained)}</p>}
+                {!!row.collection?.waived && <p>Bỏ qua tiền lẻ {formatVND(row.collection.waived)}</p>}
               </li>
             ))}
           </ul>

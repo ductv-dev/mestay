@@ -284,6 +284,44 @@ describe('Hợp đồng thuê tháng', () => {
     }));
   });
 
+  it('tất toán hóa đơn 200.800 đ với 200.000 đ chuyển khoản, ghi nhật ký và hoàn tác', async () => {
+    const { service, tx, periods, audit } = setup();
+    const period = periods[0]!;
+    Object.assign(period, { total: 200_800, confirmedAt: new Date() });
+    const line = { method: 'transfer', amount: 200_000, optionId: 'account' } as const;
+    const account = { bank: 'VCB', number: '7019', beneficiary: 'Mai' };
+    const rows = await tx.for();
+    tx.for.mockResolvedValueOnce(rows).mockResolvedValueOnce([
+      { id: line.optionId, config: { method: 'transfer', label: 'Chủ nhà', account } },
+    ]);
+    const key = { start: period.start, version: 3 };
+    await service.change(user, 'booking', { ...key, action: 'payment', lines: [line], acceptShortfall: true });
+    const update = tx.set.mock.calls[0]![0];
+    expect(update).toMatchObject({ paidAt: expect.any(Date), collection: {
+      received: 200_000, waived: 800, lines: [{ ...line, account }], retained: 0, returned: 0, forwarded: 0,
+    } });
+    expect(update).not.toHaveProperty('total');
+    expect(audit.log.mock.calls[0]![2].changes.collection).toEqual([null, update.collection]);
+    Object.assign(period, update);
+    await service.change(user, 'booking', { ...key, action: 'undoPayment' });
+    expect(tx.set).toHaveBeenCalledWith(expect.objectContaining({ paidAt: null, collection: null }));
+  });
+
+  it('chốt tiền lẻ sau lần thu một phần mà không tạo thêm khoản thu', async () => {
+    const { service, tx, periods } = setup();
+    const period = periods[0]!;
+    const lines = [{ amount: 200_000, method: 'cash' }];
+    Object.assign(period, { total: 200_800, confirmedAt: new Date(), installments: [
+      { paidAt: '2020-01-31T01:15:00.000Z', received: 200_000, lines, advance: false },
+    ] });
+    const payment = { version: 3, action: 'payment', start: period.start, lines: [] } satisfies LeaseChange;
+    await expect(service.change(user, 'booking', payment)).rejects.toThrow('Chưa thu đủ');
+    await service.change(user, 'booking', { ...payment, acceptShortfall: true });
+    expect(tx.set.mock.calls[0]![0].collection).toEqual({
+      received: 200_000, waived: 800, lines, retained: 0, returned: 0, forwarded: 0,
+    });
+  });
+
   it('thu nhiều khoản, chuyển dư, lập lại hóa đơn kỳ sau và hoàn tác cùng giao dịch', async () => {
     const { service, tx, periods, audit } = setup();
     const first = periods[0]!;

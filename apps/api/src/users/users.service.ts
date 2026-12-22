@@ -2,9 +2,13 @@ import {
   and,
   asc,
   authSessions,
+  desc,
   eq,
+  gt,
   inArray,
   isNull,
+  loginAttempts,
+  lt,
   properties,
   sql,
   tenants,
@@ -13,7 +17,10 @@ import {
   type Database,
   type DbExecutor,
 } from '@mestay/db';
-import type { AdminUserDirectory, AdminUserUpdate, UserSummary, userInputSchema } from '@mestay/shared';
+import type {
+  AdminUserDirectory, AdminUserUpdate, LoginHistory, LoginHistoryQuery, RevokeSessionsInput,
+  UserSession, UserSummary, userInputSchema,
+} from '@mestay/shared';
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import type { z } from 'zod';
@@ -27,6 +34,9 @@ function userTarget(user: TenantUser, id: string) {
 }
 
 const nextSessionVersion = sql`${users.sessionVersion} + 1`;
+const recentActivity = sql<boolean>`${authSessions.lastUsedAt} >= now() - interval '2 minutes'`;
+const liveSession = and(isNull(authSessions.revokedAt), gt(authSessions.expiresAt, sql`now()`));
+const historyPageSize = 20;
 
 async function revokeSessions(tx: DbExecutor, id: string) {
   await tx.update(authSessions).set({ revokedAt: new Date() })
@@ -65,21 +75,88 @@ export class UsersService {
         role: users.role,
         isActive: users.isActive,
         lastLoginAt: users.lastLoginAt,
+        lastActiveAt: sql`(select max(${authSessions.lastUsedAt}) from ${authSessions}
+          where ${authSessions.userId} = ${users.id})`.mapWith(authSessions.lastUsedAt),
+        online: sql<boolean>`${users.isActive} and ${tenants.isActive} and exists (
+          select 1 from ${authSessions} where ${authSessions.userId} = ${users.id}
+          and ${liveSession} and ${recentActivity})`,
         lockedUntil: users.lockedUntil,
         propertyIds: sql<string[]>`coalesce(array_agg(${userPropertyAccess.propertyId}) filter (where ${userPropertyAccess.access} = 'edit'), '{}')`,
         viewPropertyIds: sql<string[]>`coalesce(array_agg(${userPropertyAccess.propertyId}) filter (where ${userPropertyAccess.access} = 'view'), '{}')`,
       })
       .from(users)
+      .innerJoin(tenants, eq(tenants.id, users.tenantId))
       .leftJoin(userPropertyAccess, and(
         eq(userPropertyAccess.userId, users.id),
         eq(userPropertyAccess.tenantId, user.tenantId),
       ))
       .where(and(eq(users.tenantId, user.tenantId), isNull(users.deletedAt)))
-      .groupBy(users.id)
+      .groupBy(users.id, tenants.id)
       .orderBy(asc(users.fullName));
     return rows.map((row) => ({
-      ...row, lastLoginAt: row.lastLoginAt?.toISOString() ?? null, lockedUntil: row.lockedUntil?.toISOString() ?? null,
+      ...row,
+      lastLoginAt: row.lastLoginAt?.toISOString() ?? null,
+      lastActiveAt: row.lastActiveAt?.toISOString() ?? null,
+      lockedUntil: row.lockedUntil?.toISOString() ?? null,
     }));
+  }
+
+  private async sessionTarget(user: TenantUser, id: string) {
+    const [account] = await this.db.select({
+      id: users.id, enabled: sql<boolean>`${users.isActive} and ${tenants.isActive}`,
+    }).from(users).innerJoin(tenants, eq(tenants.id, users.tenantId)).where(userTarget(user, id));
+    if (!account) throw new NotFoundException('Không tìm thấy người dùng');
+    return account;
+  }
+
+  async sessions(user: TenantUser, id: string): Promise<UserSession[]> {
+    const account = await this.sessionTarget(user, id);
+    const rows = await this.db.select({
+      id: authSessions.id, ip: authSessions.ip, userAgent: authSessions.userAgent,
+      online: recentActivity, createdAt: authSessions.createdAt, lastUsedAt: authSessions.lastUsedAt,
+      expiresAt: authSessions.expiresAt,
+    }).from(authSessions).where(and(eq(authSessions.userId, account.id), liveSession))
+      .orderBy(desc(authSessions.lastUsedAt));
+    return rows.map((row) => ({
+      ...row, current: row.id === user.sessionId, online: account.enabled && row.online,
+      createdAt: row.createdAt.toISOString(), lastUsedAt: row.lastUsedAt.toISOString(),
+      expiresAt: row.expiresAt.toISOString(),
+    }));
+  }
+
+  async loginHistory(user: TenantUser, id: string, query: LoginHistoryQuery): Promise<LoginHistory> {
+    const account = await this.sessionTarget(user, id);
+    // Email có thể được dùng lại sau khi xóa tài khoản. Chỉ tra theo ID đã kiểm tra trong Home.
+    const rows = await this.db.select({
+      id: loginAttempts.id, success: loginAttempts.success, ip: loginAttempts.ip,
+      userAgent: loginAttempts.userAgent, createdAt: loginAttempts.createdAt,
+    }).from(loginAttempts).where(and(eq(loginAttempts.userId, account.id),
+      query.before ? lt(loginAttempts.id, query.before) : undefined,
+    )).orderBy(desc(loginAttempts.id)).limit(historyPageSize + 1);
+    const attempts = rows.slice(0, historyPageSize).map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
+    return { attempts, nextBefore: rows.length > historyPageSize ? attempts.at(-1)!.id : null };
+  }
+
+  async endSessions(user: TenantUser, id: string, input: RevokeSessionsInput) {
+    await this.db.transaction(async (tx) => {
+      const target = userTarget(user, id);
+      const [account] = await tx.select({ id: users.id }).from(users).where(target).for('update');
+      if (!account) throw new NotFoundException('Không tìm thấy người dùng');
+      if ('all' in input) {
+        // Bao gồm cả JWT cũ chưa truy cập lại để đăng ký phiên.
+        await tx.update(users).set({ sessionVersion: nextSessionVersion }).where(target);
+        await revokeSessions(tx, account.id);
+      } else {
+        const [session] = await tx.update(authSessions).set({ revokedAt: sql`now()` }).where(and(
+          eq(authSessions.userId, account.id), eq(authSessions.id, input.sessionId), liveSession,
+        )).returning({ id: authSessions.id });
+        if (!session) throw new NotFoundException('Phiên đăng nhập không còn hiệu lực');
+      }
+      await this.audit.log(tx, user, {
+        action: 'update', entityType: 'user', entityId: account.id,
+        snapshot: { action: 'all' in input ? 'revokeAllSessions' : 'revokeSession' },
+      });
+    });
   }
 
   private async assignProperties(

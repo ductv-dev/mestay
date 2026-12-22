@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { ActionButton } from '@/components/common/action-button';
+import { AccountActivity, OnlineBadge } from '@/components/common/account-activity';
 import { AppDialog } from '@/components/common/app-dialog';
 import { useConfirm } from '@/components/common/confirm';
 import { FormError, FormField } from '@/components/common/form';
@@ -18,6 +19,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api, errorMessage } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { keys } from '@/lib/queries';
+import { resumeSync, SESSION_INTERVAL } from '@/lib/sync';
 import { useActionMutation } from '@/lib/use-action-mutation';
 import { UserDialog } from './UsersPage';
 
@@ -57,7 +59,10 @@ function Directory({ tenant }: { tenant: TenantSummary }) {
   const client = useQueryClient();
   const path = usersPath(tenant.id);
   const queryKey = keys.adminUsers(tenant.id);
-  const query = useQuery({ queryKey, queryFn: ({ signal }) => api<AdminUserDirectory>(path, { signal }) });
+  const query = useQuery({
+    queryKey, queryFn: ({ signal }) => api<AdminUserDirectory>(path, { signal }),
+    ...resumeSync, refetchInterval: SESSION_INTERVAL,
+  });
   const [search, setSearch] = useState('');
   const [edit, setEdit] = useState<UserSummary | 'create' | null>(null);
   const [reset, setReset] = useState<UserSummary | null>(null);
@@ -74,7 +79,7 @@ function Directory({ tenant }: { tenant: TenantSummary }) {
   });
   const sort = useTableSort(query.data?.users ?? [], {
     'Họ tên': (u) => u.fullName, 'Email': (u) => u.email, 'Vai trò': (u) => ROLE_LABELS[u.role],
-    'Trạng thái': (u) => u.isActive,
+    'Trạng thái': (u) => u.isActive, 'Trực tuyến': (u) => u.online, 'Hoạt động gần nhất': (u) => u.lastActiveAt,
   });
   if (query.error) return <ErrorBlock error={query.error} />;
   if (!query.data) return <LoadingBlock />;
@@ -125,14 +130,14 @@ function Directory({ tenant }: { tenant: TenantSummary }) {
                   <div className="min-w-0 space-y-1 wrap-anywhere">
                     <div className="flex flex-wrap items-center gap-2">
                       <b>{user.fullName}</b><Pill>{ROLE_LABELS[user.role]}</Pill>
-                      {locked ? <Pill tone="red">{user.isActive ? 'Tạm khóa' : 'Đã khóa'}</Pill> : <Pill tone="green">Hoạt động</Pill>}
+                      <OnlineBadge online={user.online} />
+                      {locked && <Pill tone="red">{user.isActive ? 'Tạm khóa' : 'Đã khóa'}</Pill>}
                     </div>
                     <p>{user.email}</p>
                     {user.role === 'owner' && <p>Tất cả các tòa</p>}
                     {!!user.propertyIds.length && <p>Vận hành · {user.propertyIds.map((id) => names.get(id)).join(', ')}</p>}
                     {!!user.viewPropertyIds.length && <p>Chỉ xem · {user.viewPropertyIds.map((id) => names.get(id)).join(', ')}</p>}
-                    <p className="text-xs text-muted-foreground">{user.lastLoginAt
-                      ? `Đăng nhập gần nhất ${formatDateTime(user.lastLoginAt)}` : 'Chưa đăng nhập'}</p>
+                    <AccountActivity user={user} tenantId={tenant.id} />
                     {temporaryLock && <p className="text-xs text-destructive">Tạm khóa đến {formatDateTime(user.lockedUntil)}</p>}
                   </div>
                   <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap [&>button]:min-h-11">

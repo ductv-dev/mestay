@@ -69,3 +69,14 @@ it('quyết toán có hoàn cọc ghi rõ tiền hoàn và bỏ mã đối soát
   expect(message).toContain('Đã hoàn khách: 983.500 (Chuyển khoản, 15:29-18/12/2026)');
   expect(message).not.toMatch(/tiền phòng|PRIVATE|Còn thiếu/);
 });
+
+it('tin gửi chủ giữ tổng gốc, ghi thực nhận và không nhắc nợ phần đã bỏ qua', () => {
+  const message = ownerMessage(room, {
+    ...period, paidAt: '2026-12-19T00:00:00Z',
+    collection: { lines: [...first.lines, ...second.lines], received: 6_116_000, waived: 500,
+      returned: 0, forwarded: 0, retained: 0 },
+  });
+  expect(message).toContain('Tổng: 6.116.500\nĐã thanh toán: 6.116.000');
+  expect(message).toContain('Đã bỏ qua tiền lẻ: 500');
+  expect(message).not.toMatch(/Còn thiếu|lần 3/);
+});

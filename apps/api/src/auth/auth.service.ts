@@ -1,17 +1,25 @@
-import { and, count, eq, gt, isNull, loginAttempts, sql, tenants, users, type Database } from '@mestay/db';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  and, authSessions, count, eq, gt, isNull, loginAttempts, sql, tenants, users, type Database, type DbExecutor,
+} from '@mestay/db';
 import type { AuthUser, LoginInput, LoginResponse } from '@mestay/shared';
 import { HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
 import { AccessService } from '../common/access.service';
+import { AuditService } from '../common/audit.service';
 import { DB } from '../db/db.module';
 import type { RequestUser } from '../common/request-user';
 
 export interface JwtPayload {
   sub: string;
   sessionVersion?: number;
-  iat?: number;
+  jti?: string;
+  iat: number;
+  exp: number;
 }
+
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 /** Sai mật khẩu liên tiếp bao nhiêu lần thì khóa tài khoản, khóa trong bao lâu. */
 export const MAX_FAILED_LOGINS = 5;
@@ -34,6 +42,7 @@ export class AuthService {
     @Inject(DB) private readonly db: Database,
     private readonly jwt: JwtService,
     private readonly access: AccessService,
+    private readonly audit: AuditService,
   ) {}
 
   async login(input: LoginInput, client: ClientInfo): Promise<LoginResponse> {
@@ -77,29 +86,40 @@ export class AuthService {
       throw new UnauthorizedException(INVALID);
     }
 
-    const [signedIn] = await this.db
-      .update(users)
-      .set({ lastLoginAt: sql`now()`, failedLoginCount: 0, lockedUntil: null })
-      .where(and(eq(users.id, user.id), eq(users.sessionVersion, user.sessionVersion),
-        eq(users.isActive, true), isNull(users.deletedAt)))
-      .returning({ id: users.id });
-    if (!signedIn) throw new UnauthorizedException(INVALID);
-    await this.recordAttempt(email, client, user.id, true);
-    const payload: JwtPayload = { sub: user.id, sessionVersion: user.sessionVersion };
+    // Hai thiết bị đăng nhập trong cùng một giây vẫn có hai token độc lập.
+    const accessToken = await this.jwt.signAsync({
+      sub: user.id, sessionVersion: user.sessionVersion, jti: randomUUID(),
+    });
+    const { exp } = this.jwt.decode<JwtPayload>(accessToken);
+    await this.db.transaction(async (tx) => {
+      const [signedIn] = await tx
+        .update(users)
+        .set({ lastLoginAt: sql`now()`, failedLoginCount: 0, lockedUntil: null })
+        .where(and(eq(users.id, user.id), eq(users.sessionVersion, user.sessionVersion),
+          eq(users.isActive, true), isNull(users.deletedAt)))
+        .returning({ id: users.id });
+      if (!signedIn) throw new UnauthorizedException(INVALID);
+      await tx.insert(authSessions).values({
+        userId: user.id, tokenHash: hashToken(accessToken), expiresAt: new Date(exp * 1000), ...client,
+      });
+      await this.recordAttempt(email, client, user.id, true, tx);
+    });
     return {
-      accessToken: await this.jwt.signAsync(payload),
+      accessToken,
       user: await this.toAuthUser(user),
     };
   }
 
   /** Kiểm tra token và tải lại người dùng (để khóa tài khoản có hiệu lực ngay). */
-  async verify(token: string): Promise<Omit<RequestUser, 'ip' | 'userAgent'> | null> {
+  async verify(token: string, client: ClientInfo): Promise<Omit<RequestUser, 'ip' | 'userAgent'> | null> {
     let payload: JwtPayload;
     try {
       payload = await this.jwt.verifyAsync<JwtPayload>(token);
     } catch {
       return null;
     }
+    if (!payload.exp || !payload.iat) return null;
+    const tokenHash = hashToken(token);
     const [row] = await this.db
       .select({
         id: users.id,
@@ -111,16 +131,71 @@ export class AuthService {
         passwordChangedAt: users.passwordChangedAt,
         tenantActive: tenants.isActive,
         homePending: tenants.homePending,
+        sessionId: authSessions.id,
+        valid: sql<boolean>`${authSessions.revokedAt} is null and ${authSessions.expiresAt} > now()`,
+        needsTouch: sql<boolean>`${authSessions.lastUsedAt} < now() - interval '15 seconds'`,
       })
       .from(users)
       .leftJoin(tenants, eq(tenants.id, users.tenantId))
+      .leftJoin(authSessions, and(eq(authSessions.userId, users.id), eq(authSessions.tokenHash, tokenHash)))
       .where(and(eq(users.id, payload.sub), isNull(users.deletedAt)));
     if (!row || !row.isActive || row.tenantActive === false || (payload.sessionVersion ?? 0) !== row.sessionVersion) return null;
     // Token phát hành trước lần đổi mật khẩu gần nhất → hết hiệu lực.
-    if (row.passwordChangedAt && payload.iat && payload.iat * 1000 < row.passwordChangedAt.getTime() - 1000) {
+    if (row.passwordChangedAt && payload.iat * 1000 < row.passwordChangedAt.getTime() - 1000) {
       return null;
     }
-    return { id: row.id, tenantId: row.tenantId, role: row.role, fullName: row.fullName, homePending: !!row.homePending };
+    let sessionId = row.sessionId;
+    if (!sessionId) {
+      if (payload.jti) return null;
+      sessionId = await this.registerLegacySession(payload, tokenHash, client);
+      if (!sessionId) return null;
+    } else if (!row.valid) {
+      return null;
+    } else if (row.needsTouch) {
+      // Gộp các request liền nhau, kể cả khi mở nhiều tab.
+      await this.db.update(authSessions).set({ lastUsedAt: sql`now()` }).where(and(
+        eq(authSessions.id, sessionId), eq(authSessions.userId, row.id), isNull(authSessions.revokedAt),
+        sql`${authSessions.lastUsedAt} < now() - interval '15 seconds'`,
+      ));
+    }
+    return {
+      sessionId, id: row.id, tenantId: row.tenantId, role: row.role,
+      fullName: row.fullName, homePending: !!row.homePending,
+    };
+  }
+
+  /** JWT cấp trước khi có jti chỉ được đăng ký một lần, kể cả khi hai tab truy cập đồng thời. */
+  private async registerLegacySession(payload: JwtPayload, tokenHash: string, client: ClientInfo) {
+    return this.db.transaction(async (tx) => {
+      // Đồng bộ với thao tác thu hồi tất cả trên cùng tài khoản.
+      const [account] = await tx.select({ id: users.id }).from(users).where(and(
+        eq(users.id, payload.sub), eq(users.sessionVersion, payload.sessionVersion ?? 0),
+        eq(users.isActive, true), isNull(users.deletedAt),
+      )).for('share');
+      if (!account) return null;
+      await tx.insert(authSessions).values({
+        userId: account.id, tokenHash, createdAt: new Date(payload.iat * 1000),
+        expiresAt: new Date(payload.exp * 1000), ...client,
+      }).onConflictDoNothing({ target: authSessions.tokenHash });
+      const [session] = await tx.select({ id: authSessions.id }).from(authSessions).where(and(
+        eq(authSessions.userId, account.id), eq(authSessions.tokenHash, tokenHash),
+        isNull(authSessions.revokedAt), gt(authSessions.expiresAt, sql`now()`),
+      ));
+      return session?.id ?? null;
+    });
+  }
+
+  async logout(user: RequestUser) {
+    if (!user.sessionId) throw new UnauthorizedException();
+    const sessionId = user.sessionId;
+    await this.db.transaction(async (tx) => {
+      const [session] = await tx.update(authSessions).set({ revokedAt: sql`now()` }).where(and(
+        eq(authSessions.id, sessionId), eq(authSessions.userId, user.id), isNull(authSessions.revokedAt),
+      )).returning({ id: authSessions.id });
+      if (session) await this.audit.log(tx, user, {
+        action: 'update', entityType: 'user', entityId: user.id, snapshot: { action: 'logout' },
+      });
+    });
   }
 
   async me(userId: string): Promise<AuthUser> {
@@ -146,10 +221,12 @@ export class AuthService {
     return row?.value ?? 0;
   }
 
-  private async recordAttempt(email: string, client: ClientInfo, userId: string | null, success: boolean) {
-    await this.db.insert(loginAttempts).values({
+  private async recordAttempt(
+    email: string, client: ClientInfo, userId: string | null, success: boolean, db: Database | DbExecutor = this.db,
+  ) {
+    await db.insert(loginAttempts).values({
       email: email.slice(0, 255),
-      ip: client.ip,
+      ...client,
       userId,
       success,
     });

@@ -79,6 +79,10 @@ Triển khai API với migration `0003_booking_request_id` trước khi phát h�
 
 Tính năng xóa phòng cần hai migration `0004_room_deletion` và `0005_guard_deleted_rooms`. Chạy migration trước API mới rồi phát hành web để ứng dụng kiểm tra cách xóa trước khi gửi xác nhận.
 
+Quản lý phiên cần migration `0014_user_sessions` trước khi API mới truy vấn `auth_sessions.token_hash` và `login_attempts.user_agent`.
+
+Tất toán có bỏ qua tiền lẻ cần migration `0015_lease_rounding`. Phát hành migration và API trước web để API nhận `acceptShortfall` và cơ sở dữ liệu lưu được `collection.waived`.
+
 Thu tiền phòng trước, tiền cọc, quyết toán trả phòng và sửa ngày hợp đồng cần migration `0011_advance_rent_and_checkout`. Deploy API (pre-deploy chạy migration) trước rồi mới phát hành web: web mới gửi `opening`, `refund`, `checkIn`/`checkOut` trong `PATCH /leases/:id` mà API cũ từ chối.
 
 ### Cài MeStay trên điện thoại

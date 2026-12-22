@@ -38,6 +38,7 @@ export function paymentHistory(period: LeaseSettlement & {
 }
 
 export const MAX_RETAINED = 10_000;
+export const MAX_WAIVED = 999;
 export type SurplusAction = Extract<LeaseChange, { action: 'payment' }>['surplus'];
 
 export function leaseDue(total: number, credit: number) {
@@ -50,10 +51,17 @@ export function availableCredit(period: Pick<LeaseSettlement, 'credit' | 'deposi
 
 export function collectionAmounts(
   total: number, credit: number, lines: Pick<PaymentLineInput, 'amount'>[], surplus?: SurplusAction,
+  { acceptShortfall, prior = 0, depositCharge = 0 }: {
+    acceptShortfall?: boolean; prior?: number; depositCharge?: number;
+  } = {},
 ) {
   const tendered = lines.reduce((sum, line) => sum + line.amount, 0);
   const due = leaseDue(total, credit);
   const difference = tendered + credit - total;
+  // credit đã bao gồm các lần thu trước. Không bỏ qua tiền cọc hoặc tất toán khi chưa nhận đồng nào.
+  const canWaive = difference < 0 && difference >= -MAX_WAIVED && !surplus
+    && tendered + prior > 0 && tendered + credit >= depositCharge;
+  const waived = acceptShortfall && canWaive ? -difference : 0;
   const extra = Math.max(difference, 0);
   const returned = surplus === 'return' ? extra : 0;
   const forwarded = surplus === 'carry' ? extra : 0;
@@ -62,11 +70,11 @@ export function collectionAmounts(
   const error = !Number.isSafeInteger(tendered) || tendered + credit > 99_999_999_999_999
     ? 'Tổng thanh toán vượt giới hạn cho phép'
     : !due && lines.length ? 'Kỳ này không cần thu thêm tiền'
-    : difference < 0 ? 'Chưa thu đủ tiền'
+    : difference < 0 && !waived ? 'Chưa thu đủ tiền'
     : retained > MAX_RETAINED ? 'Tiền dư trên 10.000 đ phải trả lại hoặc chuyển sang kỳ sau'
     : !extra && surplus ? 'Không có tiền dư để xử lý'
     : null;
-  return { due, tendered, difference, returned, forwarded, retained, received, error };
+  return { due, tendered, difference, returned, forwarded, retained, received, canWaive, waived, error };
 }
 
 export function paymentEntries(payment: LeaseSettlement & { total: number | null }) {

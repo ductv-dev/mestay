@@ -120,3 +120,14 @@ it('thu trước ghi khoảng thuê của tiền phòng, quyết toán trừ c�
   expect(refunded.text).toContain('Vỡ cốc');
   expect(refunded.text).not.toContain('FT-PRIVATE');
 });
+
+it('biên nhận trừ phần tiền lẻ bỏ qua và hiện số thực thanh toán', () => {
+  const receipt = invoiceContent({
+    ...period, opening: true, endMeter: period.startMeter, total: 200_800, paidAt: '2026-09-09T03:00:00Z',
+    prices: { ...period.prices, rent: 200_800, discount: 0, serviceFee: 0, electricityRate: 0, waterRate: 0 },
+    collection: { received: 200_000, waived: 800, lines: [{ method: 'transfer', amount: 200_000 }],
+      forwarded: 0, retained: 0, returned: 0 },
+  }, 'vi');
+  expect(receipt.text).toContain('Bỏ qua tiền lẻ: -800 VND');
+  expect(receipt.text).toContain('Đã thanh toán: 200.000 VND');
+});

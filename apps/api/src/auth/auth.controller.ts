@@ -26,4 +26,11 @@ export class AuthController {
   me(@CurrentUser() user: RequestUser): Promise<AuthUser> {
     return this.auth.me(user.id);
   }
+
+  @Post('logout')
+  @DuringHomeSetup()
+  @HttpCode(204)
+  logout(@CurrentUser() user: RequestUser) {
+    return this.auth.logout(user);
+  }
 }

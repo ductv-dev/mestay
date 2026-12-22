@@ -83,7 +83,8 @@ export function ownerMessage(lease: Pick<LeaseDetail, 'roomName' | 'propertyName
   lines.push(`${due < 0 ? 'Tổng cần hoàn' : 'Tổng'}: ${formatNumber(Math.abs(due))}`);
   const label = received < 0 ? 'Đã hoàn khách' : total === null ? 'Đã trả trước' : 'Đã thanh toán';
   lines.push(`${label}: ${formatNumber(Math.abs(received))}${paymentDetails(period)}`);
-  if (due > received) add(total === null ? 'Còn thiếu tiền phòng' : 'Còn thiếu', due - received);
+  if (collection?.waived) add('Đã bỏ qua tiền lẻ', collection.waived);
+  else if (due > received) add(total === null ? 'Còn thiếu tiền phòng' : 'Còn thiếu', due - received);
   if (!period.paidAt && due < received) add('Dư', received - due);
   add('Chuyển kỳ sau', collection?.forwarded);
   add('Chênh lệch đã giữ', collection?.retained);

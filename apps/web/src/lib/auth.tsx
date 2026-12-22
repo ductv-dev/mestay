@@ -3,7 +3,7 @@ import { onlineManager, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ConnectionDialog } from '@/components/common/connection-dialog';
 import { toast } from 'sonner';
-import { api, tokenStore } from './api';
+import { api, ApiError, tokenStore } from './api';
 import { resumeSync, SESSION_INTERVAL } from './sync';
 
 const sessionKey = ['session'] as const;
@@ -55,6 +55,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   const logout = useCallback(() => {
+    // Gửi yêu cầu bằng token hiện tại trước khi xóa trên máy, kể cả khi mất kết nối.
+    void api<void>('/auth/logout', { method: 'POST' }).catch((error) => {
+      if (!(error instanceof ApiError && error.status === 401)) {
+        toast.warning('Đã thoát trên máy này. Chưa xác nhận được việc kết thúc phiên trên máy chủ.');
+      }
+    });
     tokenStore.clear();
     reset();
   }, [reset]);

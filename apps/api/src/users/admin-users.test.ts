@@ -78,14 +78,16 @@ describe('Super Admin quản lý người dùng', () => {
     const verifyAsync = vi.fn();
     const query = {
       select: vi.fn().mockReturnThis(), from: vi.fn().mockReturnThis(), leftJoin: vi.fn().mockReturnThis(),
-      where: vi.fn().mockResolvedValue([{ id: 'employee', isActive: true, tenantActive: true, sessionVersion: 2 }]),
+      where: vi.fn().mockResolvedValue([{
+        id: 'employee', isActive: true, tenantActive: true, sessionVersion: 2, sessionId: 'session', valid: true,
+      }]),
     };
-    const auth = new AuthService(query as never, { verifyAsync } as unknown as JwtService, {} as never);
-    const payload = { sub: 'employee', iat: 1234 };
+    const auth = new AuthService(query as never, { verifyAsync } as unknown as JwtService, {} as never, {} as never);
+    const payload = { sub: 'employee', iat: 1234, exp: 5678 };
     verifyAsync.mockResolvedValueOnce(payload).mockResolvedValueOnce({ ...payload, sessionVersion: 1 })
       .mockResolvedValueOnce({ ...payload, sessionVersion: 2 });
-    expect(await auth.verify('legacy')).toBeNull();
-    expect(await auth.verify('old')).toBeNull();
-    expect(await auth.verify('fresh')).toMatchObject({ id: 'employee' });
+    expect(await auth.verify('legacy', actor)).toBeNull();
+    expect(await auth.verify('old', actor)).toBeNull();
+    expect(await auth.verify('fresh', actor)).toMatchObject({ id: 'employee', sessionId: 'session' });
   });
 });

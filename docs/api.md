@@ -10,6 +10,7 @@
 |---|---|---|---|
 | GET | `/health` | Công khai | `{ ok: true }`; kiểm tra kết nối DB |
 | POST | `/auth/login` | Công khai | `loginSchema` → `LoginResponse`; 401 sai thông tin, 429 khi bị khóa tạm |
+| POST | `/auth/logout` | Đã đăng nhập | Thu hồi phiên hiện tại, trả 204. |
 | GET | `/auth/me` | Đã đăng nhập | `AuthUser` kèm `propertyAccess` giống lúc đăng nhập. Quản lý và lễ tân nhận ánh xạ ID tòa sang `edit` hoặc `view`. Chủ đầu tư và quản trị hệ thống nhận `null`. |
 | GET | `/channels` | Tenant | `TenantChannel[]`: mọi kênh đang hoạt động kèm `enabled` của tenant |
 | PUT | `/channels/enabled` | owner | `tenantChannelsInputSchema` (`enabledChannelIds`) |
@@ -58,12 +59,18 @@
 | GET | `/sync-conflicts` | Tenant | Cảnh báo trùng chưa xử lý → `SyncConflict[]` |
 | POST | `/sync-conflicts/:id/resolve` | Tenant (edit) | 204 |
 | GET | `/users` | owner | `UserSummary[]` (`propertyIds` vận hành, `viewPropertyIds` chỉ xem) |
+| GET | `/users/:id/sessions` | owner | `UserSession[]` gồm các phiên còn hiệu lực, IP, trình duyệt và thời điểm hoạt động. |
+| GET | `/users/:id/login-history` | owner | `LoginHistory` gồm tối đa 20 lượt, mới nhất trước. Truyền `before=nextBefore` để xem tiếp. |
+| POST | `/users/:id/revoke-sessions` | owner | Gửi `{ sessionId }` hoặc `{ all: true }` để thu hồi một hoặc mọi phiên. Trả 204. |
 | POST | `/users` | owner | `userInputSchema` |
 | PATCH | `/users/:id` | owner | `userUpdateSchema` yêu cầu `fullName`, `email`, `role` (`manager` hoặc `staff`), `propertyIds` và `viewPropertyIds`. Thay toàn bộ phân công tòa. Thành công trả 204, trùng email trả 409. |
 | PATCH | `/users/:id/active` | owner | `{ isActive: boolean }` |
 | GET | `/admin/tenants` | super_admin | `TenantSummary[]` |
 | POST | `/admin/tenants` | super_admin | `tenantInputSchema` gồm `slug`, `owner`, `name?`. Tạo Home có `homePending=true` kèm chủ, bật sẵn kênh mặc định. |
 | GET | `/admin/tenants/:tenantId/users` | super_admin | `AdminUserDirectory` gồm danh sách tài khoản chưa xóa và danh sách tòa chỉ có ID, tên. Thời điểm khóa tạm `lockedUntil` có thể null. |
+| GET | `/admin/tenants/:tenantId/users/:id/sessions` | super_admin | Xem phiên trong Home đã chọn, cùng cấu trúc với API của chủ. |
+| GET | `/admin/tenants/:tenantId/users/:id/login-history` | super_admin | Xem lịch sử đăng nhập trong Home đã chọn, hỗ trợ `before`. |
+| POST | `/admin/tenants/:tenantId/users/:id/revoke-sessions` | super_admin | Thu hồi phiên trong Home đã chọn, cùng dữ liệu đầu vào với API của chủ. Trả 204. |
 | POST | `/admin/tenants/:tenantId/users` | super_admin | `adminUserInputSchema` gồm email, họ tên, mật khẩu, vai trò và phân công tòa. Trả `UserSummary`. |
 | PATCH | `/admin/tenants/:tenantId/users/:id` | super_admin | `adminUserUpdateSchema` gồm `email`, `fullName`, `role`, `propertyIds`, `viewPropertyIds`. Vai trò owner gửi hai mảng rỗng. Trả 204. |
 | PATCH | `/admin/tenants/:tenantId/users/:id/active` | super_admin | `{ isActive: boolean }` khóa hoặc mở khóa. Trả 204. |
@@ -76,7 +83,7 @@
 
 ### Thiết lập Home và tải ảnh
 
-`AuthUser` trả thêm `homePending` và `logoId`. Khi chờ thiết lập, chỉ cho phép xem phiên `/auth/me`, chủ cập nhật `/home` và xử lý logo. Gọi lại `/auth/me` sau khi lưu để cập nhật giao diện.
+`AuthUser` trả thêm `homePending` và `logoId`. Khi chờ thiết lập, cho phép xem phiên `/auth/me`, đăng xuất `/auth/logout`, chủ cập nhật `/home` và xử lý logo. Gọi lại `/auth/me` sau khi lưu để cập nhật giao diện.
 
 Tải từng ảnh JPG, PNG hoặc WebP tĩnh tối đa 8 MB, 36 megapixel. Gắn UUID nhận được vào `logoId` hoặc `residents[].documents` theo khóa `idFront`, `idBack`, `passport`, `visa` trong 24 giờ. Không dùng lại một ảnh cho nhiều vị trí. Giữ UUID hiện tại để giữ ảnh, thay bằng UUID mới để đổi ảnh, bỏ khóa tương ứng để gỡ giấy tờ hoặc đặt `logoId=null` để gỡ logo. Liên kết được cập nhật cùng giao dịch lưu hồ sơ.
 
@@ -107,7 +114,8 @@ Gửi từng thao tác qua `PATCH /leases/:id` kèm ngày đầu kỳ `start` v�
 3. `confirm` ghi nhận khách đã xác nhận hóa đơn vừa gửi.
 4. `installment` nhận 1–20 dòng `lines` như dưới đây. Trước khi lập hóa đơn, chỉ nhận trước tiền phòng kỳ chưa đến hạn, tối đa bằng tiền phòng đã giảm giá trừ dư và các khoản đã nhận. Loại trừ hóa đơn nhận phòng và trả phòng. Sau khi lập hóa đơn phải có xác nhận của khách và số thu lần này phải nhỏ hơn số còn thiếu. Mỗi lần được lưu vào `installments`, giữ `paidAt` của kỳ bằng `null`.
 5. `payment` tất toán phần còn lại sau các khoản đã nhận. Cả hai thao tác cho phép gửi `paidAt` dạng ISO UTC, mặc định lúc ghi, không trước lần gần nhất và không ở tương lai. `payment` nhận `lines` gồm tối đa 20 dòng `{ method, amount, optionId?, reference? }`. Mỗi dòng có số tiền nguyên dương VND và phương thức `cash`, `transfer`, `card`, `wallet` hoặc `other`. Chuyển khoản bắt buộc có `optionId`. Máy chủ tra cứu đúng tòa và loại thanh toán. Mã giao dịch tối đa 160 ký tự. Chỉ gửi mảng rỗng khi không cần thu thêm. Ở quyết toán trả phòng, nếu cọc và tiền dư lớn hơn chi phí, bắt buộc gửi `refund: { method: 'cash' | 'transfer', reference? }` với `lines: []`. Máy chủ ghi `collection.returned` là số hoàn, `received` âm và `refund`. Gửi `refund` khi không cần hoàn trả 400.
-6. Nếu dư, `surplus` nhận `accept` (mặc định, tối đa 10.000 đ), `return` (trả tiền mặt) hoặc `carry` (chuyển kỳ sau chưa thu). Thiếu tiền, vượt ngưỡng mà chưa chọn cách xử lý hoặc chưa có kỳ để chuyển sẽ trả 400. `undoPayment` gỡ lần cuối và số dư chuyển từ lần đó. Nếu gỡ khoản trả trước khi hóa đơn đã lập, phải gửi lại và xác nhận lại. Nếu kỳ nhận đã thu, chuyển hoặc hoàn tác tiền dư trả 409.
+6. Nếu dư, `surplus` nhận `accept` (mặc định, tối đa 10.000 đ), `return` (trả tiền mặt) hoặc `carry` (chuyển kỳ sau chưa thu). Thiếu tiền chưa được chấp nhận, vượt ngưỡng mà chưa chọn cách xử lý hoặc chưa có kỳ để chuyển sẽ trả 400. `undoPayment` gỡ lần cuối và số dư chuyển từ lần đó. Nếu gỡ khoản trả trước khi hóa đơn đã lập, phải gửi lại và xác nhận lại. Nếu kỳ nhận đã thu, chuyển hoặc hoàn tác tiền dư trả 409.
+7. Với `payment`, gửi thêm `acceptShortfall: true` để tất toán khi còn thiếu 1–999 đ sau khi trừ cọc sử dụng, tiền dư, các lần thu trước và số vừa nhận. Phải có tiền thực nhận và thu đủ tiền cọc nếu có. Có thể gửi `lines: []` nếu đã nhận tiền trong `installments` và chỉ còn tiền lẻ. Không kết hợp với `surplus` hay `refund`. Máy chủ tự tính `collection.waived`, không cộng khoản này vào `received`. Bỏ cờ này và dùng `installment` nếu muốn giữ nợ.
 
 `total` luôn là chi phí gốc của kỳ. `credit` là số dư nhận từ kỳ trước. `collection` gồm các dòng `lines` đã chụp thông tin phương thức, `received` thực thu sau khi trả lại, `returned` trả lại, `forwarded` chuyển tiếp và `retained` chênh lệch được chấp nhận. Hóa đơn cũ có thể có `collection = null`, khi đó đọc `paymentMethod`, `paymentReference` và `total`. Tổng chưa thu đã trừ `credit`, cọc sử dụng và các lần thu trước. Không cộng `installments` vào `collection` của kỳ đã tất toán vì `collection` đã bao gồm các khoản này.
 

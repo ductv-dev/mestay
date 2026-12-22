@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import {
   type CanActivate,
   type ExecutionContext,
@@ -15,18 +16,13 @@ import { AuthService, type ClientInfo } from './auth.service';
 /**
  * IP thật của client và trình duyệt.
  * Production đi qua Cloudflare → Railway: req.ip lúc đó là IP của Cloudflare, nên ưu tiên
- * header CF-Connecting-IP. Header này giả được nếu gọi thẳng domain Railway, nhưng chỉ ảnh hưởng
- * giới hạn theo IP; khóa theo tài khoản vẫn có hiệu lực.
+ * header CF-Connecting-IP. Đây là thông tin tham khảo khi xem lịch sử đăng nhập.
  */
 export function clientInfo(req: Request): ClientInfo {
   const ua = req.headers['user-agent'];
   const cf = req.headers['cf-connecting-ip'];
-  const ip = (typeof cf === 'string' && isIp(cf) ? cf : req.ip) ?? null;
-  return { ip, userAgent: typeof ua === 'string' ? ua : null };
-}
-
-function isIp(v: string) {
-  return /^[0-9a-fA-F:.]{3,45}$/.test(v);
+  const ip = (typeof cf === 'string' && isIP(cf) ? cf : req.ip) ?? null;
+  return { ip, userAgent: typeof ua === 'string' ? ua.slice(0, 500) : null };
 }
 
 @Injectable()
@@ -47,12 +43,13 @@ export class JwtAuthGuard implements CanActivate {
     const header = req.headers.authorization;
     const token = header?.startsWith('Bearer ') ? header.slice(7) : undefined;
     if (!token) throw new UnauthorizedException('Vui lòng đăng nhập');
-    const user = await this.auth.verify(token);
+    const client = clientInfo(req);
+    const user = await this.auth.verify(token, client);
     if (!user) throw new UnauthorizedException('Phiên đăng nhập đã hết hạn');
     if (user.homePending && !this.reflector.getAllAndOverride(DURING_HOME_SETUP, [ctx.getHandler(), ctx.getClass()])) {
       throw new ForbiddenException('Chủ Home cần hoàn tất thông tin trước khi sử dụng');
     }
-    req.user = { ...user, ...clientInfo(req) };
+    req.user = { ...user, ...client };
     return true;
   }
 }

@@ -1,5 +1,5 @@
-import { userActiveSchema, userInputSchema, userUpdateSchema, type UserUpdate } from '@mestay/shared';
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { userActiveSchema, loginHistorySchema, revokeSessionsSchema, userInputSchema, userUpdateSchema, type LoginHistoryQuery, type RevokeSessionsInput, type UserUpdate } from '@mestay/shared';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { Roles, TenantUserParam } from '../common/decorators';
 import type { TenantUser } from '../common/request-user';
@@ -14,6 +14,33 @@ export class UsersController {
   @Get()
   list(@TenantUserParam() user: TenantUser) {
     return this.service.list(user);
+  }
+
+  @Get(':id/sessions')
+  async sessions(
+    @TenantUserParam() user: TenantUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.sessions(user, id);
+  }
+
+  @Get(':id/login-history')
+  async loginHistory(
+    @TenantUserParam() user: TenantUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodPipe(loginHistorySchema)) query: LoginHistoryQuery,
+  ) {
+    return this.service.loginHistory(user, id, query);
+  }
+
+  @Post(':id/revoke-sessions')
+  @HttpCode(204)
+  async endSessions(
+    @TenantUserParam() user: TenantUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(revokeSessionsSchema)) body: RevokeSessionsInput,
+  ) {
+    await this.service.endSessions(user, id, body);
   }
 
   @Post()

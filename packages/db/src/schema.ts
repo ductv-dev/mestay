@@ -127,7 +127,7 @@ export const users = pgTable(
   ],
 );
 
-/** Phiên đăng nhập (token làm mới). */
+/** Mỗi lần đăng nhập có một phiên riêng. Chỉ lưu mã băm của JWT. */
 export const authSessions = pgTable(
   'auth_sessions',
   {
@@ -135,7 +135,7 @@ export const authSessions = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    refreshTokenHash: text('refresh_token_hash').notNull().unique(),
+    tokenHash: text('token_hash').notNull().unique(),
     userAgent: text('user_agent'),
     ip: inet('ip'),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -153,6 +153,7 @@ export const loginAttempts = pgTable(
     id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
     email: text('email').notNull(),
     ip: inet('ip'),
+    userAgent: text('user_agent'),
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
     success: boolean('success').notNull(),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -160,6 +161,7 @@ export const loginAttempts = pgTable(
   (t) => [
     index('login_attempts_email_idx').on(t.email, t.createdAt),
     index('login_attempts_ip_idx').on(t.ip, t.createdAt),
+    index('login_attempts_user_idx').on(t.userId, t.id),
   ],
 );
 
@@ -560,7 +562,16 @@ export const leasePeriods = pgTable('lease_periods', {
       and (${table.collection}->>'returned')::numeric >= 0
       and (${table.collection}->>'forwarded')::numeric >= 0
       and (${table.collection}->>'retained')::numeric between 0 and 10000
+      and (not (${table.collection} ? 'waived') or (
+        jsonb_typeof(${table.collection}->'waived') = 'number'
+        and (${table.collection}->>'waived')::numeric between 1 and 999
+        and (${table.collection}->>'received')::numeric > 0
+        and (${table.collection}->>'returned')::numeric = 0
+        and (${table.collection}->>'forwarded')::numeric = 0
+        and (${table.collection}->>'retained')::numeric = 0
+      ))
       and (${table.collection}->>'received')::numeric + ${table.credit} + ${table.depositUsed}
+        + coalesce((${table.collection}->>'waived')::numeric, 0)
         = ${table.total} + (${table.collection}->>'forwarded')::numeric + (${table.collection}->>'retained')::numeric
     ))
   `),

@@ -29,6 +29,7 @@ interface Translation {
   forwarded: string;
   returned: string;
   retained: string;
+  waived: string;
   deposit: string;
   depositUsed: string;
   damage: string;
@@ -47,7 +48,7 @@ const translations: Record<InvoiceLanguage, Translation> = {
     deposit: 'Tiền cọc', depositUsed: 'Trừ tiền cọc', damage: 'Phụ phí hư hỏng', cleaning: 'Phụ phí vệ sinh',
     refund: 'Hoàn cho khách', refunded: 'Đã hoàn cho khách',
     footer: 'Hóa đơn được tạo bằng ứng dụng MeStay · mestay.io.vn',
-    credit: 'Trừ dư kỳ trước', remaining: 'Còn dư', forwarded: 'Chuyển kỳ sau', returned: 'Đã trả lại', retained: 'Chênh lệch',
+    credit: 'Trừ dư kỳ trước', remaining: 'Còn dư', forwarded: 'Chuyển kỳ sau', returned: 'Đã trả lại', retained: 'Chênh lệch', waived: 'Bỏ qua tiền lẻ',
     bank: 'Ngân hàng', account: 'Số tài khoản', beneficiary: 'Người thụ hưởng',
     title: 'Hóa đơn thuê phòng', guest: 'Người thuê', room: 'Phòng', period: 'Kỳ thuê', issued: 'Ngày lập',
     rent: 'Tiền phòng', meter: 'Chỉ số điện', electricity: 'Tiền điện', water: 'Tiền nước', people: 'người',
@@ -60,7 +61,7 @@ const translations: Record<InvoiceLanguage, Translation> = {
     refund: 'К возврату', refunded: 'Возвращено арендатору',
     footer: 'Счёт создан в приложении MeStay · mestay.io.vn',
     credit: 'Зачёт переплаты', remaining: 'Остаток переплаты', forwarded: 'Перенос на следующий период',
-    returned: 'Возвращено', retained: 'Разница', bank: 'Банк', account: 'Номер счёта', beneficiary: 'Получатель',
+    returned: 'Возвращено', retained: 'Разница', waived: 'Списано при округлении', bank: 'Банк', account: 'Номер счёта', beneficiary: 'Получатель',
     title: 'Счёт за аренду', guest: 'Арендатор', room: 'Номер', period: 'Период аренды', issued: 'Дата счёта',
     rent: 'Арендная плата', meter: 'Показания счётчика', electricity: 'Электроэнергия', water: 'Вода', people: 'чел.',
     fee: 'Обслуживание', discount: 'Скидка', total: 'Итого к оплате', paid: 'Оплачено',
@@ -73,7 +74,7 @@ const translations: Record<InvoiceLanguage, Translation> = {
     refund: 'Refund due', refunded: 'Refunded',
     footer: 'Invoice created with the MeStay app · mestay.io.vn',
     credit: 'Previous credit', remaining: 'Remaining credit', forwarded: 'Credit for next period', returned: 'Cash returned',
-    retained: 'Overpayment accepted', bank: 'Bank', account: 'Account number', beneficiary: 'Beneficiary',
+    retained: 'Overpayment accepted', waived: 'Rounding adjustment', bank: 'Bank', account: 'Account number', beneficiary: 'Beneficiary',
     title: 'Rental invoice', guest: 'Tenant', room: 'Room', period: 'Rental period', issued: 'Issue date',
     rent: 'Rent', meter: 'Meter readings', electricity: 'Electricity', water: 'Water', people: 'people',
     fee: 'Service fee', discount: 'Discount', total: 'Total due', paid: 'Paid',
@@ -85,7 +86,7 @@ const translations: Record<InvoiceLanguage, Translation> = {
     deposit: '押金', depositUsed: '押金抵扣', damage: '损坏赔偿', cleaning: '额外清洁费',
     refund: '应退金额', refunded: '已退款',
     footer: '本账单由 MeStay 应用生成 · mestay.io.vn',
-    credit: '上期余额抵扣', remaining: '剩余余额', forwarded: '结转下期', returned: '已退现金', retained: '已确认差额',
+    credit: '上期余额抵扣', remaining: '剩余余额', forwarded: '结转下期', returned: '已退现金', retained: '已确认差额', waived: '抹零',
     bank: '银行', account: '银行账号', beneficiary: '收款人',
     title: '租房账单', guest: '租客', room: '房号', period: '租赁期间', issued: '开单日期',
     rent: '房租', meter: '电表读数', electricity: '电费', water: '水费', people: '人',
@@ -97,7 +98,7 @@ const translations: Record<InvoiceLanguage, Translation> = {
     deposit: '보증금', depositUsed: '보증금 차감', damage: '파손 비용', cleaning: '추가 청소비',
     refund: '환불 금액', refunded: '환불 완료',
     footer: 'MeStay 앱으로 작성된 청구서 · mestay.io.vn',
-    credit: '이전 기간 잔액 차감', remaining: '잔액', forwarded: '다음 기간 이월', returned: '현금 반환', retained: '차액',
+    credit: '이전 기간 잔액 차감', remaining: '잔액', forwarded: '다음 기간 이월', returned: '현금 반환', retained: '차액', waived: '잔액 면제',
     bank: '은행', account: '계좌번호', beneficiary: '예금주',
     title: '월세 청구서', guest: '임차인', room: '호실', period: '임대 기간', issued: '발행일',
     rent: '월세', meter: '전기 계량기 지침', electricity: '전기 요금', water: '수도 요금', people: '명',
@@ -152,7 +153,9 @@ export function invoiceContent(period: LeasePeriod, language: InvoiceLanguage, a
   if (credit && (total || settlement)) charges.push([labels.credit, number(-(settlement ? credit : Math.min(credit, total))), '']);
   if (depositUsed) charges.push([labels.depositUsed, number(-depositUsed), '']);
   if (prior) charges.push([labels.paid, number(-prior), '']);
-  const amount = number(refund ? -balance : due) + ' VND';
+  const waived = collection?.waived ?? 0;
+  if (waived) charges.push([labels.waived, number(-waived), '']);
+  const amount = number(refund ? -balance : due - waived) + ' VND';
   const totalLabel = refund ? paidAt ? labels.refunded : labels.refund : paidAt ? labels.paid : labels.total;
   const notes = paidAt ? [refund ? labels.refunded : labels.paid]
     : !period.confirmedAt ? [labels.request] : due ? [labels.confirmed] : [];

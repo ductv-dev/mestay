@@ -426,6 +426,7 @@ export const leaseChangeSchema = z.discriminatedUnion('action', [
     action: z.literal('payment'), version, ...invoiceKey,
     paidAt: z.iso.datetime().optional(),
     lines: z.array(paymentLineSchema).max(20, 'Tối đa 20 khoản cho mỗi lần thu'),
+    acceptShortfall: z.literal(true).optional(),
     surplus: z.enum(['accept', 'return', 'carry']).optional(),
     refund: refundSchema.optional(),
   }),
@@ -509,6 +510,13 @@ export const adminUserUpdateSchema = z.strictObject({
 }).refine(validUserGrants, grantMessage);
 export type AdminUserUpdate = z.infer<typeof adminUserUpdateSchema>;
 export const userActiveSchema = z.strictObject({ isActive: z.boolean() });
+export const loginHistorySchema = z.strictObject({ before: z.coerce.number().int().positive().optional() });
+export type LoginHistoryQuery = z.output<typeof loginHistorySchema>;
+export const revokeSessionsSchema = z.union([
+  z.strictObject({ sessionId: z.uuid() }),
+  z.strictObject({ all: z.literal(true) }),
+]);
+export type RevokeSessionsInput = z.output<typeof revokeSessionsSchema>;
 export const resetPasswordSchema = z.strictObject({ password: userInputSchema.shape.password });
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 

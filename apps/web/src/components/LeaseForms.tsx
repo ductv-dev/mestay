@@ -462,6 +462,7 @@ export function ChargeLines({ prices, people, startMeter, endMeter, period, extr
       {!!depositUsed && line('Trừ tiền cọc', -depositUsed)}
       {!period.paidAt && !!installmentTotal(period) && line('Đã nhận', -installmentTotal(period))}
       {credit > 0 && line('Trừ dư kỳ trước', -credit)}
+      {!!period.collection?.waived && line('Bỏ qua tiền lẻ', -period.collection.waived)}
       <div className="mt-2 border-t pt-2 font-semibold text-primary">
         {period.paidAt
           ? line('Thực thu', period.collection?.received ?? period.total!)

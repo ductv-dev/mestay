@@ -8,6 +8,7 @@ import { Pencil, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { AppDialog } from '@/components/common/app-dialog';
+import { AccountActivity, OnlineBadge } from '@/components/common/account-activity';
 import { FormError, FormField } from '@/components/common/form';
 import { ErrorBlock, LoadingBlock, PageHeader, Panel, Pill } from '@/components/common/page';
 import { ActionButton } from '@/components/common/action-button';
@@ -17,17 +18,20 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
 import { useFormChanged } from '@/lib/form-changes';
-import { formatDateTime } from '@/lib/format';
+import { resumeSync, SESSION_INTERVAL } from '@/lib/sync';
 import { keys, useProperties } from '@/lib/queries';
 import { useActionMutation } from '@/lib/use-action-mutation';
 
 export function UsersPage() {
   const me = useUser();
   const qc = useQueryClient();
-  const { data = [], isLoading, error } = useQuery({ queryKey: keys.users, staleTime: 5 * 60_000, queryFn: () => api<UserSummary[]>('/users') });
+  const { data = [], isLoading, error } = useQuery({
+    queryKey: keys.users, queryFn: ({ signal }) => api<UserSummary[]>('/users', { signal }),
+    ...resumeSync, refetchInterval: SESSION_INTERVAL,
+  });
   const sort = useTableSort(data, {
     'Họ tên': (u) => u.fullName, 'Email': (u) => u.email, 'Vai trò': (u) => ROLE_LABELS[u.role],
-    'Trạng thái': (u) => u.isActive,
+    'Trạng thái': (u) => u.isActive, 'Trực tuyến': (u) => u.online, 'Hoạt động gần nhất': (u) => u.lastActiveAt,
   });
   const properties = useProperties();
   const [dialog, setDialog] = useState<UserSummary | 'create' | null>(null);
@@ -65,12 +69,11 @@ export function UsersPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold">{u.fullName}</span>
                     <Pill>{ROLE_LABELS[u.role]}</Pill>
+                    <OnlineBadge online={u.online} />
                     {!u.isActive && <Pill tone="red">Đã khóa</Pill>}
                   </div>
                   <div className="mt-1 text-muted-foreground">{u.email}</div>
-                  <div className="mt-1 text-xs text-muted-foreground">
-                    {u.lastLoginAt ? `Đăng nhập gần nhất lúc ${formatDateTime(u.lastLoginAt)}` : 'Chưa đăng nhập'}
-                  </div>
+                  <AccountActivity user={u} />
                 </div>
                 <div className="space-y-1.5 wrap-anywhere">
                   {u.role === 'owner' && 'Tất cả các tòa'}

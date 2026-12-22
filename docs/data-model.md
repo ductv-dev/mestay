@@ -49,8 +49,8 @@ Tác vụ `ImageCleanup` cũng xử lý booking đã xóa từ phiên bản cũ 
 `(user_id, property_id), tenant_id, access`: tòa mà manager/staff được làm việc. `access = 'edit'` (vận hành) hoặc `'view'` (chỉ xem lịch). Owner không cần dòng nào (thấy và sửa tất cả).
 
 ### `auth_sessions`, `login_attempts`
-- `login_attempts`: mỗi lần đăng nhập (email, ip, thành công hay không). Dùng để giới hạn số lần sai theo IP.
-- `auth_sessions`: chuẩn bị cho refresh token và thu hồi phiên. **Chưa dùng**: API hiện cấp access token JWT dài hạn.
+- `login_attempts` ghi kết quả đăng nhập, email, IP và trình duyệt. Migration `0014_user_sessions` thêm `user_agent` và chỉ mục theo `user_id, id` để phân trang lịch sử của từng tài khoản.
+- `auth_sessions` lưu bản băm JWT trong `token_hash`, thiết bị, IP, lần hoạt động gần nhất, hạn dùng và thời điểm thu hồi. JWT cũ chưa có `jti` còn hiệu lực được đăng ký khi truy cập lại.
 
 ### `sales_channels`: danh mục kênh bán (dùng chung)
 `id, code (unique, không đổi), name, icon_key, color (#RRGGBB), is_ota, sort_order, is_active`. Chỉ super_admin sửa. `icon_key` là một mã trong `CHANNEL_ICON_KEYS` (giao diện có sẵn icon). Migration `0001` tạo sẵn 15 kênh: Airbnb, Booking.com, Agoda, Traveloka, Trip.com, Expedia, Khách trực tiếp, Điện thoại, Facebook, Zalo, TikTok, Instagram, Google, Cộng tác viên, Khác.
@@ -109,7 +109,8 @@ Ràng buộc quan trọng:
 - Migration `0007_lease_invoices` giữ nguyên số tiền và trạng thái đã thu của kỳ cũ, không tự gán phương thức hay ngày xác nhận. Kỳ cũ chưa thu phải gửi và xác nhận trước khi thu.
 - `lease_payment_options` lưu cấu hình phương thức nhận tiền theo `tenant_id` và `property_id`. Tên đang hoạt động là duy nhất trong tòa, không phân biệt hoa thường. Chuyển khoản có tên ngân hàng, số tài khoản dạng chuỗi và người thụ hưởng. Ngừng dùng đặt `is_active = false`.
 - Migration `0013_lease_installments` thêm `installments` dạng mảng JSONB mặc định rỗng. Mỗi lần thu trước hoặc thu một phần lưu `paidAt` ISO UTC, `collectedBy`, `lines` chụp phương thức, `received` và `advance`. Không ghi đè tổng hóa đơn hoặc số cọc. Khi tất toán, `paid_at` của kỳ là thời điểm lần cuối và `collection` là tổng hợp toàn kỳ. Đối soát tách dòng và trừ số đã nhận trước khỏi lần cuối. Dữ liệu cũ giữ nguyên.
-- Từ `0008_lease_collections`, `lease_periods.credit` lưu tiền dư nhận từ kỳ trước, mặc định 0. `collection` lưu các khoản thu cùng thông tin phương thức tại lúc thu và phần trả lại, chuyển tiếp hoặc chấp nhận. Tiền thực thu cộng số dư đầu kỳ và cọc dùng khi quyết toán bằng chi phí kỳ này cộng phần chuyển tiếp và phần chênh lệch được chấp nhận. Hoàn cọc lưu `received` âm, `returned` và `refund` (phương thức, mã giao dịch). SQL giới hạn chênh lệch này từ 0 đến 10.000 đ. Khi chuyển dư hoặc hoàn tác, cả hai kỳ được cập nhật và ghi nhật ký trong một giao dịch. Các khoản thu cũ giữ nguyên với `collection IS NULL`.
+- Từ `0015_lease_rounding`, `collection.waived` lưu tiền lẻ được bỏ qua khi tất toán (1–999 đ). Nếu thiếu trường này thì tính là 0. Khoản này không được tính vào `received`.
+- Từ `0008_lease_collections`, `lease_periods.credit` lưu tiền dư nhận từ kỳ trước, mặc định 0. `collection` lưu các khoản thu cùng thông tin phương thức tại lúc thu và phần trả lại, chuyển tiếp hoặc chấp nhận. Tiền thực thu cộng số dư đầu kỳ, cọc dùng khi quyết toán và tiền lẻ được bỏ qua bằng chi phí kỳ này cộng phần chuyển tiếp và phần dư được chấp nhận. Hoàn cọc lưu `received` âm, `returned` và `refund` (phương thức, mã giao dịch). SQL giới hạn phần dư được giữ lại từ 0 đến 10.000 đ. Khi chuyển dư hoặc hoàn tác, cả hai kỳ được cập nhật và ghi nhật ký trong một giao dịch. Các khoản thu cũ giữ nguyên với `collection IS NULL`.
 
 ### `booking_channel_closures`
 `(booking_id, channel_id), closed_at, closed_by_id, reopened_at, reopened_by_id`: với mỗi booking, các kênh khác cần khóa lịch và đã khóa chưa. API tạo lại danh sách khi tạo booking hoặc khi đổi phòng/ngày/kênh.

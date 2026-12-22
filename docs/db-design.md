@@ -103,7 +103,7 @@ Ràng buộc: `role = 'super_admin'` khi và chỉ khi `tenant_id is null`.
 |---|---|---|
 | id | uuid PK | |
 | user_id | uuid FK `users` | |
-| refresh_token_hash | text, duy nhất | Chỉ lưu bản băm |
+| token_hash | text, duy nhất | Bản băm của access token JWT |
 | user_agent | text, null | Hiện "đăng nhập trên iPhone…" |
 | ip | inet, null | |
 | created_at, last_used_at, expires_at | timestamptz | |
@@ -117,6 +117,7 @@ Ràng buộc: `role = 'super_admin'` khi và chỉ khi `tenant_id is null`.
 | email | text | Đã chuẩn hóa chữ thường |
 | ip | inet | |
 | user_id | uuid, null | |
+| user_agent | text, null | Trình duyệt khi đăng nhập |
 | success | boolean | |
 | created_at | timestamptz | Chỉ mục (email, created_at), (ip, created_at); xóa dòng quá 90 ngày |
 

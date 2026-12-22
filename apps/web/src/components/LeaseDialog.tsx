@@ -180,6 +180,7 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
                 ))}
                 {!!item.collection?.forwarded && <div>Chuyển kỳ sau {formatVND(item.collection.forwarded)}</div>}
                 {!!item.collection?.retained && <div>Chênh lệch {formatVND(item.collection.retained)}</div>}
+                {item.stage === 'final' && !!item.collection?.waived && <div>Bỏ qua tiền lẻ {formatVND(item.collection.waived)}</div>}
           </div>)}
         </details>}
         <div className="flex flex-wrap gap-2">

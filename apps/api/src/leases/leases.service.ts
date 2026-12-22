@@ -208,15 +208,18 @@ function periodValues(
     if (refundDue !== !!change.refund || (refundDue && change.surplus && change.surplus !== 'return')) {
       throw new BadRequestException('Kiểm tra số tiền và phương thức hoàn lại cho khách');
     }
-    const { received, returned, retained, forwarded, error } = collectionAmounts(
+    const { received, returned, retained, forwarded, waived, error } = collectionAmounts(
       period.total!, credit, lines, refundDue ? 'return' : change.surplus,
+      { acceptShortfall: change.acceptShortfall, prior, depositCharge: period.depositCharge },
     );
     if (error) throw new BadRequestException(error);
+    if (change.acceptShortfall && !waived) throw new BadRequestException('Không có tiền lẻ cần bỏ qua.');
     const allLines = [...(period.installments ?? []).flatMap((item) => item.lines), ...lines];
     const single = allLines.length === 1 ? allLines[0] : null;
     return {
       paidAt, paymentMethod: single?.method ?? null, paymentReference: single?.reference || null,
       collectedBy: user.fullName, collection: { lines: allLines, received: received + prior, returned, forwarded, retained,
+        ...(waived ? { waived } : {}),
         ...(change.refund ? { refund: change.refund } : {}) },
     };
   }

@@ -134,7 +134,7 @@ Bấm tên cột để sắp xếp tăng, giảm hoặc trở về thứ tự ba
 1. **Lập hóa đơn** sau khi nhập điện. Chọn tiếng Việt, Nga, Anh, Trung giản thể hoặc Hàn. Tải ảnh PNG, in hoặc lưu PDF, sao chép nội dung hoặc dùng nút chia sẻ nếu thiết bị hỗ trợ. Ảnh hóa đơn in logo Home ở góc trên nếu chủ đã tải logo trong **Hồ sơ Home** (chưa có logo thì để trống). Cuối hóa đơn và bản sao chép có dòng ghi hóa đơn được tạo bằng ứng dụng MeStay kèm `mestay.io.vn`.
 2. Gửi hóa đơn cho khách qua ứng dụng nhắn tin, bấm **Đã gửi cho khách**. Khi khách phản hồi đồng ý, nhân viên bấm **Khách đã xác nhận → Chốt hóa đơn**. MeStay lưu thời điểm của từng bước. Sửa hóa đơn chưa thu sẽ tạo mã mới, cần gửi và xác nhận lại.
 3. Trong **Thuê tháng → Phương thức thu**, chủ chọn tòa rồi **Thêm phương thức** để đặt tên riêng hoặc lưu tài khoản nhận. Chuyển khoản bắt buộc có ngân hàng, số tài khoản và tên người thụ hưởng. Muốn thay tài khoản, ngừng dùng thông tin cũ rồi thêm mới. Hóa đơn đã thu giữ thông tin lúc thu. Khi xuất hóa đơn chưa thanh toán, người có quyền vận hành có thể chọn một tài khoản để in cho khách.
-4. **Thu tiền** cho phép chọn nhiều khoản trên cùng hóa đơn. Nhập số nhận từng khoản, thêm mã giao dịch hoặc ghi chú nếu cần. Chọn **Thêm khoản thu** để điền sẵn phần còn thiếu. Nhập số nhỏ hơn phần còn thiếu để **Xác nhận thu một phần**. Mở lại và chọn **Thu nốt** cho lần tiếp theo, kể cả sau hạn. Có thể nhập thời điểm thực thu theo giờ Việt Nam, mặc định là lúc ghi nhận. Thời điểm không được sớm hơn lần thu gần nhất hoặc ở tương lai. Xem từng khoản trong **Lịch sử thanh toán**. Khi nhận phòng, cọc chỉ tính đang giữ sau khi tất toán hóa đơn nhận phòng. Tên người thu, tên nội bộ của phương thức và mã giao dịch chỉ hiển thị nội bộ. Nếu ghi nhầm, chọn **Hoàn tác lần cuối** ở kỳ tương ứng. Nhật ký giữ lịch sử thay đổi.
+4. **Thu tiền** cho phép chọn nhiều khoản trên cùng hóa đơn. Nhập số nhận từng khoản, thêm mã giao dịch hoặc ghi chú nếu cần. Chọn **Thêm khoản thu** để điền sẵn phần còn thiếu. Khi nhận ít hơn số cần thu, chọn **Xác nhận thu một phần** để giữ nợ. Nếu chỉ thiếu dưới 1.000 đ, bỏ chọn ô bỏ qua tiền lẻ để giữ nợ. Mở lại và chọn **Thu nốt** cho lần tiếp theo, kể cả sau hạn. Có thể nhập thời điểm thực thu theo giờ Việt Nam, mặc định là lúc ghi nhận. Thời điểm không được sớm hơn lần thu gần nhất hoặc ở tương lai. Xem từng khoản trong **Lịch sử thanh toán**. Khi nhận phòng, cọc chỉ tính đang giữ sau khi tất toán hóa đơn nhận phòng. Tên người thu, tên nội bộ của phương thức và mã giao dịch chỉ hiển thị nội bộ. Nếu ghi nhầm, chọn **Hoàn tác lần cuối** ở kỳ tương ứng. Nhật ký giữ lịch sử thay đổi.
 5. Trước khi tới ngày chốt điện, chọn **Thu trước tiền phòng** ở kỳ sắp tới. Tổng trả trước tối đa bằng tiền phòng sau giảm giá và khấu trừ dư kỳ trước. Đến kỳ vẫn nhập công tơ, tính điện nước rồi gửi hóa đơn đã trừ các khoản nhận trước. Khi khách trả đủ trước, chọn **Tất toán** sau xác nhận. Khoản nhận trước không làm đổi ngày đến hạn.
 6. Từ ngày đến hạn, phần còn thiếu hiện vàng. Sau đủ 7 ngày hiện đỏ. Ví dụ hạn 08/09 thì từ 15/09 hiện đỏ. Cả hai trạng thái đều cho thu tiếp.
 7. **Hoàn tác lần cuối** gỡ từng lần theo thứ tự ngược, giữ nguyên các lần trước. Không đổi lịch làm mất khoản thu, sửa điện ảnh hưởng kỳ đã nhận tiền hay chuyển dư vào kỳ đã nhận tiền. Hoàn tác các lần bị ảnh hưởng trước. Hủy hợp đồng khi chưa lập hóa đơn cũng phải hoàn tác tiền trả trước.
@@ -145,6 +145,12 @@ Bấm tên cột để sắp xếp tăng, giảm hoặc trở về thứ tự ba
 Sau khi ghi nhận thanh toán, chọn **Tin nhắn gửi chủ** ở đầu hợp đồng hoặc tại kỳ đã có giao dịch. MeStay điền tên phòng và tòa, khoảng ngày tính điện nước và tiền phòng, chi tiết chi phí, tổng sau khi trừ cọc và tiền dư nếu có, số đã nhận hoặc đã hoàn và phần còn thiếu. Mỗi lần thu ghi phương thức, số tiền và thời điểm theo giờ Việt Nam. Chuyển khoản chỉ hiện bốn số cuối tài khoản nhận khi có thông tin. Tin nhắn không kèm mã giao dịch hay ghi chú nội bộ.
 
 Có thể sửa bản nháp, chẳng hạn thêm giải thích về tiền nước còn thiếu của tháng trước, rồi bấm **Sao chép tin nhắn** để dán vào ứng dụng nhắn tin. Bản nháp chỉ lấy số liệu của kỳ đã chọn. Sửa chữ hoặc số trong tin nhắn không tự tính lại tổng, không thay đổi hóa đơn và không ghi nhận thêm khoản thu.
+
+### Bỏ qua tiền lẻ khi tất toán
+
+- Sau khi khách xác nhận hóa đơn, nhập đúng số tiền thực nhận. Nếu còn thiếu từ 1 đến 999 đ và đã thu đủ cọc, MeStay chọn sẵn **Bỏ qua tiền lẻ**. Ví dụ hóa đơn 200.800 đ, khách chuyển 200.000 đ, bấm **Bỏ qua 800 ₫ và tất toán**. Muốn thu sau thì bỏ chọn ô này. Thiếu từ 1.000 đ trở lên vẫn ghi nhận thu một phần.
+- Nếu đã ghi nhận thu một phần và chỉ còn tiền lẻ, chọn **Thu nốt → Bỏ qua tiền lẻ còn lại** rồi xác nhận. Không cần nhập thêm khoản thu. Chỉ áp dụng khi đã có tiền thực nhận. Thu trước khi lập hóa đơn không được bỏ qua tiền lẻ.
+- Chi phí gốc và đơn giá không đổi. Lịch sử, biên nhận, tin nhắn gửi chủ và đối soát ghi riêng số đã bỏ qua. Chỉ cộng tiền thực nhận vào đối soát. **Hoàn tác lần cuối** gỡ cả phần bỏ qua khi tất toán và giữ nguyên các lần thu trước đó.
 
 ### Tiền dư
 
@@ -236,7 +242,8 @@ Ba lớp:
 
 - Sai mật khẩu **5 lần liên tiếp** → khóa tài khoản **15 phút** (429). Đăng nhập đúng thì đếm lại từ 0.
 - Một IP sai quá **20 lần trong 15 phút** → chặn đăng nhập từ IP đó (429), chống dò mật khẩu nhiều tài khoản.
-- Mọi lần đăng nhập ghi vào `login_attempts`.
+- Mọi lần đăng nhập ghi vào `login_attempts`. Chủ Home và quản trị hệ thống có thể xem **Lịch sử và thiết bị** của tài khoản trong Home đang quản lý, đăng xuất một phiên hoặc tất cả thiết bị. Tài khoản hiện trực tuyến khi còn phiên hợp lệ có hoạt động trong 2 phút gần nhất.
+- Mỗi lần đăng nhập thành công tạo một phiên riêng. Đăng xuất thông thường chỉ kết thúc phiên hiện tại. Nếu mất kết nối, ứng dụng xóa token trên máy và cảnh báo khi chưa xác nhận được việc thu hồi trên máy chủ.
 - IP lấy từ header `CF-Connecting-IP` (Cloudflare) nếu có, không thì `req.ip`. Header này giả được nếu gọi thẳng domain Railway; chỉ ảnh hưởng giới hạn theo IP, khóa theo tài khoản vẫn có hiệu lực.
 - Đặt lại mật khẩu, đổi vai trò hoặc email, khóa và xóa tài khoản làm token cũ hết hiệu lực bằng `session_version`. Mở khóa không khôi phục phiên cũ. Chưa có chức năng tự đổi mật khẩu hoặc làm mới token.
 - Mỗi request ghi IP và trình duyệt vào nhật ký thao tác.

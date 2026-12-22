@@ -27,6 +27,22 @@ describe('Thanh toán thuê tháng', () => {
   });
 
   const split = [{ amount: 70_000 }, { amount: 40_000 }];
+  it('chỉ bỏ qua phần thiếu dưới 1.000 đ khi chấp nhận và đã thực nhận tiền', () => {
+    const paid = [{ amount: 200_000 }];
+    const accept = { acceptShortfall: true };
+    expect(collectionAmounts(200_800, 0, paid).error).toBeTruthy();
+    expect(collectionAmounts(200_800, 0, paid, undefined, accept)).toMatchObject({
+      error: null, received: 200_000, waived: 800, returned: 0, forwarded: 0, retained: 0,
+    });
+    expect(collectionAmounts(200_999, 0, paid, undefined, accept).waived).toBe(999);
+    expect(collectionAmounts(201_000, 0, paid, undefined, accept).error).toBeTruthy();
+    expect(collectionAmounts(200_800, 0, paid, 'carry', accept).error).toBeTruthy();
+    expect(collectionAmounts(200_800, 0, paid, undefined, { ...accept, depositCharge: 200_800 }).error).toBeTruthy();
+    expect(collectionAmounts(800, 0, [], undefined, accept).error).toBeTruthy();
+    expect(collectionAmounts(200_800, 200_000, [], undefined, { ...accept, prior: 200_000 }))
+      .toMatchObject({ error: null, received: 0, waived: 800 });
+  });
+
   it('nhận đúng tiền, chênh tối đa 10.000 và chặn thiếu hoặc dư lớn chưa xử lý', () => {
     expect(collectionAmounts(110_000, 0, split)).toMatchObject({ received: 110_000, retained: 0, error: null });
     expect(collectionAmounts(100_000, 0, split)).toMatchObject({ received: 110_000, retained: 10_000, error: null });

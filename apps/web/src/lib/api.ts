@@ -10,6 +10,13 @@ export const tokenStore = {
   clear: () => localStorage.removeItem(TOKEN_KEY),
 };
 
+/** Phản hồi của phiên cũ không được làm mất lần đăng nhập mới ở tab khác. */
+export function expireSession(token: string | null) {
+  if (!token || tokenStore.get() !== token) return;
+  tokenStore.clear();
+  window.dispatchEvent(new Event('mestay:unauthorized'));
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -53,10 +60,7 @@ export async function api<T>(
       },
       body: options.body instanceof FormData ? options.body : JSON.stringify(options.body),
     });
-    if (res.status === 401 && token && tokenStore.get() === token) {
-      tokenStore.clear();
-      window.dispatchEvent(new Event('mestay:unauthorized'));
-    }
+    if (res.status === 401) expireSession(token);
     if (res.status === 204) return undefined as T;
     if (options.image && res.ok) return await res.blob() as T;
     if ((multipart || options.image) && res.status === 503) {

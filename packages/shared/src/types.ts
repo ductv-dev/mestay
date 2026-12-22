@@ -300,6 +300,8 @@ export interface Installment {
 
 export interface LeaseCollection {
   refund?: LeaseRefund;
+  /** Tiền lẻ đã bỏ qua khi tất toán, không cộng vào thực thu. */
+  waived?: number;
   lines: PaymentLine[];
   received: number;
   returned: number;
@@ -473,7 +475,31 @@ export interface UserSummary {
   /** Tòa chỉ được xem. */
   viewPropertyIds: string[];
   lastLoginAt: string | null;
+  lastActiveAt: string | null;
+  online: boolean;
   lockedUntil: string | null;
+}
+
+export interface UserSession {
+  id: string;
+  current: boolean;
+  online: boolean;
+  ip: string | null;
+  userAgent: string | null;
+  createdAt: string;
+  lastUsedAt: string;
+  expiresAt: string;
+}
+
+export interface LoginHistory {
+  attempts: {
+    id: number;
+    ip: string | null;
+    userAgent: string | null;
+    createdAt: string;
+    success: boolean;
+  }[];
+  nextBefore: number | null;
 }
 
 export interface AdminUserDirectory {

@@ -43,7 +43,7 @@ Chỉ có **một service API** (không tách worker). Job đồng bộ iCal ch�
 ## Luồng một request API
 
 1. `main.ts`: nạp `.env` (nếu có), tiền tố `/api`, CORS theo `WEB_ORIGIN`, `trust proxy`.
-2. **`JwtAuthGuard`** (toàn cục): bỏ qua nếu route có `@Public()`; ngược lại kiểm tra JWT, **tải lại user từ DB** (user hoặc tenant bị khóa thì bị chặn ngay), gắn `req.user = { id, tenantId, role }`.
+2. **`JwtAuthGuard`** (toàn cục): bỏ qua nếu route có `@Public()`; ngược lại kiểm tra JWT, **tải lại tài khoản và phiên từ DB**, chặn nếu tài khoản hoặc tenant bị khóa hay phiên đã hết hiệu lực, rồi gắn thông tin người dùng và `sessionId` vào `req.user`.
 3. **`RolesGuard`** (toàn cục): kiểm tra `@Roles(...)` nếu có.
 4. Controller nhận tham số qua decorator:
    - `@TenantUserParam()`: user bắt buộc thuộc một tenant (super_admin bị từ chối 403).

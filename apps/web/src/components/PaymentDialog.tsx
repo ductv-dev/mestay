@@ -9,6 +9,7 @@ import { AppDialog } from '@/components/common/app-dialog';
 import { FormError, FormField, MoneyInput, moneyText, moneyValue } from '@/components/common/form';
 import { ErrorBlock } from '@/components/common/page';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { formatBillingPeriod, formatVND } from '@/lib/format';
@@ -39,18 +40,22 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
   const [refund, setRefund] = useState<LeaseRefund>({ method: 'cash', reference: '' });
   const [lines, setLines] = useState(() => due ? [emptyLine(due)] : []);
   const [action, setAction] = useState<SurplusAction>();
+  const [acceptShortfall, setAcceptShortfall] = useState(true);
   const options = usePaymentOptions(lease.propertyId);
   const save = useSaveLease();
   const stale = base.version !== lease.version;
   const active = options.data ?? [];
-  const amounts = collectionAmounts(total ?? due + available, available, lines, refundDue ? 'return' : action);
-  const { difference } = amounts;
+  const rounding = { prior, depositCharge: base.period.depositCharge, acceptShortfall: !advance && acceptShortfall };
+  const amounts = collectionAmounts(total ?? due + available, available, lines, refundDue ? 'return' : action, rounding);
+  const { difference, waived } = amounts;
+  const canCloseWithoutPayment = !advance && prior > 0 && lines.length === 1
+    && collectionAmounts(total!, available, [], undefined, rounding).canWaive;
   const surplus = refundDue ? 'return' : action ?? (difference > 0 && difference <= MAX_RETAINED ? 'accept' : undefined);
-  const partial = advance || difference < 0;
+  const partial = advance || (difference < 0 && !waived);
   const canForward = !!base.next && !base.next.paidAt && !base.next.installments?.length;
   const parsed = leaseChangeSchema.safeParse({
     ...(partial ? { action: 'installment' } : {
-      action: 'payment', surplus,
+      action: 'payment', surplus, acceptShortfall: waived ? true : undefined,
       refund: refundDue ? { method: refund.method, reference: refund.reference?.trim() || undefined } : undefined,
     }),
     start, opening, version: base.version, paidAt,
@@ -72,14 +77,15 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
         {save.error && <ErrorBlock error={save.error} />}
         <Button variant="outline" disabled={save.isPending} onClick={onClose}>Đóng</Button>
         <ActionButton type="submit" form="lease-payment" loading={save.isPending} disabled={blocked}>
-          {advance ? 'Ghi nhận trả trước' : partial ? 'Xác nhận thu một phần' : refundDue ? 'Xác nhận đã hoàn' : due ? 'Xác nhận đã thu đủ' : 'Xác nhận tất toán'}
+          {waived ? `Bỏ qua ${formatVND(waived)} và tất toán`
+            : advance ? 'Ghi nhận trả trước' : partial ? 'Xác nhận thu một phần' : refundDue ? 'Xác nhận đã hoàn' : due ? 'Xác nhận đã thu đủ' : 'Xác nhận tất toán'}
         </ActionButton>
       </>}>
       <form className="space-y-4" id="lease-payment" onSubmit={(event) => {
         event.preventDefault();
         if (blocked || !parsed.success || save.isPending) return;
         save.mutate({ id: lease.id, body: parsed.data }, { onSuccess: () => {
-          onSaved(refundDue ? 'Đã ghi nhận hoàn tiền cho khách'
+          onSaved(waived ? `Đã tất toán, bỏ qua ${formatVND(waived)} tiền lẻ` : refundDue ? 'Đã ghi nhận hoàn tiền cho khách'
             : surplus === 'carry' ? 'Đã ghi nhận và chuyển tiền dư sang kỳ sau' : 'Đã ghi nhận thanh toán', base.version);
         } });
       }}>
@@ -96,6 +102,11 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
           <p className="flex flex-wrap justify-between gap-1 font-semibold text-primary">
             {refundDue ? 'Hoàn cho khách' : 'Cần thu'} <span>{formatVND(refundDue ? amounts.returned : due)}</span>
           </p>
+          {canCloseWithoutPayment && <Button type="button" variant="link" className="px-0" onClick={() => {
+            setLines([]);
+            setAction(undefined);
+            setAcceptShortfall(true);
+          }}>Bỏ qua tiền lẻ còn lại</Button>}
         </div>
         <FormField label="Thời điểm thanh toán (giờ Việt Nam)" hint="Để trống để dùng thời điểm ghi nhận.">
           <Input type="datetime-local" value={time} onChange={(event) => setTime(event.target.value)} />
@@ -159,7 +170,13 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
         </>}
         {!refundDue && <div className="space-y-2 rounded-xl bg-muted p-3 text-sm tabular-nums" aria-live="polite">
           <div className="flex justify-between gap-2">Khách đưa <b>{formatVND(amounts.tendered)}</b></div>
-          {difference < 0 && <p className="font-semibold text-amber-900">Còn lại sau lần thu này {formatVND(-difference)}</p>}
+          {!advance && amounts.canWaive && lines.length > 0 && (
+            <label className="flex min-h-11 items-center gap-2">
+              <Checkbox checked={acceptShortfall} onCheckedChange={(checked) => setAcceptShortfall(checked === true)} />
+              Bỏ qua {formatVND(-difference)} tiền lẻ, không thu thêm
+            </label>
+          )}
+          {difference < 0 && !waived && <p className="font-semibold text-amber-900">Còn lại sau lần thu này {formatVND(-difference)}</p>}
           {advance && difference > 0 && <FormError message="Vượt tiền phòng còn lại của kỳ này" />}
           {!advance && difference > 0 && <>
             <FormField label={`Dư ${formatVND(difference)}`}>
@@ -177,8 +194,8 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
             </p>}
             {surplus === 'return' && <p>Chỉ xác nhận sau khi đã trả khách {formatVND(difference)} tiền mặt.</p>}
           </>}
-          {!advance && difference >= 0 && <div className="flex justify-between gap-2 font-semibold text-primary">Thực thu <span>{formatVND(amounts.received)}</span></div>}
-          {!advance && difference >= 0 && <FormError message={amounts.error} />}
+          {!partial && <div className="flex justify-between gap-2 font-semibold text-primary">Thực thu lần này <span>{formatVND(amounts.received)}</span></div>}
+          {!partial && <FormError message={amounts.error} />}
           {!parsed.success && lines.every((line) => line.choice) && <FormError message={parsed.error.issues[0]?.message} />}
         </div>}
         {stale && !save.isPending && <FormError message="Hợp đồng vừa thay đổi. Hãy đóng và kiểm tra lại." />}
