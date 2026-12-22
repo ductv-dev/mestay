@@ -99,12 +99,14 @@ Project Pages thứ hai, độc lập với app; deploy được ngay cả khi a
 - Build command: `npx pnpm@11 install --frozen-lockfile && npx pnpm@11 --filter @mestay/landing build`
 - Output directory: `apps/landing/dist`
 - Biến: `NODE_VERSION=24`, `SKIP_DEPENDENCY_INSTALL=true`, `PUBLIC_APP_URL` (để trống khi app chưa mở; khi có thì đặt `https://app.mestay.io.vn` để hiện nút "Đăng nhập")
-- Custom domain: `mestay.io.vn` và `www.mestay.io.vn` (thêm Redirect Rule `www` → apex).
+- Tên miền chính là `mestay.io.vn`. Để chuyển `www` về tên miền chính, cấu hình DNS và chuyển hướng 301 trên Cloudflare theo [hướng dẫn cho Pages](https://developers.cloudflare.com/pages/how-to/www-redirect/). Giữ nguyên đường dẫn và tham số truy vấn. Kiểm tra bằng `curl -I 'https://www.mestay.io.vn/blog/?ref=test'`.
+- Astro tạo `/sitemap.xml` từ [sitemap.xml.ts](../apps/landing/src/pages/sitemap.xml.ts) và [danh sách trang theo nhu cầu](../apps/landing/src/solutions.ts). Khi thêm trang tĩnh độc lập, thêm đường dẫn vào sitemap. Chỉ liệt kê trang công khai có nội dung, bỏ qua trang 404 và tệp xác minh.
+- Giữ tệp Google trong `apps/landing/public/` sau khi xác minh. Sau khi phát hành, kiểm tra `/googlefc4fa1c78de44f8d.html` trả về nguyên văn tệp Google, xác minh quyền sở hữu trong Search Console và gửi `https://mestay.io.vn/sitemap.xml`.
 - Thông tin liên hệ (email, số điện thoại, Zalo) sửa trong [`apps/landing/src/config.ts`](../apps/landing/src/config.ts). Số điện thoại và Zalo để trống thì nút tương ứng bị ẩn.
 
 ## DNS
 
-Nameserver `mestay.io.vn` trỏ về Cloudflare. Apex và `www` gắn vào project Pages landing, `app` gắn vào project Pages web; `api` là CNAME tới domain Railway cấp, để **DNS only** (Railway tự cấp SSL).
+Nameserver `mestay.io.vn` trỏ về Cloudflare. Tên miền gốc gắn vào project Pages landing, `www` cần chuyển về tên miền gốc và `app` gắn vào project Pages web. `api` là CNAME tới domain Railway cấp, để **DNS only** (Railway tự cấp SSL).
 
 ## Sao lưu
 

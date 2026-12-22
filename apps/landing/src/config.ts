@@ -2,9 +2,9 @@
 export const site = {
   name: 'MeStay',
   url: 'https://mestay.io.vn',
-  title: 'MeStay | Quản lý phòng thuê ngày và thuê tháng',
+  title: 'MeStay – Phần mềm quản lý homestay, căn hộ dịch vụ và nhà trọ',
   description:
-    'Quản lý lịch phòng, hợp đồng tháng, hóa đơn điện nước và từng lần thanh toán. Xem hạn visa, đăng ký lưu trú và báo cáo theo tòa.',
+    'Quản lý đặt phòng theo ngày và hợp đồng thuê tháng trên cùng một lịch. Lập hóa đơn điện nước, theo dõi thanh toán và xem doanh thu từng tòa với MeStay.',
   city: 'Đà Nẵng',
   /** Link vào app; để trống thì ẩn nút "Đăng nhập". */
   appUrl: (import.meta.env.PUBLIC_APP_URL ?? '').trim(),

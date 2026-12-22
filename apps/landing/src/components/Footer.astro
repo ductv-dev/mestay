@@ -1,20 +1,35 @@
 ---
 import { site } from '../config';
+import { solutions } from '../solutions';
 import Logo from './Logo.astro';
 
 const year = new Date().getFullYear();
 ---
 
 <footer class="border-t border-slate-200">
-  <div class="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-10 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-    <div class="flex items-center gap-3">
-      <Logo class="text-slate-900" />
-      <span class="hidden sm:inline">Quản lý lịch phòng cho homestay và căn hộ dịch vụ</span>
+  <div class="mx-auto max-w-6xl px-4 py-10 text-sm text-slate-600 sm:px-6">
+    <div class="grid gap-8 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr]">
+      <div>
+        <Logo class="w-fit text-slate-900" />
+        <p class="mt-3 max-w-xs leading-6">Quản lý phòng cho thuê theo ngày và theo tháng trên cùng một lịch.</p>
+        {site.contact.email && <a href={`mailto:${site.contact.email}`} class="mt-3 inline-block hover:underline">{site.contact.email}</a>}
+      </div>
+      {['Mô hình cho thuê', 'Nghiệp vụ'].map((label) => (
+        <nav aria-label={label} class="flex flex-col items-start gap-3">
+          <p class="font-semibold text-slate-900">{label}</p>
+          {solutions.filter((item) => item.group === label).map((item) => (
+            <a href={`/${item.slug}/`} class="hover:underline">{item.label}</a>
+          ))}
+        </nav>
+      ))}
+      <nav aria-label="MeStay" class="flex flex-col items-start gap-3">
+        <p class="font-semibold text-slate-900">MeStay</p>
+        <a href="/bang-gia/" class="hover:underline">Báo giá</a>
+        <a href="/blog/" class="hover:underline">Cẩm nang vận hành</a>
+        <a href="/#hoi-dap" class="hover:underline">Câu hỏi thường gặp</a>
+        {site.appUrl && <a href={site.appUrl} class="hover:underline">Đăng nhập</a>}
+      </nav>
     </div>
-    <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-      {site.appUrl && <a href={site.appUrl} class="hover:text-slate-900">Đăng nhập</a>}
-      {site.contact.email && <a href={`mailto:${site.contact.email}`} class="hover:text-slate-900">{site.contact.email}</a>}
-      <span>© {year} {site.name} · {site.city}</span>
-    </div>
+    <p class="mt-8 border-t border-slate-200 pt-5 text-xs">© {year} {site.name} · {site.city}</p>
   </div>
 </footer>

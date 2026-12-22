@@ -1,0 +1,36 @@
+---
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
+import { site } from '../config';
+import Base from '../layouts/Base.astro';
+
+const subject = encodeURIComponent('Đề nghị báo giá MeStay');
+const body = encodeURIComponent([
+  'Chào MeStay, tôi muốn nhận báo giá cho cơ sở của mình.',
+  'Số tòa và tổng số phòng: ',
+  'Hình thức cho thuê (ngày, tháng hoặc cả hai): ',
+  'Nghiệp vụ muốn xem thử: ',
+].join('\r\n'));
+---
+<Base title="Báo giá phần mềm quản lý phòng" description="Nhận báo giá MeStay theo số tòa và số phòng. Chuẩn bị thông tin về mô hình cho thuê và chọn nghiệp vụ muốn xem trong buổi demo.">
+  <Header />
+  <main class="bg-brand-50 px-4 py-14 sm:py-20">
+    <div class="mx-auto max-w-2xl">
+      <a href="/" class="text-sm font-semibold text-brand-600 hover:underline">← Trang chủ MeStay</a>
+      <h1 class="mt-5 text-4xl leading-tight font-bold tracking-tight text-brand-900">Chi phí sử dụng MeStay</h1>
+      <p class="mt-5 text-lg leading-8 text-slate-700">MeStay báo giá theo số tòa và tổng số phòng bạn quản lý. Bạn có thể gửi thông tin sơ bộ qua email và đề nghị xem thử quy trình đang dùng tại cơ sở.</p>
+      <section id="bao-gia" class="mt-8 rounded-xl border border-brand-100 bg-white p-6 shadow-sm sm:p-9">
+        <h2 class="text-2xl font-semibold tracking-tight">Thông tin để nhận báo giá</h2>
+        <ul class="mt-5 list-disc space-y-3 pl-5 leading-7 text-slate-700 marker:text-brand-600">
+          <li>Bạn có bao nhiêu tòa và tổng cộng bao nhiêu phòng?</li>
+          <li>Bạn cho thuê theo ngày, theo tháng hay kết hợp cả hai?</li>
+          <li>Bạn muốn xem thử cách xếp phòng, thu tiền hay đối soát cuối ca?</li>
+        </ul>
+        <p class="mt-6 border-l-2 border-brand-200 pl-4 leading-7 text-slate-600">“Mình quản lý 2 tòa với 36 phòng, có cả khách ngày và khách tháng. Mình muốn xem cách thu tiền điện nước và nhận báo giá cho cả hai tòa.”</p>
+        <a href={`mailto:${site.contact.email}?subject=${subject}&body=${body}`} class="mt-7 inline-block rounded-md bg-brand-700 px-5 py-3 text-sm font-semibold text-white hover:bg-brand-800">Mở email yêu cầu báo giá</a>
+        <p class="mt-4 text-sm text-slate-600">Hoặc gửi trực tiếp đến <strong class="break-all">{site.contact.email}</strong>.</p>
+      </section>
+    </div>
+  </main>
+  <Footer />
+</Base>

@@ -1,7 +1,8 @@
 ---
 const screens = [
   {
-    eyebrow: 'Thuê tháng',
+    eyebrow: 'Hóa đơn thuê tháng',
+    alt: 'Danh sách hợp đồng thuê tháng và số tiền còn phải thu của từng phòng',
     title: 'Biết từng phòng còn phải thu bao nhiêu',
     body: 'Khách chuyển tiền phòng trước ngày chốt điện? Ghi nhận ngay vào kỳ tới. Khi có chỉ số điện, MeStay trừ tiền đã nhận để tính phần còn lại.',
     notes: [
@@ -13,6 +14,7 @@ const screens = [
   },
   {
     eyebrow: 'Khách lưu trú',
+    alt: 'Danh sách khách lưu trú theo phòng, ngày đến, ngày đi và hạn visa',
     title: 'Xem ai sắp hết hạn visa hoặc đăng ký',
     body: 'Mỗi người có một dòng theo từng lượt ở. Tìm theo tên, tòa hoặc phòng và sắp xếp theo ngày đến, ngày đi.',
     notes: [
@@ -36,7 +38,7 @@ const screens = [
         </ul>
       </div>
       <a href={screen.image} target="_blank" rel="noopener" class="overflow-hidden rounded-lg border border-brand-200 shadow-lg shadow-brand-800/10 lg:col-span-7">
-        <img src={screen.image} loading="lazy" width={screen.width} height={screen.height} class="w-full" alt={`Mở rộng màn hình ${screen.eyebrow} của MeStay`} />
+        <img src={screen.image} loading="lazy" width={screen.width} height={screen.height} class="w-full" alt={screen.alt} />
       </a>
     </article>
   ))}

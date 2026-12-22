@@ -1,0 +1,53 @@
+---
+import Contact from '../components/Contact.astro';
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
+import Base from '../layouts/Base.astro';
+import { solutions } from '../solutions';
+
+interface Props {
+  solution: (typeof solutions)[number];
+}
+
+export function getStaticPaths() {
+  return solutions.map((solution) => ({ params: { slug: solution.slug }, props: { solution } }));
+}
+
+const { solution } = Astro.props;
+const related = solutions.find((item) => item.slug === solution.related)!;
+---
+<Base title={solution.title} description={solution.description}>
+  <Header />
+  <main>
+    <section class="bg-brand-50">
+      <div class="mx-auto grid max-w-6xl items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:py-20">
+        <div>
+          <a href="/" class="text-sm font-semibold text-brand-600 hover:underline">← Trang chủ MeStay</a>
+          <h1 class="mt-5 text-4xl leading-tight font-bold tracking-tight text-balance text-brand-900 sm:text-5xl">{solution.title.replace('quản lý', 'quản\u00a0lý')}</h1>
+          <p class="mt-5 text-lg leading-relaxed text-slate-600">{solution.description}</p>
+          <a href="#lien-he" class="mt-7 inline-block rounded-md bg-brand-700 px-5 py-3 text-sm font-semibold text-white hover:bg-brand-800">Đặt lịch xem demo</a>
+        </div>
+        <a href={solution.image} target="_blank" rel="noopener" class="overflow-hidden rounded-lg border border-brand-200 shadow-lg shadow-brand-800/10">
+          <img src={solution.image} width={solution.width} height={solution.height} alt={solution.alt} fetchpriority="high" class="w-full" />
+        </a>
+      </div>
+    </section>
+    <section class="mx-auto max-w-3xl px-4 py-14 sm:px-6 sm:py-20">
+      <h2 class="text-3xl leading-tight font-bold tracking-tight text-balance">{solution.heading}</h2>
+      <ol class="mt-9 space-y-8">
+        {solution.steps.map(([title, body], index) => (
+          <li class="flex gap-4">
+            <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-100 font-semibold text-brand-800" aria-hidden="true">{index + 1}</span>
+            <div>
+              <h3 class="text-xl leading-9 font-semibold">{title}</h3>
+              <p class="mt-2 leading-7 text-slate-600">{body}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <a href={`/${related.slug}/`} class="mt-10 inline-block font-semibold text-brand-700 hover:underline">{related.title} →</a>
+    </section>
+    <Contact />
+  </main>
+  <Footer />
+</Base>

@@ -30,7 +30,8 @@ const faqs = [
   },
   {
     q: 'Chi phí sử dụng thế nào?',
-    a: 'Chi phí phụ thuộc quy mô số tòa và số phòng. Liên hệ để được demo và báo giá phù hợp.',
+    a: 'Chi phí phụ thuộc vào số tòa và tổng số phòng bạn quản lý.',
+    link: { href: '/bang-gia/', label: 'Xem cách nhận báo giá' },
   },
 ];
 ---
@@ -46,7 +47,10 @@ const faqs = [
             {f.q}
             <span class="text-xl leading-none text-slate-400 transition-transform group-open:rotate-45" aria-hidden="true">+</span>
           </summary>
-          <p class="mt-3 text-sm leading-relaxed text-slate-600">{f.a}</p>
+          <p class="mt-3 text-sm leading-relaxed text-slate-600">
+            {f.a}
+            {f.link && <a href={f.link.href} class="ml-1 font-medium text-brand-700 underline">{f.link.label}</a>}
+          </p>
         </details>
       ))}
     </div>

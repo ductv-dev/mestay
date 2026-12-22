@@ -3,16 +3,18 @@ import { site } from '../config';
 import Logo from './Logo.astro';
 
 const links = [
-  { href: '#tinh-nang', label: 'Tính năng' },
-  { href: '#cach-hoat-dong', label: 'Cách hoạt động' },
-  { href: '#hoi-dap', label: 'Hỏi đáp' },
+  { href: '/#tinh-nang', label: 'Tính năng' },
+  { href: '/#cach-hoat-dong', label: 'Cách hoạt động' },
+  { href: '/bang-gia/', label: 'Báo giá' },
+  { href: '/blog/', label: 'Cẩm nang' },
+  { href: '/#hoi-dap', label: 'Hỏi đáp' },
 ];
 ---
 
 <header class="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur">
-  <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:px-6">
+  <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
     <Logo class="text-slate-900" />
-    <nav class="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex" aria-label="Chính">
+    <nav class="hidden items-center gap-7 text-sm font-medium text-slate-600 lg:flex" aria-label="Chính">
       {links.map((l) => <a href={l.href} class="hover:text-slate-900">{l.label}</a>)}
     </nav>
     <div class="flex items-center gap-2">
@@ -24,11 +26,16 @@ const links = [
         )
       }
       <a
-        href="#lien-he"
-        class="inline-flex items-center rounded-md bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-800"
+        href={Astro.url.pathname === '/bang-gia/' ? '#bao-gia' : '/#lien-he'}
+        class="inline-flex items-center rounded-md bg-brand-700 px-2.5 py-2.5 text-xs sm:px-4 sm:text-sm font-semibold text-white shadow-sm hover:bg-brand-800"
       >
         Nhận tư vấn
       </a>
     </div>
   </div>
 </header>
+<nav class="flex justify-evenly border-b border-slate-100 text-xs font-medium text-brand-700 sm:text-sm lg:hidden" aria-label="Chính">
+  {links.map((link) => (
+    <a href={link.href} class:list={['px-1 py-3', { 'hidden sm:block': link.href === '/#cach-hoat-dong' }]}>{link.label}</a>
+  ))}
+</nav>

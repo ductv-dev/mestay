@@ -9,18 +9,45 @@ import { site } from '../config';
 interface Props {
   title?: string;
   description?: string;
+  noindex?: boolean;
 }
-const { title = site.title, description = site.description } = Astro.props;
-const canonical = new URL(Astro.url.pathname, site.url).toString();
+const { title, description = site.description, noindex = false } = Astro.props;
+const pageTitle = title ? `${title} | ${site.name}` : site.title;
+const canonical = new URL(Astro.url.pathname, site.url).href;
+const home = new URL('/', site.url).href;
+const image = new URL('/mestay-share.png', home).href;
+const imageAlt = 'MeStay – Quản lý khách thuê ngày và thuê tháng trên cùng một lịch phòng';
+const publisher = { '@id': home + '#organization' };
 const jsonLd = {
   '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  name: site.name,
-  applicationCategory: 'BusinessApplication',
-  operatingSystem: 'Web',
-  description,
-  url: site.url,
-  inLanguage: 'vi',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      ...publisher,
+      name: site.name,
+      url: home,
+      logo: new URL('/mestay-logo.png', home).href,
+      email: site.contact.email,
+    },
+    {
+      '@type': 'WebSite',
+      name: site.name,
+      url: home,
+      inLanguage: 'vi',
+      publisher,
+    },
+    {
+      '@type': 'SoftwareApplication',
+      name: site.name,
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Web',
+      description: site.description,
+      url: home,
+      screenshot: new URL('/lich-phong.png', home).href,
+      inLanguage: 'vi',
+      publisher,
+    },
+  ],
 };
 ---
 
@@ -29,21 +56,32 @@ const jsonLd = {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title}</title>
-    <meta name="description" content={description} />
-    <link rel="canonical" href={canonical} />
+    <title>{pageTitle}</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="theme-color" content="#153b68" />
-
-    <meta property="og:type" content="website" />
-    <meta property="og:locale" content="vi_VN" />
-    <meta property="og:site_name" content={site.name} />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonical} />
-    <meta name="twitter:card" content="summary" />
-
-    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    {noindex ? <meta name="robots" content="noindex" /> : (
+      <>
+        <meta name="description" content={description} />
+        <link rel="canonical" href={canonical} />
+        <meta property="og:type" content="website" />
+        <meta property="og:locale" content="vi_VN" />
+        <meta property="og:site_name" content={site.name} />
+        <meta property="og:title" content={pageTitle} />
+        <meta property="og:description" content={description} />
+        <meta property="og:url" content={canonical} />
+        <meta property="og:image" content={image} />
+        <meta property="og:image:type" content="image/png" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:alt" content={imageAlt} />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={pageTitle} />
+        <meta name="twitter:description" content={description} />
+        <meta name="twitter:image" content={image} />
+        <meta name="twitter:image:alt" content={imageAlt} />
+        {canonical === home && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+      </>
+    )}
   </head>
   <body>
     <slot />
