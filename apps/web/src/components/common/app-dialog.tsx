@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useIsMobile } from '@/lib/use-mobile';
 import { cn } from '@/lib/utils';
+import { useBottomSheet } from './use-bottom-sheet';
 
 const SIZES = {
   md: 'sm:max-w-lg',
@@ -31,31 +32,7 @@ export function AppDialog({
   size?: keyof typeof SIZES;
 }) {
   const mobile = useIsMobile();
-  const sheet = useRef<HTMLDivElement>(null);
-  const scroller = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!mobile || !open || !viewport) return;
-    // Bàn phím trên iOS có thể thu nhỏ vùng nhìn thấy mà không thay đổi 100dvh.
-    function resize() {
-      if (!sheet.current || !viewport || viewport.scale !== 1) return;
-      sheet.current.style.maxHeight = `${viewport.height * 0.93}px`;
-      sheet.current.style.bottom = `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`;
-    }
-    function keepInputVisible() {
-      resize();
-      if (scroller.current?.contains(document.activeElement)) {
-        document.activeElement?.scrollIntoView({ block: 'nearest' });
-      }
-    }
-    resize();
-    viewport.addEventListener('resize', keepInputVisible);
-    viewport.addEventListener('scroll', resize);
-    return () => {
-      viewport.removeEventListener('resize', keepInputVisible);
-      viewport.removeEventListener('scroll', resize);
-    };
-  }, [mobile, open]);
+  const { setSheet, header, scroller, expanded, canToggle, toggle } = useBottomSheet(mobile && open, busy, onClose);
 
   const body = (
     <div
@@ -78,13 +55,18 @@ export function AppDialog({
         <SheetContent
           aria-busy={busy}
           showCloseButton={!busy}
-          ref={sheet}
+          ref={setSheet}
+          data-expanded={expanded}
           side="bottom"
-          className="max-h-[93dvh] gap-0 rounded-t-3xl [&>button]:size-11"
+          className="app-bottom-sheet gap-0 rounded-t-3xl [&>button]:size-11"
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
-          <SheetHeader className="shrink-0 border-b px-4 pt-2 pb-3">
-            <div aria-hidden className="mx-auto mb-1 h-1 w-10 rounded-full bg-border" />
+          <SheetHeader ref={header} className="shrink-0 touch-none select-none border-b px-4 pt-0 pb-3">
+            <button type="button" disabled={!canToggle} aria-expanded={expanded}
+              aria-label={expanded ? 'Thu gọn biểu mẫu' : 'Mở rộng biểu mẫu'} onClick={toggle}
+              className="mx-auto grid h-6 w-24 place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none">
+              <span className="h-1.5 w-12 rounded-full bg-muted-foreground/45" />
+            </button>
             <SheetTitle className="pr-12 text-lg font-semibold">{title}</SheetTitle>
             <SheetDescription className={description ? 'pr-12' : 'sr-only'}>
               {description ?? 'Biểu mẫu'}

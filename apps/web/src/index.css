@@ -208,3 +208,27 @@ fieldset, [data-slot="field"], [data-slot="native-select-wrapper"] {
     min-height: 44px;
   }
 }
+
+/* Giữ chiều cao tự nhiên khi nội dung ngắn. Chừa vùng an toàn phía trên khi mở rộng. */
+.app-bottom-sheet {
+  --sheet-full: calc(var(--sheet-viewport, 100dvh) - max(12px, env(safe-area-inset-top)));
+  max-height: min(var(--sheet-full), var(--sheet-drag-height, max(78dvh, 480px)));
+  transition-property: max-height, translate;
+  transition-timing-function: ease-out;
+}
+.app-bottom-sheet[data-expanded="true"] {
+  max-height: var(--sheet-full);
+}
+/* Cập nhật chiều cao trước khi cuộn đến ô đang nhập khi bàn phím mở. */
+.app-bottom-sheet:has(input:focus, textarea:focus, select:focus) {
+  transition-property: translate;
+}
+.app-bottom-sheet[data-dragging] {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-bottom-sheet {
+    transition: none;
+    animation: none;
+  }
+}
