@@ -1,5 +1,5 @@
 import {
-  and, asc, bookings, desc, eq, gte, isNotNull, isNull, leasePeriods, leases, properties, rooms, sql,
+  and, asc, bookings, desc, eq, getTableColumns, gte, isNotNull, isNull, leasePeriods, leases, properties, rooms, sql,
   type AuditChanges, type Database, type DbExecutor,
 } from '@mestay/db';
 import {
@@ -17,7 +17,7 @@ import type { TenantUser } from '../common/request-user';
 import { DB } from '../db/db.module';
 import { linkDocuments, residentsForUpdate, retireBookingImages, visibleResidents, withoutDocuments } from '../images/links';
 import { ImageCleanup } from '../images/image-cleanup.service';
-import { installmentsSum, periodDueDate as due, unsettledPeriod } from './lease-period.sql';
+import { installmentsSum, periodDueDate as due, periodPaidAt, unsettledPeriod } from './lease-period.sql';
 import { readPaymentOptions } from './payment-options.service';
 
 type Period = typeof leasePeriods.$inferSelect;
@@ -374,7 +374,7 @@ export class LeasesService {
       invoice: leasePeriods.invoice, start: leasePeriods.start, end: leasePeriods.end, total: leasePeriods.total,
       opening: leasePeriods.opening, rentStart: leasePeriods.rentStart, rentEnd: leasePeriods.rentEnd,
       rentFullEnd: leasePeriods.rentFullEnd, depositCharge: leasePeriods.depositCharge, depositUsed: leasePeriods.depositUsed,
-      paidAt: leasePeriods.paidAt, paymentMethod: leasePeriods.paymentMethod,
+      paidAt: periodPaidAt, paymentMethod: leasePeriods.paymentMethod,
       credit: leasePeriods.credit, collection: leasePeriods.collection, installments: leasePeriods.installments,
       paymentReference: leasePeriods.paymentReference, collectedBy: leasePeriods.collectedBy,
     }).from(leasePeriods)
@@ -414,7 +414,7 @@ export class LeasesService {
       )).for(write ? 'update' : 'share', { of: write ? [bookings, properties] : bookings });
     if (!row) throw new NotFoundException('Không tìm thấy hợp đồng');
     if (write && row.archived) throw new ConflictException('Tòa đã xóa, chỉ có thể xem lịch sử hợp đồng');
-    const periods = await tx.select().from(leasePeriods)
+    const periods = await tx.select({ ...getTableColumns(leasePeriods), paidAt: periodPaidAt }).from(leasePeriods)
       .where(periodFilter(row.lease)).orderBy(asc(leasePeriods.start), desc(leasePeriods.opening));
     return { ...row, periods };
   }

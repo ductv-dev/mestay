@@ -370,9 +370,13 @@ export const paymentOptionSchema = z.strictObject({
   message: 'Chỉ chuyển khoản mới cần đầy đủ thông tin tài khoản nhận',
 });
 export type PaymentOptionInput = z.infer<typeof paymentOptionSchema>;
+// Ô datetime-local có thể trả về năm 0026 khi người dùng mới nhập hai chữ số.
+export const leasePaymentTimeSchema = z.iso.datetime({ error: 'Thời điểm thanh toán không hợp lệ' })
+  .refine((iso) => iso >= '1000-01-01', 'Nhập đủ 4 chữ số của năm thanh toán, ví dụ 2026.');
+
 const paymentLineSchema = z.strictObject({
   method: paymentMethod,
-  paidAt: z.iso.datetime({ error: 'Thời điểm thanh toán không hợp lệ' }).optional(),
+  paidAt: leasePaymentTimeSchema.optional(),
   optionId: z.uuid().optional(),
   amount: money.positive('Nhập số tiền cho từng phương thức').max(99_999_999_999_999, 'Số tiền quá lớn'),
   reference: z.string().trim().max(160, 'Mã giao dịch hoặc ghi chú tối đa 160 ký tự').optional(),
@@ -422,12 +426,12 @@ export const leaseChangeSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('unbill'), version, ...invoiceKey }),
   z.strictObject({
     action: z.literal('installment'), version, ...invoiceKey,
-    paidAt: z.iso.datetime().optional(),
+    paidAt: leasePaymentTimeSchema.optional(),
     lines: z.array(paymentLineSchema).min(1).max(20, 'Tối đa 20 khoản cho mỗi lần thu'),
   }),
   z.strictObject({
     action: z.literal('payment'), version, ...invoiceKey,
-    paidAt: z.iso.datetime().optional(),
+    paidAt: leasePaymentTimeSchema.optional(),
     lines: z.array(paymentLineSchema).max(20, 'Tối đa 20 khoản cho mỗi lần thu'),
     acceptShortfall: z.literal(true).optional(),
     surplus: z.enum(['accept', 'return', 'carry']).optional(),

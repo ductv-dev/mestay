@@ -1,8 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { collectionAmounts, leaseDue, paymentEntries, paymentHistory, paymentTone } from './lease-payments';
-import { paymentOptionSchema } from './schemas';
+import { leaseChangeSchema, paymentOptionSchema } from './schemas';
 
 describe('Thanh toán thuê tháng', () => {
+  it.each(['payment', 'installment'])('chặn năm nhập thiếu ở từng giao dịch và thời điểm chung của %s', (action) => {
+    const key = { action, version: 1, start: '2026-10-09' };
+    const line = { method: 'cash', amount: 200_000 };
+    const wrong = '0026-11-08T06:00:00.000Z';
+    const correct = '2026-11-08T06:00:00.000Z';
+    const badLine = leaseChangeSchema.safeParse({ ...key, lines: [line, { ...line, paidAt: wrong }] });
+    expect(badLine.error?.issues[0]).toMatchObject({ path: ['lines', 1, 'paidAt'], message: expect.stringContaining('4 chữ số') });
+    expect(leaseChangeSchema.safeParse({ ...key, lines: [line], paidAt: wrong }).success).toBe(false);
+    expect(leaseChangeSchema.safeParse({ ...key, lines: [line, { ...line, paidAt: correct }] }).success).toBe(true);
+  });
+
+  it('chặn năm nhập thiếu khi hoàn tiền không có dòng thu', () => {
+    expect(leaseChangeSchema.safeParse({
+      action: 'payment', version: 1, start: '2026-10-09', lines: [], refund: { method: 'cash' },
+      paidAt: '0026-11-08T06:00:00.000Z',
+    }).success).toBe(false);
+  });
+
   it('cảnh báo theo hạn hóa đơn kể cả khi khách đã trả trước', () => {
     const due = '2026-12-28';
     expect(paymentTone(due, '2026-12-27')).toBe('blue');

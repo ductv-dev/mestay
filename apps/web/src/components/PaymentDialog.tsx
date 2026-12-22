@@ -1,5 +1,5 @@
 import {
-  availableCredit, collectionAmounts, EARLIER_RECEIPTS_ERROR, installmentTotal, leaseChangeSchema, remainingBalance, MAX_RETAINED,
+  availableCredit, collectionAmounts, EARLIER_RECEIPTS_ERROR, installmentTotal, leaseChangeSchema, leasePaymentTimeSchema, remainingBalance, MAX_RETAINED,
   PAYMENT_LABELS, PAYMENT_METHODS,
   type LeaseDetail, type LeasePeriod, type LeaseRefund, type SurplusAction,
 } from '@mestay/shared';
@@ -32,8 +32,9 @@ function vnInput(iso: string) {
 
 /** Cùng quy tắc với máy chủ: không ở tương lai, không sớm hơn lần thu gần nhất. */
 function timeError(iso: string | undefined, now: string, previous?: string) {
-  if (iso === '') return 'Thời điểm thanh toán không hợp lệ';
-  if (!iso) return undefined;
+  if (iso === undefined) return undefined;
+  const parsed = leasePaymentTimeSchema.safeParse(iso);
+  if (!parsed.success) return parsed.error.issues[0]?.message;
   if (iso > now) return 'Thời điểm thanh toán không được ở tương lai';
   if (previous && Date.parse(iso) < Date.parse(previous)) return `Không được sớm hơn lần thu gần nhất (${formatDateTime(previous)})`;
   return undefined;
@@ -236,7 +237,8 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
           </>}
           {!partial && <div className="flex justify-between gap-2 font-semibold text-primary">Thực thu lần này <span>{formatVND(amounts.received)}</span></div>}
           {!partial && <FormError message={amounts.error ?? (earlierCovers ? EARLIER_RECEIPTS_ERROR : null)} />}
-          {!parsed.success && lines.every((line) => line.choice) && <FormError message={parsed.error.issues[0]?.message} />}
+          {!parsed.success && !settlementError && !timeErrors.some(Boolean) && lines.every((line) => line.choice) &&
+            <FormError message={parsed.error.issues[0]?.message} />}
         </div>}
         {stale && !save.isPending && <FormError message="Hợp đồng vừa thay đổi. Hãy đóng và kiểm tra lại." />}
       </form>
