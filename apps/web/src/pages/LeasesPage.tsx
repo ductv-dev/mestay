@@ -1,3 +1,4 @@
+import { stayGrid, useListView } from '@/components/common/list-view';
 import { useTableSort } from '@/components/common/table-sort';
 import { addDays, diffDays, paymentTone, lastBillingDay, PAYMENT_NOTICE_DAYS, STAY_NOTICE_DAYS, type LeaseSummary } from '@mestay/shared';
 import { ChevronRight, Plus, Search } from 'lucide-react';
@@ -20,6 +21,7 @@ import { useTodayIso } from '@/lib/sync';
 const needsPayment = (lease: LeaseSummary) => lease.unpaidCount > 0 || lease.dueCount > 0 || lease.pendingCount > 0;
 
 export function LeasesPage() {
+  const view = useListView('leases');
   const query = useLeases();
   const user = useUser();
   const [paymentsOpen, setPaymentsOpen] = useState(false);
@@ -90,7 +92,10 @@ export function LeasesPage() {
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input type="search" className="pl-8" placeholder="Phòng, tên người thuê, SĐT…" value={search} onChange={(event) => setSearch(event.target.value)} />
             </div>
-            {sort.picker('w-full sm:w-auto')}
+            <div className="col-span-2 flex min-w-0 gap-2 sm:ml-auto">
+              {sort.picker('min-w-0 flex-1 sm:flex-none')}
+              {view.toggle}
+            </div>
           </div>
           <SyncStatus query={query} />
           <Panel>
@@ -100,21 +105,23 @@ export function LeasesPage() {
                   : 'Chọn Tất cả hợp đồng để xem hoặc gia hạn cả hợp đồng đã kết thúc.'}
                 action={!canCreate && <Button variant="outline" asChild><Link to="/properties">Tòa & phòng</Link></Button>} />
             ) : (
-              <ul className="divide-y">
+              <ul className={view.grid ? stayGrid : 'divide-y'}>
                 {sort.rows.map((lease) => (
                   <li key={lease.id}>
                     <button type="button" onClick={() => setDialog(lease.id)}
-                      className="grid w-full grid-cols-[1fr_auto] items-center gap-2 px-4 py-4 text-left text-sm hover:bg-muted/50 md:grid-cols-[1fr_1fr_1fr_auto]">
-                      <div className="min-w-0">
+                      className={view.grid
+                        ? 'relative flex h-full w-full flex-col gap-3 rounded-xl p-4 text-left text-sm'
+                        : 'grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-4 text-left text-sm hover:bg-muted/50 md:grid-cols-[1fr_1fr_1fr_auto]'}>
+                      <div className={view.grid ? 'min-w-0 pr-5' : 'min-w-0'}>
                         <p className="text-xl leading-6 font-bold text-primary tabular-nums wrap-anywhere">{lease.roomName}</p>
                         <p className="font-medium text-muted-foreground wrap-anywhere">{lease.propertyName}</p>
-                        <p className="mt-1 truncate">{lease.guestName} · {lease.guestPhone}</p>
+                        <p className={view.grid ? 'mt-1 wrap-anywhere' : 'mt-1 truncate'}>{lease.guestName}{lease.guestPhone && ` · ${lease.guestPhone}`}</p>
                       </div>
                       <div className="col-start-1 text-muted-foreground md:col-start-auto">
                         <div>{formatBillingPeriod(lease.checkIn, lease.checkOut)}</div>
                         <div>{formatVND(lease.rent)}/tháng {lease.checkOut <= today && '· Hết hạn'}</div>
                       </div>
-                      <div className="col-start-1 flex flex-wrap gap-2 md:col-start-auto">
+                      <div className={view.grid ? 'mt-auto flex flex-wrap gap-2 border-t pt-3' : 'col-start-1 flex flex-wrap gap-2 md:col-start-auto'}>
                         {expiresSoon(lease) && <Pill tone="amber">Hết hạn {formatDate(lastBillingDay(lease.checkOut))}</Pill>}
                         {lease.firstUnsettled && lease.firstUnsettled <= today && <Pill tone={paymentTone(lease.firstUnsettled, today)}>
                           {late(lease) ? `Quá hạn ${diffDays(lease.firstUnsettled, today)} ngày` : `Đến hạn ${formatDate(lease.firstUnsettled)}`}
@@ -129,7 +136,8 @@ export function LeasesPage() {
                           ? <Pill tone="blue">Kỳ tới {formatDate(lease.nextDue)}</Pill>
                           : <Pill tone="green">Đã thu đủ</Pill>)}
                       </div>
-                      <ChevronRight className="col-start-2 row-start-1 size-4 text-muted-foreground md:col-start-auto md:row-start-auto" />
+                      <ChevronRight className={view.grid ? 'absolute top-5 right-4 size-4 text-muted-foreground'
+                        : 'col-start-2 row-start-1 size-4 text-muted-foreground md:col-start-auto md:row-start-auto'} />
                     </button>
                   </li>
                 ))}

@@ -1,3 +1,5 @@
+import { useIsMobile } from '@/lib/use-mobile';
+import { stayGrid, useListView } from '@/components/common/list-view';
 import { addDays, STAY_NOTICE_DAYS, type GuestQuery, type GuestStay } from '@mestay/shared';
 import { ChevronRight, Search } from 'lucide-react';
 import { useState } from 'react';
@@ -16,6 +18,8 @@ const normalize = (term: string) => term.toLowerCase().normalize('NFD').replace(
 const pageSize = 50;
 
 export function GuestsPage() {
+  const view = useListView('guests');
+  const mobile = useIsMobile();
   const today = useTodayIso();
   const limit = addDays(today, STAY_NOTICE_DAYS);
   const [status, setStatus] = useState<GuestQuery['status']>('current');
@@ -56,7 +60,7 @@ export function GuestsPage() {
   const category = (g: GuestStay) => g.type === 'foreign' ? 'Lưu trú' : g.type === 'vietnamese' ? 'Tạm trú' : 'Đăng ký';
   const badge = (g: GuestStay) => <Pill tone={g.checkIn > today ? 'blue' : g.checkOut <= today ? 'gray' : 'green'}>{state(g)}</Pill>;
   return <>
-    <PageHeader title="Khách lưu trú" description="Mỗi dòng là một người trong một lượt ở. Chọn tên để mở booking hoặc hợp đồng." />
+    <PageHeader title="Khách lưu trú" description="Mỗi lượt ở hiển thị riêng từng khách. Chọn tên để mở booking hoặc hợp đồng." />
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         {[
@@ -101,7 +105,10 @@ export function GuestsPage() {
           <NativeSelectOption value="expired">Đã hết hạn</NativeSelectOption>
           <NativeSelectOption value="missing">Thiếu thông tin</NativeSelectOption>
         </NativeSelect>
-        {sort.picker('col-span-2 w-full md:hidden')}
+        <div className="col-span-2 flex min-w-0 gap-2 md:ml-auto">
+          {sort.picker('min-w-0 flex-1 md:flex-none')}
+          {view.toggle}
+        </div>
       </div>
       <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
         <span>{filtered.length} kết quả · Đến hạn gồm giấy tờ đã hết hạn hoặc còn tối đa {STAY_NOTICE_DAYS} ngày.</span>
@@ -109,7 +116,7 @@ export function GuestsPage() {
       </div>
       {query.error ? <ErrorBlock error={query.error} /> : query.isLoading ? <LoadingBlock /> : !rows.length ?
         <EmptyState title="Không có khách phù hợp" /> : <Panel>
-        <div className="hidden md:block">
+        {!view.grid && !mobile ? (
           <DataTable>
             <thead><tr>
               {sort.header('Khách')}{sort.header('Tòa')}{sort.header('Phòng')}{sort.header('Nhận')}{sort.header('Trả')}
@@ -124,16 +131,20 @@ export function GuestsPage() {
               <td>{registration(g)}</td><td>{badge(g)}</td>
             </tr>)}</tbody>
           </DataTable>
-        </div>
-        <ul className="divide-y md:hidden">{rows.map((g, index) => <li key={index}>
-          <button className="w-full space-y-1.5 p-4 text-left text-sm" onClick={() => setOpenId(g.bookingId)}>
-            <div className="flex items-center gap-2"><strong className="min-w-0 flex-1 wrap-anywhere">{g.name}</strong>{badge(g)}<ChevronRight className="size-4" /></div>
-            <p className="wrap-anywhere">{g.propertyName} · {g.roomName} · {g.kind === 'monthly' ? 'Tháng' : 'Ngày'} {g.phone && '· ' + g.phone}</p>
-            <p className="text-muted-foreground">{formatDate(g.checkIn)} → {formatDate(g.checkOut)}</p>
-            {g.type === 'foreign' && <p>Visa · {visa(g)}</p>}
-            {!g.readOnly && <p>{category(g)} · {g.registeredOn && formatDate(g.registeredOn) + ' → '}{registration(g)}</p>}
-          </button>
-        </li>)}</ul>
+        ) : (
+          <ul className={view.grid ? stayGrid : 'divide-y'}>{rows.map((g, index) => <li key={index}>
+            <button className="flex h-full w-full flex-col gap-1.5 rounded-xl p-4 text-left text-sm" onClick={() => setOpenId(g.bookingId)}>
+              <div className={view.grid ? 'flex flex-wrap items-center gap-1.5' : 'flex items-center gap-2'}>
+                <strong className={view.grid ? 'min-w-0 flex-auto wrap-anywhere max-sm:w-full' : 'min-w-0 flex-1 wrap-anywhere'}>{g.name}</strong>
+                {badge(g)}<ChevronRight className="ml-auto size-4" />
+              </div>
+              <p className="wrap-anywhere"><b className="text-primary">{g.roomName}</b> · {g.propertyName} · {g.kind === 'monthly' ? 'Tháng' : 'Ngày'} {g.phone && '· ' + g.phone}</p>
+              <p className="text-muted-foreground">{formatDate(g.checkIn)} → {formatDate(g.checkOut)}</p>
+              {g.type === 'foreign' && <p>Visa · {visa(g)}</p>}
+              {!g.readOnly && <p>{category(g)} · {g.registeredOn && formatDate(g.registeredOn) + ' → '}{registration(g)}</p>}
+            </button>
+          </li>)}</ul>
+        )}
         {rows.length < filtered.length && <Button variant="ghost" onClick={() => setVisible(visible + pageSize)}>Xem thêm</Button>}
       </Panel>}
     </div>

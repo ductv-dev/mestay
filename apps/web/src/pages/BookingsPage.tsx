@@ -1,3 +1,4 @@
+import { useListView } from '@/components/common/list-view';
 import { endOfMonth, startOfMonth } from '@mestay/shared';
 import { Plus, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -15,6 +16,7 @@ import { useBookings, useChannels, useProperties } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
 
 export function BookingsPage() {
+  const view = useListView('bookings');
   const [selectedMonth, setMonth] = useState('');
   const today = useTodayIso();
   const month = selectedMonth || today.slice(0, 7);
@@ -88,15 +90,18 @@ export function BookingsPage() {
             ))}
           </NativeSelect>
         </div>
-        <div className="relative col-span-2 sm:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            className="pl-8"
-            placeholder="Tên khách, SĐT, mã đặt phòng…"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
+        <div className="col-span-2 flex min-w-0 gap-2 sm:flex-[1_1_19rem]">
+          <div className="relative min-w-0 flex-1 sm:max-w-72">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              className="pl-8"
+              placeholder="Tên khách, SĐT, mã đặt phòng…"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+          <div className="ml-auto">{view.toggle}</div>
         </div>
       </div>
 
@@ -120,7 +125,7 @@ export function BookingsPage() {
           {data.length === 0 ? (
             <EmptyState title="Không có booking" description="Thử đổi tháng hoặc bộ lọc." />
           ) : (
-            <BookingList bookings={data} onOpen={(id) => setDialog({ bookingId: id })} />
+            <BookingList grid={view.grid} bookings={data} onOpen={(id) => setDialog({ bookingId: id })} />
           )}
         </Card>
       )}

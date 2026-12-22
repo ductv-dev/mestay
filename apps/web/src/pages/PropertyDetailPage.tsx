@@ -1,8 +1,10 @@
+import { useIsMobile } from '@/lib/use-mobile';
+import { useListView } from '@/components/common/list-view';
 import { useTableSort } from '@/components/common/table-sort';
 import { propertyUpdateSchema, type Room } from '@mestay/shared';
 import type { ExtraInfoItem, PropertyDetail, PropertyUpdate, RoomInput } from '@mestay/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Ellipsis, Eye, Layers, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { ChevronLeft, Ellipsis, Eye, Layers, Pause, Pencil, Play, Plus, Trash2, Users, Wifi } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -27,6 +29,8 @@ import { keys, useProperty } from '@/lib/queries';
 import { useActionMutation } from '@/lib/use-action-mutation';
 
 export function PropertyDetailPage() {
+  const view = useListView('rooms');
+  const mobile = useIsMobile();
   const { id = '' } = useParams();
   const user = useUser();
   const { data, isLoading, error } = useProperty(id);
@@ -97,6 +101,27 @@ export function PropertyDetailPage() {
 
   const roomBusy = addRoom.isPending || toggleRoom.isPending || changeProperty.isPending;
   const toggleLabel = data.isActive ? 'Tạm dừng tòa' : 'Mở lại tòa';
+
+  const roomStatus = (room: Room) => !room.isActive ? <Pill>Tạm dừng</Pill> : data.isActive
+    ? <Pill tone="green">Hoạt động</Pill> : <Pill>Tòa tạm dừng</Pill>;
+  const roomMenu = (r: Room) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-lg" disabled={roomBusy} aria-label={`Thao tác phòng ${r.name}`}><Ellipsis /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48 [&_[role=menuitem]]:min-h-11">
+        <DropdownMenuItem asChild><Link to={`/rooms/${r.id}`}><Eye /> Xem chi tiết</Link></DropdownMenuItem>
+        {canEditRooms && <>
+          <DropdownMenuItem onSelect={() => setSelected({ room: r, action: 'edit' })}><Pencil /> Sửa phòng</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => toggleRoom.mutate({ id: r.id, isActive: !r.isActive })}>
+            {r.isActive ? <><Pause /> Tạm dừng phòng</> : <><Play /> Mở lại phòng</>}
+          </DropdownMenuItem>
+        </>}
+        {user.role === 'owner' && <DropdownMenuItem variant="destructive"
+          onSelect={() => setSelected({ room: r, action: 'delete' })}><Trash2 /> Xóa phòng</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 
   function submitRoom(e: FormEvent) {
     e.preventDefault();
@@ -184,54 +209,81 @@ export function PropertyDetailPage() {
           {data.rooms.length === 0 ? (
             <EmptyState title="Chưa có phòng" />
           ) : (
-            <DataTable>
-              <thead>
-                <tr>
-                  {sort.header('Phòng')}
-                  {sort.header('Tầng', 'max-sm:hidden')}
-                  {sort.header('Sức chứa', 'max-sm:hidden')}
-                  {sort.header('Giá gốc', 'text-right')}
-                  {sort.header('Wifi', 'max-sm:hidden')}
-                  {sort.header('Trạng thái')}
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {sort.rows.map((r) => (
-                  <tr key={r.id}>
-                    <td>
-                      <Link to={`/rooms/${r.id}`} className="font-medium text-primary hover:underline">
-                        {r.name}
-                      </Link>
-                    </td>
-                    <td className="text-muted-foreground max-sm:hidden">{r.floor ?? '—'}</td>
-                    <td className="text-muted-foreground max-sm:hidden">{r.capacity ? `${r.capacity} khách` : '—'}</td>
-                    <td className="text-right text-muted-foreground tabular-nums">{r.basePrice ? formatVND(r.basePrice) : '—'}</td>
-                    <td className="text-muted-foreground max-sm:hidden">{r.wifiName ?? '—'}</td>
-                    <td>{!r.isActive ? <Pill tone="gray">Tạm dừng</Pill> : data.isActive
-                      ? <Pill tone="green">Hoạt động</Pill> : <Pill tone="gray">Tòa tạm dừng</Pill>}</td>
-                    <td className="text-right">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon-lg" disabled={roomBusy} aria-label={`Thao tác phòng ${r.name}`}><Ellipsis /></Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-48 [&_[role=menuitem]]:min-h-11">
-                          <DropdownMenuItem asChild><Link to={`/rooms/${r.id}`}><Eye /> Xem chi tiết</Link></DropdownMenuItem>
-                          {canEditRooms && <>
-                            <DropdownMenuItem onSelect={() => setSelected({ room: r, action: 'edit' })}><Pencil /> Sửa phòng</DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => toggleRoom.mutate({ id: r.id, isActive: !r.isActive })}>
-                              {r.isActive ? <><Pause /> Tạm dừng phòng</> : <><Play /> Mở lại phòng</>}
-                            </DropdownMenuItem>
-                          </>}
-                          {user.role === 'owner' && <DropdownMenuItem variant="destructive"
-                            onSelect={() => setSelected({ room: r, action: 'delete' })}><Trash2 /> Xóa phòng</DropdownMenuItem>}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </DataTable>
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 sm:px-4">
+                {sort.picker('min-w-0 max-w-full flex-1 sm:max-w-56')}
+                {view.toggle}
+              </div>
+              {view.grid || mobile ? (
+                <ul className={view.grid
+                  ? 'grid grid-cols-2 gap-2 bg-muted/30 p-2 sm:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] sm:gap-3 sm:p-4'
+                  : 'divide-y'}>
+                  {sort.rows.map((r) => (
+                    <li key={r.id} className={view.grid
+                      ? 'relative flex min-w-0 flex-col rounded-xl border bg-card p-2.5 sm:p-3 transition-colors hover:border-primary/50'
+                      : 'relative flex items-center gap-2 px-3 py-2'}>
+                      <div className="flex min-w-0 flex-1 flex-col">
+                        <Link to={`/rooms/${r.id}`} className={view.grid
+                          ? 'block min-h-7 pr-7 text-lg font-bold text-primary wrap-anywhere after:absolute after:inset-0'
+                          : 'block font-semibold text-primary wrap-anywhere after:absolute after:inset-0'}>
+                          {r.name}
+                        </Link>
+                        {view.grid && (
+                          <div className="mt-2 mb-3 space-y-1 text-xs text-muted-foreground sm:text-sm">
+                            <div className="flex flex-wrap items-center gap-x-2">
+                              <span>Tầng {r.floor ?? '—'}</span>
+                              {!!r.capacity && <span className="inline-flex items-center gap-1"><Users className="size-3.5" />{r.capacity} khách</span>}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Wifi className="size-3.5 shrink-0" aria-label="Wifi" />
+                              <span className="truncate" title={r.wifiName ?? undefined}>{r.wifiName || '—'}</span>
+                            </div>
+                          </div>
+                        )}
+                        <p className={view.grid ? 'mt-auto border-t pt-2 font-semibold tabular-nums wrap-anywhere' : 'text-xs text-muted-foreground'}>
+                          {r.basePrice ? formatVND(r.basePrice) : '—'}
+                        </p>
+                      </div>
+                      <div className={view.grid ? 'mt-2' : undefined}>{roomStatus(r)}</div>
+                      <div className={view.grid ? 'absolute top-0 right-0' : 'relative'}>{roomMenu(r)}</div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <DataTable>
+                  <thead>
+                    <tr>
+                      {sort.header('Phòng')}
+                      {sort.header('Tầng')}
+                      {sort.header('Sức chứa')}
+                      {sort.header('Giá gốc', 'text-right')}
+                      {sort.header('Wifi')}
+                      {sort.header('Trạng thái')}
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sort.rows.map((r) => (
+                      <tr key={r.id}>
+                        <td>
+                          <Link to={`/rooms/${r.id}`} className="font-medium text-primary hover:underline">
+                            {r.name}
+                          </Link>
+                        </td>
+                        <td className="text-muted-foreground">{r.floor ?? '—'}</td>
+                        <td className="text-muted-foreground">{r.capacity ? `${r.capacity} khách` : '—'}</td>
+                        <td className="text-right text-muted-foreground tabular-nums">{r.basePrice ? formatVND(r.basePrice) : '—'}</td>
+                        <td className="text-muted-foreground">{r.wifiName ?? '—'}</td>
+                        <td>{roomStatus(r)}</td>
+                        <td className="text-right">
+                          {roomMenu(r)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </DataTable>
+              )}
+            </>
           )}
         </Panel>
       </div>

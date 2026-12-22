@@ -97,6 +97,10 @@ Trong booking ngày hoặc **Sửa hợp đồng** tháng, người có quyền 
 
 Trang **Khách lưu trú** mặc định hiển thị người đang ở. Lọc theo trạng thái, tòa, phòng, tên, điện thoại, hạn visa, hạn đăng ký hoặc thông tin còn thiếu. Tên có thể tìm không dấu. Khách quay lại có một lượt riêng cho mỗi booking. Chọn khách để mở booking hoặc hợp đồng tương ứng. Chỉ chủ và nhân viên vận hành tòa được xem thông tin đăng ký. Trang tổng hợp không trả số visa hay ảnh. Không tính lịch khóa và booking đã xóa.
 
+## Chế độ xem và sắp xếp
+
+Trong **Tòa & phòng**, danh sách phòng của từng tòa, **Booking**, **Thuê tháng** và **Khách lưu trú**, dùng hai nút **Xem dạng danh sách** và **Xem dạng lưới** để đổi cách hiển thị. Bộ lọc và thứ tự sắp xếp được giữ khi chuyển chế độ. Trình duyệt nhớ lựa chọn riêng cho từng tài khoản và từng mục. Các tòa dùng chung tùy chọn xem phòng.
+
 Bấm tên cột để sắp xếp tăng, giảm hoặc trở về thứ tự ban đầu. Danh sách dạng thẻ có hộp chọn sắp xếp. Giá trị trống luôn nằm cuối.
 
 ## Thuê tháng

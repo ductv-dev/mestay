@@ -1,3 +1,4 @@
+import { useListView } from '@/components/common/list-view';
 import { useTableSort } from '@/components/common/table-sort';
 import type { PropertyInput } from '@mestay/shared';
 import { useQueryClient } from '@tanstack/react-query';
@@ -16,6 +17,7 @@ import { keys, useProperties } from '@/lib/queries';
 import { useActionMutation } from '@/lib/use-action-mutation';
 
 export function PropertiesPage() {
+  const view = useListView('properties');
   const user = useUser();
   const { data = [], isLoading, error } = useProperties();
   const [open, setOpen] = useState(false);
@@ -30,7 +32,10 @@ export function PropertiesPage() {
         title="Tòa & phòng"
         description={`${data.length} tòa · ${totalRooms} phòng đang hoạt động`}
         actions={<>
-          {sort.picker()}
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            {sort.picker('min-w-0 flex-1 sm:flex-none')}
+            {view.toggle}
+          </div>
           {user.role === 'owner' && (
             <Button disabled={isLoading} onClick={() => setOpen(true)}>
               <Plus className="size-4" /> Thêm tòa
@@ -47,30 +52,30 @@ export function PropertiesPage() {
           <EmptyState title="Chưa có tòa nào" description="Thêm tòa đầu tiên để bắt đầu quản lý phòng." />
         </Panel>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className={view.grid
+          ? 'grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] sm:gap-4'
+          : 'divide-y overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10'}>
           {sort.rows.map((p) => (
-            <Link key={p.id} to={`/properties/${p.id}`}>
-              <Panel className="h-full p-5 transition-shadow hover:shadow-md">
-                <div className="flex items-start gap-3">
-                  <div className="rounded-md bg-primary/10 p-2 text-primary">
-                    <Building2 className="size-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="truncate font-semibold">{p.name}</h3>
-                      {!p.isActive && <Pill tone="gray">Tạm dừng</Pill>}
-                    </div>
-                    {p.purpose && <p className="mt-1 text-sm wrap-anywhere">{p.purpose}</p>}
-                    <p className="mt-0.5 truncate text-sm text-muted-foreground">{[p.address, p.city].filter(Boolean).join(', ')}</p>
-                    <p className="mt-3 text-sm">
-                      <b>{p.roomCount}</b> phòng
-                    </p>
-                  </div>
+            <li key={p.id} className="min-w-0">
+              <Link to={`/properties/${p.id}`} className={view.grid
+                ? 'flex h-full flex-col gap-2 rounded-xl bg-card p-3 ring-1 ring-foreground/10 transition-shadow hover:shadow-md sm:p-5'
+                : 'flex items-center gap-3 px-4 py-3 hover:bg-muted/50'}>
+                <div className="w-fit rounded-md bg-primary/10 p-2 text-primary">
+                  <Building2 className="size-5" />
                 </div>
-              </Panel>
-            </Link>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h3 className="font-semibold wrap-anywhere">{p.name}</h3>
+                    {!p.isActive && <Pill>Tạm dừng</Pill>}
+                  </div>
+                  {p.purpose && <p className="mt-1 text-sm wrap-anywhere">{p.purpose}</p>}
+                  <p className="mt-0.5 text-sm text-muted-foreground wrap-anywhere">{[p.address, p.city].filter(Boolean).join(', ')}</p>
+                </div>
+                <p className="shrink-0 text-sm text-primary"><b>{p.roomCount}</b> phòng</p>
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
       <CreatePropertyDialog open={open} onClose={() => setOpen(false)} />
     </>
