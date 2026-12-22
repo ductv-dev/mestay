@@ -195,8 +195,10 @@ fieldset, [data-slot="field"], [data-slot="native-select-wrapper"] {
   [data-slot="textarea"] {
     min-height: 6rem;
   }
-  [data-slot="input"]:is([type="date"], [type="time"], [type="month"]) {
+  /* Safari trên iPhone vẽ ô ngày giờ theo bề rộng riêng, tràn khỏi khung nếu không bỏ giao diện gốc. */
+  [data-slot="input"]:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]) {
     appearance: none;
+    min-width: 0;
     padding-inline: 0.5rem;
   }
   [data-slot="input"]::-webkit-date-and-time-value {

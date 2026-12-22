@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookingPhase, calendarRange, dailyOccupancy } from './calendar';
+import { bookingPhase, calendarRange, dailyOccupancy, leaseNotice } from './calendar';
 
 describe('calendarRange', () => {
   it('bắt đầu đúng ngày chọn dù cần tải khách trả phòng từ đêm trước', () => {
@@ -60,5 +60,56 @@ describe('bookingPhase', () => {
 
   it('vẫn phân biệt khóa phòng dù đã qua ngày kết thúc', () => {
     expect(bookingPhase({ ...stay, kind: 'block' }, '2026-12-21')).toBe('block');
+  });
+});
+
+describe('leaseNotice', () => {
+  const today = '2026-12-30';
+  const lease = { kind: 'monthly', checkIn: '2026-11-01', checkOut: '2027-02-01', leaseReminder: null } as const;
+
+  it('nhắc trước 7 ngày tính theo ngày cuối tính tiền, không tính ngày trả phòng', () => {
+    const ending = (checkOut: string) => leaseNotice({ ...lease, checkOut }, today);
+    expect(ending('2027-01-08')).toBeNull();
+    expect(ending('2027-01-07')).toMatchObject({ tone: 'expiring', text: 'Hết hạn 06/01' });
+    expect(ending('2026-12-31')?.text).toBe('Hết hạn hôm nay');
+    expect(ending(today)).toBeNull();
+  });
+
+  it.each([
+    ['2027-01-03', undefined],
+    ['2027-01-02', 'due'],
+    ['2026-12-30', 'due'],
+    ['2026-12-29', 'late'],
+    ['2026-12-24', 'late'],
+    ['2026-12-23', 'overdue'],
+  ])('đổi màu đúng mốc kỳ thu %s', (date, tone) => {
+    expect(leaseNotice({ ...lease, leaseReminder: { date, stage: 'payment' } }, today)?.tone).toBe(tone);
+  });
+
+  it('phân biệt chốt kỳ, chờ xác nhận và khách chậm trả', () => {
+    const notice = (stage: 'billing' | 'confirmation' | 'payment') =>
+      leaseNotice({ ...lease, leaseReminder: { date: '2026-12-29', stage } }, today);
+    expect(notice('billing')?.text).toBe('Trễ chốt kỳ 1 ngày');
+    expect(notice('confirmation')?.text).toBe('Chờ xác nhận · Trễ 1 ngày');
+    expect(notice('payment')?.text).toBe('Chậm trả 1 ngày');
+  });
+
+  it('ghi cả hai mốc và ưu tiên khoản đến hạn hoặc đã trễ', () => {
+    const ending = { ...lease, checkOut: '2027-01-02' };
+    expect(leaseNotice({ ...ending, leaseReminder: { date: '2027-01-01', stage: 'billing' } }, today))
+      .toMatchObject({ tone: 'expiring', text: 'Chốt kỳ · Hết hạn 01/01' });
+    expect(leaseNotice({ ...ending, leaseReminder: { date: today, stage: 'payment' } }, today))
+      .toMatchObject({ tone: 'due', text: 'Thu tiền hôm nay · Hết hạn 01/01' });
+    expect(leaseNotice({ ...ending, leaseReminder: { date: '2026-12-20', stage: 'payment' } }, today))
+      .toMatchObject({ tone: 'overdue', text: 'Chậm trả 10 ngày · Hết hạn 01/01' });
+  });
+
+  it('chỉ nhắc thuê tháng, vẫn báo tiền trễ vào ngày trả và giữ màu cũ cho lịch sử', () => {
+    const late = { ...lease, leaseReminder: { date: '2026-12-25', stage: 'payment' } } as const;
+    expect(leaseNotice({ ...late, kind: 'reservation' }, today)).toBeNull();
+    expect(leaseNotice({ ...late, kind: 'block' }, today)).toBeNull();
+    expect(leaseNotice({ ...late, checkOut: today }, today)?.tone).toBe('late');
+    expect(leaseNotice({ ...late, checkOut: '2026-12-29' }, today)).toBeNull();
+    expect(leaseNotice(lease, today)).toBeNull();
   });
 });

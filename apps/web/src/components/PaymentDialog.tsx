@@ -1,5 +1,6 @@
 import {
-  availableCredit, collectionAmounts, installmentTotal, leaseChangeSchema, remainingBalance, MAX_RETAINED, PAYMENT_LABELS, PAYMENT_METHODS,
+  availableCredit, collectionAmounts, EARLIER_RECEIPTS_ERROR, installmentTotal, leaseChangeSchema, remainingBalance, MAX_RETAINED,
+  PAYMENT_LABELS, PAYMENT_METHODS,
   type LeaseDetail, type LeasePeriod, type LeaseRefund, type SurplusAction,
 } from '@mestay/shared';
 import { Plus, Trash2 } from 'lucide-react';
@@ -12,10 +13,31 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { formatBillingPeriod, formatVND } from '@/lib/format';
+import { formatBillingPeriod, formatDateTime, formatVND } from '@/lib/format';
 import { usePaymentOptions, useSaveLease } from '@/lib/queries';
 
-const emptyLine = (amount: number) => ({ choice: '', amount, reference: '' });
+const emptyLine = (amount: number) => ({ choice: '', amount, reference: '', time: '' });
+
+/** datetime-local không có múi giờ. Luôn đọc giờ Việt Nam, kể cả khi thiết bị dùng múi giờ khác. */
+function paymentIso(time: string) {
+  if (!time) return undefined;
+  const date = new Date(time + '+07:00');
+  return Number.isFinite(date.getTime()) ? date.toISOString() : '';
+}
+
+/** Giá trị datetime-local theo giờ Việt Nam, dùng làm giới hạn khi chọn giờ. */
+function vnInput(iso: string) {
+  return new Date(Date.parse(iso) + 7 * 3_600_000).toISOString().slice(0, 16);
+}
+
+/** Cùng quy tắc với máy chủ: không ở tương lai, không sớm hơn lần thu gần nhất. */
+function timeError(iso: string | undefined, now: string, previous?: string) {
+  if (iso === '') return 'Thời điểm thanh toán không hợp lệ';
+  if (!iso) return undefined;
+  if (iso > now) return 'Thời điểm thanh toán không được ở tương lai';
+  if (previous && Date.parse(iso) < Date.parse(previous)) return `Không được sớm hơn lần thu gần nhất (${formatDateTime(previous)})`;
+  return undefined;
+}
 
 export function PaymentDialog({ lease, period, onClose, onSaved }: {
   lease: LeaseDetail; period: LeasePeriod; onClose: () => void;
@@ -32,9 +54,9 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
   const prior = installmentTotal(base.period);
   const available = availableCredit(base.period) + prior;
   const due = Math.max(0, remainingBalance(base.period));
-  const [time, setTime] = useState('');
-  const date = time ? new Date(time + ':00+07:00') : null;
-  const paidAt = date && Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
+  const [settlementTime, setSettlementTime] = useState('');
+  const previousTime = base.period.installments?.at(-1)?.paidAt;
+  const now = new Date().toISOString();
   // Quyết toán trả phòng: cọc và tiền dư lớn hơn chi phí thì hoàn phần chênh cho khách.
   const refundDue = !advance && base.period.rentPeriod === null && !opening && available > total!;
   const [refund, setRefund] = useState<LeaseRefund>({ method: 'cash', reference: '' });
@@ -53,18 +75,27 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
   const surplus = refundDue ? 'return' : action ?? (difference > 0 && difference <= MAX_RETAINED ? 'accept' : undefined);
   const partial = advance || (difference < 0 && !waived);
   const canForward = !!base.next && !base.next.paidAt && !base.next.installments?.length;
+  const times = lines.map((line) => paymentIso(line.time));
+  const timeErrors = times.map((iso) => timeError(iso, now, previousTime));
+  const settlementError = lines.length ? undefined : timeError(paymentIso(settlementTime), now, previousTime);
+  // Giao dịch muộn nhất là lần tất toán. Dòng chưa nhập giờ tính là lúc ghi nhận, xếp như máy chủ.
+  const ordered = lines.map((line, index) => ({ amount: line.amount, at: times[index] || now }))
+    .sort((a, b) => a.at.localeCompare(b.at));
+  const earlier = ordered.slice(0, -1).reduce((sum, item) => sum + item.amount, 0);
+  const earlierCovers = !partial && !!earlier && earlier + available >= total!;
   const parsed = leaseChangeSchema.safeParse({
     ...(partial ? { action: 'installment' } : {
       action: 'payment', surplus, acceptShortfall: waived ? true : undefined,
       refund: refundDue ? { method: refund.method, reference: refund.reference?.trim() || undefined } : undefined,
     }),
-    start, opening, version: base.version, paidAt,
-    lines: lines.map(({ choice, amount, reference }) => {
+    start, opening, version: base.version, paidAt: lines.length ? undefined : paymentIso(settlementTime),
+    lines: lines.map(({ choice, amount, reference, time }) => {
       const option = active.find((item) => item.id === choice);
-      return { method: option?.method ?? choice, optionId: option?.id, amount, reference };
+      return { method: option?.method ?? choice, optionId: option?.id, amount, reference, paidAt: paymentIso(time) };
     }),
   });
-  const blocked = stale || !parsed.success || (time !== '' && !paidAt) || (partial ? difference > 0 : !!amounts.error) || (surplus === 'carry' && !canForward);
+  const blocked = stale || !parsed.success || (partial ? difference > 0 : !!amounts.error) || (surplus === 'carry' && !canForward)
+    || timeErrors.some(Boolean) || !!settlementError || earlierCovers;
   function update(index: number, fields: Partial<ReturnType<typeof emptyLine>>) {
     setLines((previous) => previous.map((line, position) => position === index ? { ...line, ...fields } : line));
     if (fields.amount !== undefined) setAction(undefined);
@@ -93,7 +124,7 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
           {invoice && <p className="text-xs text-muted-foreground">{invoice.number}</p>}
           {advance && <p>Chỉ thu tiền phòng kỳ tới. Điện, nước và dịch vụ sẽ tính khi chốt kỳ.</p>}
           {advance && !!credit && <p>Dư kỳ trước {formatVND(credit)}</p>}
-          {!!prior && <p>Đã nhận {formatVND(prior)}</p>}
+          {!!prior && <p>Đã nhận {formatVND(prior)}{previousTime && ` · Lần cuối ${formatDateTime(previousTime)}`}</p>}
           {!!available && !advance && <p>
             Chi phí {formatVND(total!)}
             {!!depositUsed && ` · Trừ cọc ${formatVND(depositUsed)}`}
@@ -108,9 +139,13 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
             setAcceptShortfall(true);
           }}>Bỏ qua tiền lẻ còn lại</Button>}
         </div>
-        <FormField label="Thời điểm thanh toán (giờ Việt Nam)" hint="Để trống để dùng thời điểm ghi nhận.">
-          <Input type="datetime-local" value={time} onChange={(event) => setTime(event.target.value)} />
-        </FormField>
+        {!lines.length && (
+          <FormField label={refundDue ? 'Thời điểm hoàn tiền (giờ Việt Nam)' : 'Thời điểm tất toán (giờ Việt Nam)'}
+            hint="Để trống để dùng thời điểm ghi nhận." error={settlementError}>
+            <Input type="datetime-local" max={vnInput(now)} min={previousTime && vnInput(previousTime)}
+              value={settlementTime} onChange={(event) => setSettlementTime(event.target.value)} />
+          </FormField>
+        )}
         {refundDue && <div className="space-y-3 rounded-xl border p-3">
           <FormField label="Hoàn bằng">
             <NativeSelect className="w-full" value={refund.method}
@@ -129,7 +164,7 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
         {lines.map((line, index) => {
           const option = active.find((item) => item.id === line.choice);
           return (
-            <div key={index} className="space-y-3 rounded-xl border p-3">
+            <div key={index} role="group" aria-label={`Khoản thu ${index + 1}`} className="min-w-0 space-y-3 rounded-xl border p-3">
               <div className="flex items-center justify-between">
                 <b className="text-sm">Khoản thu {index + 1}</b>
                 {lines.length > 1 && <Button variant="ghost" size="icon" type="button" aria-label={`Bỏ khoản thu ${index + 1}`}
@@ -153,6 +188,10 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
                 <MoneyInput required value={moneyText(line.amount)}
                   onChange={(value) => update(index, { amount: moneyValue(value) ?? 0 })} />
               </FormField>
+              <FormField label="Thời điểm thanh toán (giờ Việt Nam)" hint="Để trống nếu vừa nhận tiền." error={timeErrors[index]}>
+                <Input type="datetime-local" max={vnInput(now)} min={previousTime && vnInput(previousTime)}
+                  value={line.time} onChange={(event) => update(index, { time: event.target.value })} />
+              </FormField>
               <FormField label="Mã giao dịch hoặc ghi chú">
                 <Input maxLength={160} value={line.reference} onChange={(event) => update(index, { reference: event.target.value })} />
               </FormField>
@@ -160,6 +199,7 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
           );
         })}
         {!!due && <>
+          {lines.length > 1 && <p className="text-sm text-primary">Mỗi khoản là một giao dịch riêng. Lịch sử sẽ sắp xếp theo thời điểm thanh toán.</p>}
           <p className="text-xs text-muted-foreground">Ghi chú dùng nội bộ. Không nhập số thẻ hoặc mã bảo mật.
             {!options.isLoading && !active.some((item) => item.account) && ' Để nhận chuyển khoản, chủ cần thêm tài khoản tại Phương thức thu.'}
           </p>
@@ -195,7 +235,7 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
             {surplus === 'return' && <p>Chỉ xác nhận sau khi đã trả khách {formatVND(difference)} tiền mặt.</p>}
           </>}
           {!partial && <div className="flex justify-between gap-2 font-semibold text-primary">Thực thu lần này <span>{formatVND(amounts.received)}</span></div>}
-          {!partial && <FormError message={amounts.error} />}
+          {!partial && <FormError message={amounts.error ?? (earlierCovers ? EARLIER_RECEIPTS_ERROR : null)} />}
           {!parsed.success && lines.every((line) => line.choice) && <FormError message={parsed.error.issues[0]?.message} />}
         </div>}
         {stale && !save.isPending && <FormError message="Hợp đồng vừa thay đổi. Hãy đóng và kiểm tra lại." />}

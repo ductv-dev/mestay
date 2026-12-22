@@ -73,6 +73,20 @@ it('chỉ in tài khoản được chọn, trừ dư kỳ trước và phân bi�
   expect(receipt.text).not.toMatch(/001234|PRIVATE/);
 });
 
+it('biên nhận nhiều giao dịch hiện giờ Việt Nam và không lặp khoản đã thu', () => {
+  const first = { method: 'cash' as const, amount: 3_000_000, reference: 'PRIVATE' };
+  const receipt = invoiceContent({
+    ...period, paidAt: '2026-09-30T17:01:00.000Z',
+    installments: [{ paidAt: '2026-09-30T16:59:00.000Z', collectedBy: 'PRIVATE', advance: false,
+      received: first.amount, lines: [first] }],
+    collection: { lines: [first, { method: 'transfer', amount: 360_000 }], received: 3_360_000, returned: 0, retained: 0, forwarded: 0 },
+  }, 'vi');
+  expect(receipt.note).toContain('3.000.000 VND (23:59 30/09/2026)');
+  expect(receipt.note).toContain('360.000 VND (00:01 01/10/2026)');
+  expect(receipt.note.match(/3\.000\.000/g)).toHaveLength(1);
+  expect(receipt.text).not.toContain('PRIVATE');
+});
+
 it('đổi ảnh data URL sang file để chia sẻ', async () => {
   const file = dataUrlFile(`data:image/png;base64,${btoa('PNG\u0001\u00ff')}`, 'MS-0123-vi.png');
   expect(file.name).toBe('MS-0123-vi.png');

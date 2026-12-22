@@ -3,8 +3,8 @@ import {
   type AuditChanges, type Database, type DbExecutor,
 } from '@mestay/db';
 import {
-  availableCredit, collectionAmounts, diffDays, installmentTotal, paymentHistory, lastBillingDay, leaseBill, leaseDueDate, leaseSchedule, nextLeaseBill, periodPrices, todayIso,
-  type LeaseDates, type PaymentOption,
+  availableCredit, collectionAmounts, diffDays, EARLIER_RECEIPTS_ERROR, installmentTotal, paymentHistory, lastBillingDay, leaseBill, leaseDueDate, leaseSchedule, nextLeaseBill, periodPrices, todayIso,
+  type Installment, type LeaseDates, type PaymentLine, type PaymentOption,
   type InvoiceHeader, type LeasePayment, type LeasePaymentsQuery,
   type LeaseChange, type LeaseContact, type LeaseDetail, type LeaseInput, type LeasePrices, type LeaseSummary,
 } from '@mestay/shared';
@@ -17,12 +17,11 @@ import type { TenantUser } from '../common/request-user';
 import { DB } from '../db/db.module';
 import { linkDocuments, residentsForUpdate, retireBookingImages, visibleResidents, withoutDocuments } from '../images/links';
 import { ImageCleanup } from '../images/image-cleanup.service';
+import { installmentsSum, periodDueDate as due, unsettledPeriod } from './lease-period.sql';
 import { readPaymentOptions } from './payment-options.service';
 
 type Period = typeof leasePeriods.$inferSelect;
 const hasReceipts = (period: Period) => !!period.paidAt || !!period.installments?.length;
-const installmentsSum = sql`coalesce((select sum((receipt->>'received')::numeric)
-  from jsonb_array_elements(${leasePeriods.installments}) receipt), 0)`;
 type Scope = { bookingId: string; propertyId: string; tenantId: string };
 type PeriodChange = Extract<LeaseChange, { start: string }>;
 type InvoiceNames = Pick<InvoiceHeader, 'guestName' | 'roomName' | 'propertyName'>;
@@ -173,50 +172,69 @@ function periodValues(
     return { confirmedAt: new Date() };
   }
   if (change.action === 'payment' || change.action === 'installment') {
-    const paidAt = change.paidAt ? new Date(change.paidAt) : new Date();
-    const previous = period.installments?.at(-1);
-    if (paidAt.getTime() > Date.now() || (previous && paidAt < new Date(previous.paidAt))) {
-      throw new BadRequestException('Thời gian thu phải từ lần thu gần nhất đến hiện tại');
-    }
     if (period.total !== null && !period.confirmedAt) throw new BadRequestException('Chỉ thu tiền sau khi khách xác nhận hóa đơn');
-    const lines = change.lines.map((line) => {
-      if (!line.optionId && line.method !== 'transfer') return line;
-      const option = options.find((item) => item.id === line.optionId && item.method === line.method);
-      if (!option || (line.method === 'transfer' && !option.account)) {
-        throw new BadRequestException('Phương thức hoặc tài khoản nhận không còn dùng được tại tòa này');
+    const now = new Date();
+    const previous = period.installments?.at(-1);
+    const earliest = previous && new Date(previous.paidAt);
+    function paymentTime(iso?: string) {
+      // Ứng dụng cũ gửi thời điểm chung. Hoàn tiền và tất toán không thu thêm cũng dùng mốc này.
+      const time = iso ? new Date(iso) : now;
+      if (!Number.isFinite(time.getTime()) || time > now || (earliest && time < earliest)) {
+        throw new BadRequestException('Thời gian thu phải từ lần thu gần nhất đến hiện tại');
       }
-      return { ...line, label: option.label, account: option.account };
-    });
+      return time.toISOString();
+    }
+    const advance = period.total === null;
+    const receipts = change.lines.map(({ paidAt, ...input }): Installment => {
+      let line: PaymentLine = input;
+      if (input.optionId || input.method === 'transfer') {
+        const option = options.find((item) => item.id === input.optionId && item.method === input.method);
+        if (!option || (input.method === 'transfer' && !option.account)) {
+          throw new BadRequestException('Phương thức hoặc tài khoản nhận không còn dùng được tại tòa này');
+        }
+        line = { ...input, label: option.label, account: option.account };
+      }
+      return {
+        paidAt: paymentTime(paidAt ?? change.paidAt), lines: [line], received: line.amount,
+        collectedBy: user.fullName, advance,
+      };
+    }).sort((a, b) => a.paidAt.localeCompare(b.paidAt));
+    const existing = period.installments ?? [];
     const prior = installmentTotal(period);
     const credit = availableCredit(period) + prior;
     if (change.action === 'installment') {
-      const advance = period.total === null;
       if (advance && (!period.rentStart || period.opening || leaseDueDate(period) <= todayIso())) {
         throw new BadRequestException('Chỉ thu trước tiền phòng của kỳ sắp tới. Kỳ đã đến hạn cần lập hóa đơn.');
       }
       const prices = periodPrices(pricesOf(period), { ...period, rentPeriod: rentDates(period) });
       const limit = (period.total ?? prices.rent - prices.discount) - credit;
-      const received = lines.reduce((sum, line) => sum + line.amount, 0);
+      const received = installmentTotal({ installments: receipts });
       if (!Number.isSafeInteger(received) || received <= 0 || received > limit || (!advance && received === limit)) {
         throw new BadRequestException(advance ? 'Vượt tiền phòng còn lại của kỳ này' : 'Kiểm tra lại số còn thiếu để tất toán');
       }
-      return { installments: [...(period.installments ?? []), {
-        lines, received, advance, paidAt: paidAt.toISOString(), collectedBy: user.fullName,
-      }] };
+      return { installments: [...existing, ...receipts] };
     }
     const refundDue = final && credit > period.total!;
     if (refundDue !== !!change.refund || (refundDue && change.surplus && change.surplus !== 'return')) {
       throw new BadRequestException('Kiểm tra số tiền và phương thức hoàn lại cho khách');
     }
+    const lines = receipts.flatMap((item) => item.lines);
     const { received, returned, retained, forwarded, waived, error } = collectionAmounts(
       period.total!, credit, lines, refundDue ? 'return' : change.surplus,
       { acceptShortfall: change.acceptShortfall, prior, depositCharge: period.depositCharge },
     );
     if (error) throw new BadRequestException(error);
     if (change.acceptShortfall && !waived) throw new BadRequestException('Không có tiền lẻ cần bỏ qua.');
-    const allLines = [...(period.installments ?? []).flatMap((item) => item.lines), ...lines];
+    // Các giao dịch trước lần tất toán lưu như thu một phần nên phải còn thiếu tiền.
+    // Nếu không, lần tất toán chỉ còn tiền thừa và lịch sử ghi số âm.
+    const earlier = installmentTotal({ installments: receipts.slice(0, -1) });
+    if (earlier && earlier + credit >= period.total!) throw new BadRequestException(EARLIER_RECEIPTS_ERROR);
+    // Chỉ giao dịch cuối tất toán. Các khoản trước có thể đối soát và hoàn tác riêng.
+    const paidAt = new Date(receipts.at(-1)?.paidAt ?? paymentTime(change.paidAt));
+    const allLines = [...existing.flatMap((item) => item.lines), ...lines];
     const single = allLines.length === 1 ? allLines[0] : null;
     return {
+      ...(receipts.length > 1 ? { installments: [...existing, ...receipts.slice(0, -1)] } : {}),
       paidAt, paymentMethod: single?.method ?? null, paymentReference: single?.reference || null,
       collectedBy: user.fullName, collection: { lines: allLines, received: received + prior, returned, forwarded, retained,
         ...(waived ? { waived } : {}),
@@ -303,15 +321,13 @@ export class LeasesService {
 
   async list(user: TenantUser): Promise<LeaseSummary[]> {
     const scope = await this.access.propertyScope(user);
-    const due = sql`case when ${leasePeriods.opening} then ${leasePeriods.start} else ${leasePeriods.end} - 1 end`;
     return this.db.select({
       id: bookings.id, propertyId: bookings.propertyId, propertyName: properties.name,
       roomId: bookings.roomId, roomName: rooms.name,
       guestName: sql<string>`coalesce(${bookings.guestName}, '')`,
       guestPhone: sql<string>`coalesce(${bookings.guestPhone}, '')`,
       checkIn: bookings.checkIn, checkOut: bookings.checkOut, rent: leases.rent,
-      firstUnsettled: sql<string | null>`min(${due}) filter (where ${leasePeriods.paidAt} is null
-        and (${leasePeriods.total} is null or ${leasePeriods.total} > ${leasePeriods.credit} + ${leasePeriods.depositUsed} + ${installmentsSum}))::text`,
+      firstUnsettled: sql<string | null>`min(${due}) filter (where ${unsettledPeriod})::text`,
       nextDue: sql<string | null>`min(${due}) filter (where ${leasePeriods.total} is null)::text`,
       dueCount: sql<number>`count(*) filter (where ${leasePeriods.total} is null and ${due} <= ${todayIso()})::int`,
       pendingCount: sql<number>`count(${leasePeriods.total}) filter (where ${leasePeriods.paidAt} is null and ${leasePeriods.confirmedAt} is null)::int`,

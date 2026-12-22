@@ -68,14 +68,15 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
 
   async function confirmAction(period: LeasePeriod, action: 'confirm' | 'undoPayment') {
     const undo = action === 'undoPayment';
-    const amount = paymentHistory(period).at(-1)?.collection?.received ?? Math.max(0, remainingBalance(period));
+    const last = paymentHistory(period).at(-1);
+    const amount = last?.collection?.received ?? Math.max(0, remainingBalance(period));
     const summary = `${period.invoice?.number} · ${formatBillingPeriod(period.start, period.end)} · ${formatVND(amount)}`;
     const creditWarning = period.collection?.forwarded
       ? ' Tiền dư sẽ được rút khỏi kỳ sau. Nếu đã lập hóa đơn kỳ sau, cần gửi lại cho khách xác nhận.' : '';
     const result = await confirm({
       title: undo ? 'Hoàn tác lần thanh toán cuối?' : 'Khách đã đồng ý với hóa đơn này?',
       description: undo
-        ? `${summary}. Khoản thu sẽ được gỡ khỏi đối soát.${creditWarning} Nếu đã nhận tiền, hãy ghi nhận lại sau khi sửa. Đối soát sẽ tính theo ngày ghi nhận mới.`
+        ? `${summary}${last ? ' · ' + formatDateTime(last.paidAt) : ''}. Chỉ lần thanh toán cuối sẽ được gỡ khỏi đối soát.${creditWarning} Nếu đã nhận tiền, hãy ghi nhận lại đúng thời điểm thực thu sau khi sửa.`
         : summary,
       confirmText: undo ? 'Hoàn tác lần cuối' : 'Chốt hóa đơn', destructive: undo,
     });

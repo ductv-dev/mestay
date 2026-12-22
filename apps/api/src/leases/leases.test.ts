@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import type { LeaseChange, LeasePrices } from '@mestay/shared';
+import { EARLIER_RECEIPTS_ERROR, leaseChangeSchema, paymentHistory, type LeaseChange, type LeasePrices } from '@mestay/shared';
 import { describe, expect, it, vi } from 'vitest';
 import type { TenantUser } from '../common/request-user';
 import { LeasesService } from './leases.service';
@@ -43,6 +43,94 @@ function setup() {
 }
 
 describe('Hợp đồng thuê tháng', () => {
+  it('xếp từng giao dịch trong một lần tất toán theo giờ nhận, hoàn tác riêng khoản cuối', async () => {
+    const { service, tx, periods, audit } = setup();
+    const period = periods[0]!;
+    Object.assign(period, { confirmedAt: new Date(), total: 3_430_800 });
+    const key = { version: 3, start: period.start };
+    const earlier = '2020-02-29T16:59:00.000Z';
+    const later = '2020-02-29T17:01:00.000Z';
+    await service.change(user, 'booking', leaseChangeSchema.parse({
+      ...key, action: 'payment', acceptShortfall: true, lines: [
+        { method: 'card', amount: 430_000, paidAt: later, reference: 'GD2' },
+        { method: 'cash', amount: 3_000_000, paidAt: earlier, reference: 'GD1' },
+      ],
+    }));
+    const saved = tx.set.mock.calls[0]![0];
+    expect(saved.paidAt).toEqual(new Date(later));
+    expect(saved.collection).toMatchObject({ received: 3_430_000, waived: 800 });
+    const history = paymentHistory({ ...saved, paidAt: saved.paidAt.toISOString(), total: period.total });
+    expect(history).toMatchObject([
+      { stage: 'partial', paidAt: earlier, collection: { received: 3_000_000, lines: [{ reference: 'GD1' }] } },
+      { stage: 'final', paidAt: later, collection: { received: 430_000, lines: [{ reference: 'GD2' }] } },
+    ]);
+    expect(audit.log).toHaveBeenCalledTimes(1);
+    Object.assign(period, saved);
+    tx.set.mockClear();
+    await service.change(user, 'booking', { ...key, action: 'undoPayment' });
+    Object.assign(period, tx.set.mock.calls[0]![0]);
+    expect(period).toMatchObject({ paidAt: null, collection: null, installments: [{ paidAt: earlier, received: 3_000_000 }] });
+  });
+
+  it('không cho các giao dịch trước lần tất toán đã đủ tiền, trả tiền dư từ giao dịch cuối', async () => {
+    const { service, tx, periods } = setup();
+    const period = periods[0]!;
+    Object.assign(period, { confirmedAt: new Date(), total: 3_000_000 });
+    const pay = (cashAt: string, cardAt: string) => service.change(user, 'booking', leaseChangeSchema.parse({
+      version: 3, start: period.start, action: 'payment', surplus: 'return', lines: [
+        { method: 'cash', amount: 3_000_000, paidAt: cashAt },
+        { method: 'card', amount: 200_000, paidAt: cardAt },
+      ],
+    }));
+    const first = '2020-02-29T16:59:00.000Z';
+    const second = '2020-02-29T17:01:00.000Z';
+    // Tiền mặt trước đã đủ hóa đơn, khoản thẻ sau chỉ là tiền thừa.
+    await expect(pay(first, second)).rejects.toThrow(EARLIER_RECEIPTS_ERROR);
+    expect(tx.set).not.toHaveBeenCalled();
+    await pay(second, first);
+    const saved = tx.set.mock.calls[0]![0];
+    expect(saved.collection).toMatchObject({ received: 3_000_000, returned: 200_000 });
+    expect(paymentHistory({ ...saved, paidAt: saved.paidAt.toISOString(), total: period.total })).toMatchObject([
+      { stage: 'partial', paidAt: first, collection: { received: 200_000 } },
+      { stage: 'final', paidAt: second, collection: { received: 2_800_000, returned: 200_000 } },
+    ]);
+  });
+
+  it('giữ từng giao dịch thu một phần kể cả cùng phút, không lưu dở khi một mốc giờ sai', async () => {
+    const { service, tx, periods } = setup();
+    const period = periods[0]!;
+    const paidAt = '2020-02-10T04:30:00.000Z';
+    Object.assign(period, { ...prices, confirmedAt: new Date(), installments: [
+      { paidAt, received: 100_000, advance: false, lines: [{ method: 'cash', amount: 100_000 }] },
+    ] });
+    const receive = (time: string) => service.change(user, 'booking', {
+      action: 'installment', version: 3, start: period.start, paidAt,
+      lines: [{ method: 'cash', amount: 250_000 }, { method: 'card', amount: 500_000, paidAt: time }],
+    });
+    await expect(receive('2099-01-01T00:00:00Z')).rejects.toThrow('Thời gian');
+    await expect(receive('2020-02-10T04:29:00Z')).rejects.toThrow('Thời gian');
+    expect(tx.set).not.toHaveBeenCalled();
+    await receive(paidAt);
+    expect(tx.set.mock.calls[0]![0].installments).toMatchObject([
+      { received: 100_000 }, { paidAt, received: 250_000 }, { paidAt, received: 500_000 },
+    ]);
+  });
+
+  it('ghi nhận từng giao dịch thu trước theo giờ riêng', async () => {
+    const { service, tx, periods } = setup();
+    const period = periods[1]!;
+    Object.assign(period, prices, { end: '2099-03-31', rentStart: '2099-03-31', rentEnd: '2099-04-30', rentFullEnd: '2099-04-30' });
+    const first = '2020-01-10T02:00:00.000Z';
+    const second = '2020-01-12T06:30:00.000Z';
+    await service.change(user, 'booking', {
+      action: 'installment', version: 3, start: period.start,
+      lines: [{ method: 'cash', amount: 200_000, paidAt: first }, { method: 'card', amount: 300_000, paidAt: second }],
+    });
+    expect(tx.set.mock.calls[0]![0].installments).toMatchObject([
+      { advance: true, paidAt: first, received: 200_000 }, { advance: true, paidAt: second, received: 300_000 },
+    ]);
+  });
+
   it('thu trước tiền phòng tối đa sau giảm giá, không chốt điện hay đặt trạng thái đã thu', async () => {
     const { service, tx, periods } = setup();
     const period = periods[1]!;

@@ -245,6 +245,8 @@ export interface CalendarBooking {
   hasConflict: boolean;
   /** Còn kênh chưa khóa lịch. */
   pendingClosures: number;
+  /** Kỳ thuê tháng sớm nhất cần lập hóa đơn, xác nhận hoặc thu thêm. */
+  leaseReminder: { date: string; stage: 'billing' | 'confirmation' | 'payment' } | null;
 }
 
 export interface CalendarResponse {
@@ -285,7 +287,8 @@ export interface PaymentOption extends PaymentOptionInput {
   id: string;
 }
 
-export interface PaymentLine extends PaymentLineInput {
+/** Thời điểm thực nhận được lưu trên giao dịch (Installment hoặc lần tất toán). */
+export interface PaymentLine extends Omit<PaymentLineInput, 'paidAt'> {
   label?: string;
   account?: PaymentOptionInput['account'];
 }

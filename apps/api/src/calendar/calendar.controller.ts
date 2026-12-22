@@ -5,6 +5,7 @@ import {
   eq,
   isNotNull,
   isNull,
+  leasePeriods,
   lte,
   properties,
   rooms,
@@ -15,6 +16,7 @@ import {
 } from '@mestay/db';
 import {
   dateRangeQuerySchema,
+  type CalendarBooking,
   type CalendarProperty,
   type CalendarResponse,
   type DateRangeQuery,
@@ -27,6 +29,7 @@ import { TenantUserParam } from '../common/decorators';
 import type { TenantUser } from '../common/request-user';
 import { ZodPipe } from '../common/zod.pipe';
 import { DB } from '../db/db.module';
+import { periodDueDate, unsettledPeriod } from '../leases/lease-period.sql';
 
 /** Dữ liệu cho màn hình lịch tổng (phòng × ngày). */
 @Controller('calendar')
@@ -99,6 +102,18 @@ export class CalendarController {
       select count(*)::int from "booking_channel_closures" c
       where c."booking_id" = "bookings"."id" and c."closed_at" is null
     )`;
+    // Chỉ lấy mốc cần xử lý đầu tiên của hợp đồng trên lịch, kể cả kỳ cũ trước ngày đang xem.
+    const leaseReminder = sql<CalendarBooking['leaseReminder']>`case when ${bookings.kind} = 'monthly' then (
+      select json_build_object('date', ${periodDueDate}, 'stage',
+        case when ${leasePeriods.total} is null then 'billing'
+             when ${leasePeriods.confirmedAt} is null then 'confirmation' else 'payment' end)
+      from ${leasePeriods}
+      where ${leasePeriods.tenantId} = ${user.tenantId}
+        and ${leasePeriods.propertyId} = ${bookings.propertyId}
+        and ${leasePeriods.bookingId} = ${bookings.id}
+        and ${unsettledPeriod}
+      order by ${periodDueDate}, ${leasePeriods.opening} desc limit 1
+    ) end`;
 
     const bookingRows = await this.db
       .select({
@@ -111,6 +126,7 @@ export class CalendarController {
         guestName: bookings.guestName,
         hasConflict: sql<boolean>`${bookings.id} in (${conflicted})`,
         pendingClosures,
+        leaseReminder,
       })
       .from(bookings)
       .innerJoin(rooms, and(eq(rooms.id, bookings.roomId), eq(rooms.tenantId, user.tenantId), eq(rooms.isActive, true)))

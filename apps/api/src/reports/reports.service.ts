@@ -28,6 +28,7 @@ import { AccessService } from '../common/access.service';
 import type { TenantUser } from '../common/request-user';
 import { BookingsService, occupying, toBooking } from '../bookings/bookings.service';
 import { DB } from '../db/db.module';
+import { periodDueDate as dueDate } from '../leases/lease-period.sql';
 
 @Injectable()
 export class ReportsService {
@@ -191,7 +192,6 @@ export class ReportsService {
       ));
     const reminders = stays.flatMap((stay) =>
       stayReminders(date, stay, readOnly.has(stay.propertyId) ? [] : stay.residents));
-    const dueDate = sql`case when ${leasePeriods.opening} then ${leasePeriods.start} else ${leasePeriods.end} - 1 end`;
     const due = await this.db
       .select({ ...location, bookingId: bookings.id, date: sql<string>`(${dueDate})::text`,
         total: leasePeriods.total, installments: leasePeriods.installments,

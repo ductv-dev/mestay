@@ -1,5 +1,5 @@
 import {
-  availableCredit, installmentTotal, lastBillingDay, leaseBill, PAYMENT_LABELS, type InvoiceLanguage, type LeasePeriod, type PaymentMethod,
+  availableCredit, installmentTotal, lastBillingDay, leaseBill, paymentHistory, PAYMENT_LABELS, todayIso, type InvoiceLanguage, type LeasePeriod, type PaymentMethod,
   type PaymentOption,
 } from '@mestay/shared';
 
@@ -161,7 +161,15 @@ export function invoiceContent(period: LeasePeriod, language: InvoiceLanguage, a
     : !period.confirmedAt ? [labels.request] : due ? [labels.confirmed] : [];
   if (extras?.note) notes.unshift(extras.note);
   if (paidAt && collection) {
-    for (const line of collection.lines) notes.push(`${labels.methods[line.method]} ${number(line.amount)} VND`);
+    const history = paymentHistory(period);
+    const clock = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    for (const receipt of history) {
+      const time = new Date(receipt.paidAt);
+      const when = history.length > 1 ? ` (${clock.format(time)} ${date(todayIso(undefined, time))})` : '';
+      for (const line of receipt.collection?.lines ?? []) {
+        notes.push(`${labels.methods[line.method]} ${number(line.amount)} VND${when}`);
+      }
+    }
     // Mã giao dịch hoàn tiền chỉ dùng nội bộ, không in cho khách.
     if (collection.returned) {
       notes.push(collection.refund

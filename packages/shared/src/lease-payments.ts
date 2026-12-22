@@ -37,6 +37,9 @@ export function paymentHistory(period: LeaseSettlement & {
   }];
 }
 
+/** Tất toán bằng nhiều giao dịch: các giao dịch trước giao dịch muộn nhất phải còn thiếu tiền. */
+export const EARLIER_RECEIPTS_ERROR = 'Các khoản thu trước khoản muộn nhất đã đủ tiền. Bỏ khoản thừa hoặc sửa thời điểm thanh toán.';
+
 export const MAX_RETAINED = 10_000;
 export const MAX_WAIVED = 999;
 export type SurplusAction = Extract<LeaseChange, { action: 'payment' }>['surplus'];

@@ -1,5 +1,7 @@
 import { addDays, diffDays, isValidIsoDate, type CalendarBooking } from '@mestay/shared';
-import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, LockKeyhole, Plus } from 'lucide-react';
+import {
+  CalendarClock, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, CircleAlert, ClockAlert, LockKeyhole, Plus, Wallet,
+} from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { BookingDialog, type BookingDefaults } from '@/components/BookingDialog';
 import { LeaseEditor } from '@/components/LeaseForms';
@@ -12,7 +14,7 @@ import { ButtonGroup } from '@/components/ui/button-group';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { bookingPhase, calendarRange, dailyOccupancy } from '@/lib/calendar';
+import { bookingPhase, calendarRange, dailyOccupancy, leaseNotice, type LeaseNotice } from '@/lib/calendar';
 import { formatDate, formatPercent, formatShortDate, isWeekend, weekday } from '@/lib/format';
 import { useCalendar, useProperties } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
@@ -64,6 +66,15 @@ export function CalendarPage() {
     const roomIds = data?.properties.flatMap((property) => property.rooms.map((room) => room.id)) ?? [];
     return dailyOccupancy(dates, roomIds, byRoom);
   }, [data, dates, byRoom]);
+
+  const notices = useMemo(() => {
+    const result = new Map<string, LeaseNotice>();
+    for (const booking of data?.bookings ?? []) {
+      const notice = leaseNotice(booking, today);
+      if (notice && booking.checkOut >= from) result.set(booking.id, notice);
+    }
+    return result;
+  }, [data, today, from]);
 
   const step = isMobile ? 3 : 7;
 
@@ -139,6 +150,17 @@ export function CalendarPage() {
           <NativeSelectOption value={31}>31 ngày</NativeSelectOption>
         </NativeSelect>
       </div>
+
+      {!error && notices.size > 0 && (
+        <div className="grid shrink-0 grid-cols-2 items-center gap-x-2 gap-y-1 text-[11px] min-[360px]:flex min-[380px]:gap-x-3 font-medium text-muted-foreground sm:gap-x-5 sm:text-xs"
+          aria-label="Nhắc hạn thuê tháng" role="group">
+          {Object.values(noticeStyles).map(({ icon: Icon, label, accent }) => (
+            <span key={label} className="inline-flex items-center gap-1">
+              <Icon className={cn('size-4 rounded-[4px] p-0.5 text-white', accent)} aria-hidden />{label}
+            </span>
+          ))}
+        </div>
+      )}
 
       {error ? (
         <ErrorBlock error={error} />
@@ -216,6 +238,7 @@ export function CalendarPage() {
                         <BookingBar
                           key={b.id}
                           booking={b}
+                          notice={notices.get(b.id)}
                           today={today}
                           from={from}
                           days={dates.length}
@@ -280,8 +303,28 @@ const barStyles = {
   block: 'border border-border bg-[repeating-linear-gradient(45deg,var(--muted),var(--muted)_5px,var(--card)_5px,var(--card)_10px)] text-foreground/60 font-medium',
 };
 
+const noticeStyles = {
+  expiring: {
+    label: 'Sắp hết hạn', icon: CalendarClock, accent: 'bg-violet-700',
+    bar: 'bg-violet-100 text-violet-950 ring-violet-300',
+  },
+  due: {
+    label: 'Đến kỳ', icon: Wallet, accent: 'bg-amber-700',
+    bar: 'bg-amber-100 text-amber-950 ring-amber-400',
+  },
+  late: {
+    label: 'Trễ 1–6 ngày', icon: ClockAlert, accent: 'bg-orange-700',
+    bar: 'bg-orange-200 text-orange-950 ring-orange-400',
+  },
+  overdue: {
+    label: 'Trễ ≥7 ngày', icon: CircleAlert, accent: 'bg-red-700',
+    bar: 'bg-red-100 text-red-950 ring-red-400',
+  },
+} satisfies Record<LeaseNotice['tone'], { label: string; icon: typeof CalendarClock; accent: string; bar: string }>;
+
 function BookingBar({
   booking,
+  notice,
   today,
   from,
   days,
@@ -290,6 +333,7 @@ function BookingBar({
   onClick,
 }: {
   booking: CalendarBooking;
+  notice?: LeaseNotice;
   today: string;
   from: string;
   days: number;
@@ -303,14 +347,18 @@ function BookingBar({
   if (end <= 0 || start >= days) return null;
   const phase = bookingPhase(booking, today);
   const monthly = booking.kind === 'monthly';
+  const style = notice && noticeStyles[notice.tone];
+  const LeaseIcon = style?.icon ?? CalendarRange;
   const channel = booking.kind === 'reservation' ? booking.channel : null;
   const label = monthly ? booking.guestName
     : phase === 'block' ? 'Khóa phòng' : booking.guestName || channel?.name || 'Đặt phòng';
   const width = (end - start) * cell - 2;
   const compact = width < 96;
+  const showNote = notice && width >= 76;
   const description = [
     monthly && 'Thuê tháng',
     label,
+    notice?.text,
     channel?.name,
     `${booking.checkIn} → ${booking.checkOut}`,
     phase === 'past' && 'Đã qua ngày trả phòng',
@@ -327,7 +375,7 @@ function BookingBar({
       title={description}
       className={cn(
         'absolute top-1.5 bottom-1.5 z-[5] flex items-center overflow-clip rounded-md text-left text-[13px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary',
-        barStyles[phase],
+        style ? ['font-semibold ring-1 ring-inset', style.bar] : barStyles[phase],
         booking.hasConflict && 'shadow-none ring-2 ring-inset ring-red-500',
       )}
       style={{ left: offset + start * cell + 1, width }}
@@ -336,23 +384,33 @@ function BookingBar({
         className={cn(
           'sticky flex min-w-0 items-center',
           compact ? 'w-full flex-col gap-0.5 px-0.5 text-xs leading-4' : 'gap-1.5 px-2 max-md:max-w-[calc(100vw-6rem)]',
+          showNote && compact && 'gap-0 leading-[14px]',
         )}
         style={{ left: offset }}
       >
-        <span className={cn(
+        {!(showNote && compact) && <span className={cn(
           'relative grid shrink-0 place-items-center',
           (channel || monthly) && 'size-5 rounded-[5px]',
           channel && 'bg-white',
-          monthly && 'bg-teal-50 text-teal-800 ring-1 ring-inset ring-teal-700/20',
+          monthly && (style ? ['text-white', style.accent] : 'bg-teal-50 text-teal-800 ring-1 ring-inset ring-teal-700/20'),
         )}>
-          {monthly && <CalendarRange size={15} strokeWidth={2.25} aria-hidden />}
+          {monthly && <LeaseIcon size={15} strokeWidth={2.25} aria-hidden />}
           {channel && <ChannelIcon channel={channel} size={15} />}
           {phase === 'block' && <LockKeyhole size={14} aria-hidden />}
           {booking.pendingClosures > 0 && (
             <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-amber-500 ring-1 ring-white" />
           )}
-        </span>
-        {width >= 40 && <span className="min-w-0 max-w-full truncate">{label}</span>}
+        </span>}
+        {width >= 40 && (
+          <span className="min-w-0 max-w-full">
+            <span className="block truncate">{label}</span>
+            {showNote && (
+              <span className="block truncate text-[11px] leading-4 font-medium">
+                {width < 150 || (width < 210 && notice.text.length > 23) ? notice.short : notice.text}
+              </span>
+            )}
+          </span>
+        )}
       </span>
     </button>
   );

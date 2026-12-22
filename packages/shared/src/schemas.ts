@@ -372,6 +372,7 @@ export const paymentOptionSchema = z.strictObject({
 export type PaymentOptionInput = z.infer<typeof paymentOptionSchema>;
 const paymentLineSchema = z.strictObject({
   method: paymentMethod,
+  paidAt: z.iso.datetime({ error: 'Thời điểm thanh toán không hợp lệ' }).optional(),
   optionId: z.uuid().optional(),
   amount: money.positive('Nhập số tiền cho từng phương thức').max(99_999_999_999_999, 'Số tiền quá lớn'),
   reference: z.string().trim().max(160, 'Mã giao dịch hoặc ghi chú tối đa 160 ký tự').optional(),
