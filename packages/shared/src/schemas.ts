@@ -418,6 +418,8 @@ export const leaseChangeSchema = z.discriminatedUnion('action', [
     language: z.enum(INVOICE_LANGUAGES, { error: 'Chọn ngôn ngữ hóa đơn' }),
   }),
   z.strictObject({ action: z.literal('confirm'), version, ...invoiceKey }),
+  // Xóa hóa đơn đã lập nhưng chưa thu: kỳ quay về chưa lập hóa đơn.
+  z.strictObject({ action: z.literal('unbill'), version, ...invoiceKey }),
   z.strictObject({
     action: z.literal('installment'), version, ...invoiceKey,
     paidAt: z.iso.datetime().optional(),

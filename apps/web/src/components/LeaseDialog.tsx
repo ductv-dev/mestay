@@ -1,5 +1,5 @@
 import { diffDays, installmentTotal, leaseDueDate, paymentHistory, paymentTone, remainingBalance, paymentEntries, PAYMENT_LABELS, type LeaseDetail, type LeasePeriod } from '@mestay/shared';
-import { CalendarPlus, Check, FileText, MessageSquareText, Pencil, Zap } from 'lucide-react';
+import { CalendarPlus, Check, FileText, MessageSquareText, Pencil, Trash2, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ActionButton } from '@/components/common/action-button';
@@ -83,6 +83,23 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
     if (result === null) return;
     save.mutate({ id, body: { action, version, start: period.start, opening: period.opening } }, {
       onSuccess: () => toast.success(undo ? 'Đã hoàn tác lần thanh toán cuối' : 'Đã ghi nhận khách xác nhận'),
+    });
+  }
+
+  async function removeInvoice(period: LeasePeriod) {
+    const advance = installmentTotal(period);
+    const result = await confirm({
+      title: 'Xóa hóa đơn này?',
+      description: `${period.invoice?.number} · ${formatBillingPeriod(period.start, period.end)} · ${formatVND(period.total!)}. `
+        + 'Kỳ sẽ quay về chưa lập hóa đơn: bỏ chỉ số điện cuối kỳ, tổng tiền và mã hóa đơn.'
+        + (period.sentAt ? ' Hóa đơn đã gửi khách sẽ không còn hiệu lực, hãy báo khách bỏ qua.' : '')
+        + (advance ? ` Giữ ${formatVND(advance)} khách đã trả trước.` : '')
+        + ' Nhật ký vẫn lưu bản cũ.',
+      confirmText: 'Xóa hóa đơn', destructive: true,
+    });
+    if (result === null) return;
+    save.mutate({ id, body: { action: 'unbill', version, start: period.start } }, {
+      onSuccess: () => toast.success('Đã xóa hóa đơn. Kỳ quay về chưa lập hóa đơn.'),
     });
   }
 
@@ -214,6 +231,12 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
             )}
             {total === null && (
               <Button variant="outline" size="lg" onClick={() => setEditor({ start, opening, mode: 'prices' })}>Đặt giá kỳ này</Button>
+            )}
+            {/* Chỉ kỳ đã lập gần nhất, chưa thu sau khi lập. Hóa đơn nhận phòng dùng Sửa hóa đơn. */}
+            {!opening && period === lastBilled && !hasPartial && (
+              <Button variant="ghost" size="lg" className="text-destructive" disabled={busy} onClick={() => removeInvoice(period)}>
+                <Trash2 /> Xóa hóa đơn
+              </Button>
             )}
           </>}
         </div>

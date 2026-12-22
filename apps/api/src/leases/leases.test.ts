@@ -96,6 +96,47 @@ describe('Hợp đồng thuê tháng', () => {
     ]);
   });
 
+  it('xóa hóa đơn đã lập chưa thu về trạng thái chưa lập, giữ tiền trả trước và ghi nhật ký', async () => {
+    const { service, tx, periods, audit } = setup();
+    const period = periods[0]!;
+    const advance = { paidAt: '2020-02-01T03:00:00.000Z', collectedBy: 'Lễ tân', advance: true, received: 500_000,
+      lines: [{ method: 'cash', amount: 500_000 }] };
+    Object.assign(period, prices, {
+      people: 2, invoice: { number: 'MS-1-3', issuedOn: '2020-02-29' }, invoiceLanguage: 'vi',
+      sentAt: new Date(), confirmedAt: new Date(), installments: [advance],
+    });
+    await service.change(user, 'booking', leaseChangeSchema.parse({ action: 'unbill', version: 3, start: period.start }));
+    const saved = tx.set.mock.calls[0]![0];
+    expect(saved).toEqual({
+      startMeter: null, endMeter: null, total: null, depositUsed: 0, extras: null,
+      invoice: null, invoiceLanguage: null, sentAt: null, confirmedAt: null,
+    });
+    expect(audit.log).toHaveBeenCalledWith(tx, user, expect.objectContaining({
+      action: 'update', changes: expect.objectContaining({ total: expect.anything(), endMeter: expect.anything() }),
+      snapshot: expect.objectContaining({ action: 'unbill' }),
+    }));
+  });
+
+  it('không xóa hóa đơn nhận phòng, đã thu, đã thu một phần, chưa lập hoặc khi kỳ sau đã lập', async () => {
+    const attempt = async (prepare: (periods: Record<string, unknown>[]) => void, start = '2020-01-31', opening?: boolean) => {
+      const { service, tx, periods } = setup();
+      prepare(periods as Record<string, unknown>[]);
+      const result = service.change(user, 'booking', { action: 'unbill', version: 3, start, opening });
+      await result.catch(() => undefined);
+      expect(tx.set).not.toHaveBeenCalled();
+      return result;
+    };
+    await expect(attempt((periods) => periods.unshift({ ...periods[0], opening: true, total: 3_000_000 }), '2020-01-31', true))
+      .rejects.toThrow('Không xóa hóa đơn nhận phòng');
+    await expect(attempt((periods) => Object.assign(periods[1]!, { total: 1_000_000, startMeter: 400, endMeter: 420 })))
+      .rejects.toThrow('Chỉ xóa được hóa đơn kỳ gần nhất');
+    await expect(attempt((periods) => Object.assign(periods[0]!, { paidAt: new Date() }))).rejects.toThrow('đã thu tiền');
+    await expect(attempt((periods) => Object.assign(periods[0]!, { installments: [
+      { paidAt: '2020-02-29T03:00:00.000Z', advance: false, received: 100_000, lines: [{ method: 'cash', amount: 100_000 }] },
+    ] }))).rejects.toThrow('Hãy hoàn tác các lần thu');
+    await expect(attempt(() => undefined, '2020-02-29')).rejects.toThrow('Cần lập hóa đơn trước');
+  });
+
   it('giữ từng giao dịch thu một phần kể cả cùng phút, không lưu dở khi một mốc giờ sai', async () => {
     const { service, tx, periods } = setup();
     const period = periods[0]!;

@@ -159,6 +159,16 @@ function periodValues(
     throw new ConflictException('Hãy hoàn tác các lần thu sau khi chốt trước khi sửa hóa đơn');
   }
   if (change.action !== 'bill' && change.action !== 'installment' && period.total === null) throw new BadRequestException('Cần lập hóa đơn trước');
+  if (change.action === 'unbill') {
+    if (period.installments?.some((item) => !item.advance)) {
+      throw new ConflictException('Hãy hoàn tác các lần thu sau khi lập hóa đơn trước khi xóa');
+    }
+    // Về trạng thái chưa lập. Giữ đơn giá, số người, tiền dư kỳ trước và các khoản trả trước.
+    return {
+      startMeter: null, endMeter: null, total: null, depositUsed: 0, extras: null,
+      invoice: null, invoiceLanguage: null, sentAt: null, confirmedAt: null,
+    };
+  }
   if (change.action === 'sent') {
     if (period.confirmedAt) throw new ConflictException('Khách đã xác nhận hóa đơn này');
     return {
@@ -264,6 +274,13 @@ function periodUpdates(
   const period = periods[index];
   if (!period) throw new BadRequestException('Không tìm thấy kỳ thu');
   const startMeter = previousMeter(periods, index, initialMeter);
+  // Kỳ sau lấy chỉ số cuối của kỳ này làm điện đầu kỳ, nên chỉ xóa được hóa đơn đã lập gần nhất.
+  if (change.action === 'unbill') {
+    if (period.opening) throw new BadRequestException('Không xóa hóa đơn nhận phòng. Hãy dùng Sửa hóa đơn.');
+    if (periods.slice(index + 1).some((item) => item.total !== null)) {
+      throw new ConflictException('Chỉ xóa được hóa đơn kỳ gần nhất. Hãy xóa hóa đơn các kỳ sau trước.');
+    }
+  }
   const final = period.rentStart === null && !period.opening && index === periods.length - 1;
   if (final && (change.action === 'bill' || change.action === 'payment' || change.action === 'installment') &&
       periods.slice(0, index).some((earlier) => !earlier.paidAt && (earlier.opening || change.action !== 'bill'))) {
@@ -620,6 +637,7 @@ export class LeasesService {
           case 'prices':
           case 'sent':
           case 'confirm':
+          case 'unbill':
           case 'installment':
           case 'payment':
           case 'undoPayment':
