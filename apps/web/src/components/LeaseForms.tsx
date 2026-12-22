@@ -11,6 +11,7 @@ import { ActionButton } from '@/components/common/action-button';
 import { AppDialog } from '@/components/common/app-dialog';
 import { useConfirm } from '@/components/common/confirm';
 import { FormError, FormField, MoneyInput, moneyText, moneyValue } from '@/components/common/form';
+import { RoomPicker, useRoomPicker } from '@/components/common/room-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -203,7 +204,7 @@ function ContactFields({ contact, update }: { contact: LeaseContact; update: (va
 
 export function LeaseEditor({ lease, defaults, onClose }: {
   lease?: LeaseDetail;
-  defaults?: { roomId?: string; checkIn?: string };
+  defaults?: { propertyId?: string; roomId?: string; checkIn?: string };
   onClose: () => void;
 }) {
   const [base] = useState(lease);
@@ -216,10 +217,8 @@ export function LeaseEditor({ lease, defaults, onClose }: {
   const term = useTerm(base?.checkIn ?? defaults?.checkIn ?? todayIso(), undefined, base?.checkOut);
   const { confirm, element } = useConfirm();
   const rooms = useRoomOptions();
-  const options = (rooms.data ?? []).filter((property) => !property.readOnly).flatMap((property) =>
-    property.rooms.map((room) => ({
-      id: room.id, label: `${property.name} · ${room.name}`,
-    })));
+  const picker = useRoomPicker(rooms.data ?? [], roomId, defaults?.propertyId);
+  const roomProperty = picker.roomProperty?.readOnly ? undefined : picker.roomProperty;
   const fields = { contact, residents, prices, initialMeter: Number(meter) };
   // Sửa ngày nhập nhầm: máy chủ bỏ mọi kỳ cũ (kể cả đã lập hóa đơn, đã thu) và lập lại từ ngày mới.
   const moved = !!base && (term.start !== base.checkIn || term.end !== base.checkOut);
@@ -245,7 +244,7 @@ export function LeaseEditor({ lease, defaults, onClose }: {
   return (
     <LeaseForm title={base ? `Sửa hợp đồng · ${base.roomName}` : 'Tạo hợp đồng thuê tháng'}
       submit={base ? 'Lưu thay đổi' : 'Tạo hợp đồng'} id={base?.id} onClose={onClose} beforeSubmit={confirmDates}
-      disabled={(moved && hasInstallments) || (!base && !options.some((room) => room.id === roomId))}
+      disabled={(moved && hasInstallments) || (!base && !roomProperty)}
       body={base ? { ...fields, action: 'edit', version: base.version, ...(moved ? { checkIn: term.start, checkOut: term.end } : {}) }
         : { ...fields, deposit: deposit ?? prices.rent, roomId, checkIn: term.start, checkOut: term.end }}>
       {element}
@@ -266,19 +265,14 @@ export function LeaseEditor({ lease, defaults, onClose }: {
         </div>}
       </div>}
       {!base && <>
-        <FormField label="Tòa và phòng">
-          <NativeSelect className="w-full" required value={roomId} onChange={(event) => setRoomId(event.target.value)}>
-            <NativeSelectOption value="">Chọn phòng</NativeSelectOption>
-            {options.map((room) => <NativeSelectOption key={room.id} value={room.id}>{room.label}</NativeSelectOption>)}
-          </NativeSelect>
-        </FormField>
-        <FormError message={rooms.error ? errorMessage(rooms.error) : !rooms.isLoading && !options.length
+        <RoomPicker picker={picker} onChange={setRoomId} />
+        <FormError message={rooms.error ? errorMessage(rooms.error) : !rooms.isLoading && !picker.available.length
           ? 'Chưa có phòng đang hoạt động trong các tòa bạn được vận hành.' : null} />
         {term.fields}
       </>}
       <ContactFields contact={contact} update={setContact} />
       <ResidentFields residents={residents} onChange={setResidents} checkOut={term.end}
-        propertyId={base?.propertyId ?? rooms.data?.find((p) => p.rooms.some((r) => r.id === roomId))?.id}
+        propertyId={base?.propertyId ?? roomProperty?.id}
         names={[contact.guestName, ...contact.occupants.map((person) => person.name)]} />
       <div className="space-y-3 border-t pt-4">
         <h3 className="text-sm font-semibold">Chỉ số đầu và đơn giá mặc định mỗi tháng</h3>

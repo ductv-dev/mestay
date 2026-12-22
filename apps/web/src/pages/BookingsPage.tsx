@@ -124,7 +124,7 @@ export function BookingsPage() {
           )}
         </Card>
       )}
-      <BookingDialog open={!!dialog} bookingId={dialog?.bookingId} onClose={() => setDialog(null)} />
+      <BookingDialog open={!!dialog} bookingId={dialog?.bookingId} defaults={{ propertyId }} onClose={() => setDialog(null)} />
     </>
   );
 }

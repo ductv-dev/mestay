@@ -235,17 +235,28 @@ export function invoiceImage(content: ReturnType<typeof invoiceContent>, logo?: 
     return [...lines, line];
   };
   rect(0, canvas.height / 2, 'white');
-  rect(0, 146, '#e7eff9');
-  rect(0, 9, accent);
-  write(content.title, 40, 73, 42, logo ? 440 : 480, ink, 700);
+  rect(0, 5, accent);
+  let titleLeft = 40;
   if (logo?.width && logo.height) {
-    // Logo Home nằm gọn trong khung 160 × 104 ở góc phải phần đầu, giữ nguyên tỉ lệ.
-    const scale = Math.min(160 / logo.width, 104 / logo.height);
+    // Căn logo theo cả hai dòng tiêu đề, chừa đúng khoảng trống theo tỉ lệ ảnh.
+    const scale = Math.min(168 / logo.width, 96 / logo.height);
     const width = logo.width * scale;
     const height = logo.height * scale;
-    context.drawImage(logo.image, 680 - width, 77 - height / 2, width, height);
+    const y = 76 - height / 2;
+    context.save();
+    if (context.roundRect) {
+      context.beginPath();
+      context.roundRect(40, y, width, height, Math.min(width, height) / 6);
+      context.clip();
+    }
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(logo.image, 40, y, width, height);
+    context.restore();
+    titleLeft += width + 24;
   }
-  write(content.invoice.number, 40, 116, 22, logo ? 460 : 640, muted);
+  write(content.title, titleLeft, 73, 38, 680 - titleLeft, ink, 700);
+  write(content.invoice.number, titleLeft, 108, 20, 680 - titleLeft, muted);
+  rect(147, 1, '#d9e2ee', 40, 640);
   let top = 197;
   for (const line of wrap(content.invoice.propertyName, 28, 640)) {
     write(line, 40, top, 28, 640, ink, 700);

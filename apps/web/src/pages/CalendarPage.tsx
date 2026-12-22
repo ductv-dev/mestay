@@ -1,5 +1,5 @@
 import { addDays, diffDays, isValidIsoDate, type CalendarBooking } from '@mestay/shared';
-import { CalendarDays, ChevronLeft, ChevronRight, LockKeyhole, Plus } from 'lucide-react';
+import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, LockKeyhole, Plus } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { BookingDialog, type BookingDefaults } from '@/components/BookingDialog';
 import { LeaseEditor } from '@/components/LeaseForms';
@@ -12,8 +12,8 @@ import { ButtonGroup } from '@/components/ui/button-group';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { bookingPhase, calendarRange } from '@/lib/calendar';
-import { formatDate, formatShortDate, isWeekend, weekday } from '@/lib/format';
+import { bookingPhase, calendarRange, dailyOccupancy } from '@/lib/calendar';
+import { formatDate, formatPercent, formatShortDate, isWeekend, weekday } from '@/lib/format';
 import { useCalendar, useProperties } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
 import { useIsMobile } from '@/lib/use-mobile';
@@ -32,7 +32,7 @@ export function CalendarPage() {
   const { data: properties = [] } = useProperties();
   const [dialog, setDialog] = useState<{ bookingId?: string; defaults?: BookingDefaults } | null>(null);
   const [lease, setLease] = useState<BookingDefaults | null>(null);
-  const [choice, setChoice] = useState<{ checkIn: string; roomId?: string; roomName?: string } | null>(null);
+  const [choice, setChoice] = useState<{ checkIn: string; propertyId?: string; roomId?: string; roomName?: string } | null>(null);
 
   // Khi đủ rộng, chia đều phần trống cho các cột ngày. Màn hình hẹp vẫn cuộn ngang.
   const viewport = useRef<HTMLDivElement | null>(null);
@@ -60,6 +60,11 @@ export function CalendarPage() {
     return map;
   }, [data]);
 
+  const occupancy = useMemo(() => {
+    const roomIds = data?.properties.flatMap((property) => property.rooms.map((room) => room.id)) ?? [];
+    return dailyOccupancy(dates, roomIds, byRoom);
+  }, [data, dates, byRoom]);
+
   const step = isMobile ? 3 : 7;
 
   function changeStart(date: string) {
@@ -76,7 +81,7 @@ export function CalendarPage() {
         <Button
           size={isMobile ? 'icon-lg' : 'lg'}
           className="max-md:size-11"
-          onClick={() => setChoice({ checkIn: from })}
+          onClick={() => setChoice({ checkIn: from, propertyId })}
           disabled={isLoading || !data?.properties.some((property) => !property.readOnly && property.rooms.length)}
           aria-label="Tạo booking"
         >
@@ -152,9 +157,9 @@ export function CalendarPage() {
             aria-label="Lịch phòng theo ngày"
             tabIndex={0}
             data-no-pull
-            className="min-h-0 flex-1 overflow-auto overscroll-contain"
+            className="min-h-0 flex-1 overflow-auto overscroll-contain scroll-py-12"
           >
-            <div style={{ width: roomCol + dates.length * cell }}>
+            <div className="flex min-h-full flex-col" style={{ width: roomCol + dates.length * cell }}>
               {/* Hàng tiêu đề ngày */}
               <div className="sticky top-0 z-20 flex border-b bg-card">
                 <div className="sticky left-0 z-30 flex shrink-0 items-center justify-center border-r bg-card text-xs font-medium text-muted-foreground" style={{ width: roomCol }}>
@@ -223,6 +228,21 @@ export function CalendarPage() {
                   ))}
                 </div>
               ))}
+              <div className="sticky bottom-0 z-20 mt-auto flex border-t bg-card text-center text-xs">
+                <div className="sticky left-0 z-10 flex shrink-0 items-center justify-center border-r bg-muted font-semibold text-primary"
+                  style={{ width: roomCol }}>
+                  Kín phòng
+                </div>
+                {occupancy.map(({ date, occupied, total, rate }) => (
+                  <div key={date} style={{ width: cell }}
+                    title={`${formatDate(date)} · ${occupied}/${total} phòng có khách`}
+                    className={cn('shrink-0 border-r border-border/60 py-1.5 tabular-nums',
+                      date === today ? 'bg-primary/10' : 'bg-muted/50')}>
+                    <div className="font-semibold text-primary">{formatPercent(rate)}</div>
+                    <div className="text-[11px] text-muted-foreground">{occupied}/{total}</div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </Card>
@@ -282,12 +302,14 @@ function BookingBar({
   const end = Math.min(diffDays(from, booking.checkOut) + 0.5, days);
   if (end <= 0 || start >= days) return null;
   const phase = bookingPhase(booking, today);
-  const channel = phase === 'block' ? null : booking.channel;
-  const label = booking.kind === 'monthly' ? `Thuê tháng · ${booking.guestName}`
+  const monthly = booking.kind === 'monthly';
+  const channel = booking.kind === 'reservation' ? booking.channel : null;
+  const label = monthly ? booking.guestName
     : phase === 'block' ? 'Khóa phòng' : booking.guestName || channel?.name || 'Đặt phòng';
   const width = (end - start) * cell - 2;
   const compact = width < 96;
   const description = [
+    monthly && 'Thuê tháng',
     label,
     channel?.name,
     `${booking.checkIn} → ${booking.checkOut}`,
@@ -319,8 +341,11 @@ function BookingBar({
       >
         <span className={cn(
           'relative grid shrink-0 place-items-center',
-          channel && 'size-5 rounded-[5px] bg-white',
+          (channel || monthly) && 'size-5 rounded-[5px]',
+          channel && 'bg-white',
+          monthly && 'bg-teal-50 text-teal-800 ring-1 ring-inset ring-teal-700/20',
         )}>
+          {monthly && <CalendarRange size={15} strokeWidth={2.25} aria-hidden />}
           {channel && <ChannelIcon channel={channel} size={15} />}
           {phase === 'block' && <LockKeyhole size={14} aria-hidden />}
           {booking.pendingClosures > 0 && (

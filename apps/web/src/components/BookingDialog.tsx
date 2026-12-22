@@ -23,9 +23,9 @@ import { toast } from 'sonner';
 import { ChannelIcon } from '@/components/common/channel-icon';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ActionButton } from '@/components/common/action-button';
+import { RoomPicker, useRoomPicker } from '@/components/common/room-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ApiError, errorMessage } from '@/lib/api';
@@ -51,6 +51,7 @@ import { FormError, FormField, MoneyInput, moneyText, moneyValue } from './commo
 import { LoadingBlock } from './common/page';
 
 export interface BookingDefaults {
+  propertyId?: string;
   kind?: 'reservation' | 'block';
   roomId?: string;
   checkIn?: string;
@@ -268,16 +269,16 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
   const imported = !!booking?.imported;
   const deleted = !!booking?.deletedAt;
   const isBlock = form.kind === 'block';
-  const roomProperty = roomOptions.find((p) => p.rooms.some((r) => r.id === form.roomId));
+  const picker = useRoomPicker(roomOptions, form.roomId, defaults?.propertyId, base);
+  const { roomProperty } = picker;
   const sourceProperty = roomOptions.find((p) => p.id === booking?.propertyId);
   const readOnly = deleted || !!booking?.readOnly || !!roomProperty?.readOnly || !!sourceProperty?.readOnly;
-  const missingRoom = !!form.roomId && !!rooms.data && !roomProperty;
-  const roomUnavailable = missingRoom && form.roomId !== booking?.roomId;
+  const roomUnavailable = !!form.roomId && !!rooms.data && !roomProperty && !picker.inactive;
   const blocked = busy || checking || conflict || unavailable || roomUnavailable ||
     !!rooms.error || !rooms.data || (isEdit && (!base || !!detail.error));
   const { nights, nightly, totalInput, total } = bookingRates(form);
   const channel = channels.find((c) => c.id === form.channelId);
-  const cannotSave = readOnly || blocked || (isEdit && !dirty) || (!isBlock && (loadingChannels || !sources.length));
+  const cannotSave = readOnly || blocked || !form.roomId || (isEdit && !dirty) || (!isBlock && (loadingChannels || !sources.length));
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -403,6 +404,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
       : 'Chưa tìm thấy lần lưu trên máy chủ. Bạn có thể thử lưu lại.')
     : conflict ? 'Booking đã thay đổi. Bản nháp của bạn vẫn được giữ.'
     : rooms.error || detail.error ? 'Không đồng bộ được dữ liệu. Hãy thử lại trước khi lưu.'
+    : !isEdit && rooms.data && !picker.available.length ? 'Chưa có phòng đang hoạt động trong các tòa bạn được vận hành.'
     : roomUnavailable ? 'Phòng không còn trong danh sách. Vui lòng kiểm tra lại.'
     : formError;
 
@@ -518,32 +520,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
             </div>
           )}
           <fieldset hidden={booking?.kind === 'monthly'} disabled={readOnly || busy || !!uncertain} className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-4">
-            <FormField label="Phòng" htmlFor="b-room" error={errors.roomId} className="col-span-2">
-              <NativeSelect
-                id="b-room"
-                className="w-full"
-                value={form.roomId}
-                onChange={(e) => set('roomId', e.target.value)}
-                disabled={imported}
-                required
-              >
-                <NativeSelectOption value="">— Chọn phòng —</NativeSelectOption>
-                {missingRoom && booking?.roomId === form.roomId && (
-                  <NativeSelectOption value={booking.roomId} disabled>
-                    {booking.propertyName} · {booking.roomName} (đã ngừng hoặc xóa)
-                  </NativeSelectOption>
-                )}
-                {roomOptions.map((p) => (
-                  <NativeSelectOptGroup key={p.id} label={p.name}>
-                    {p.rooms.map((r) => (
-                      <NativeSelectOption key={r.id} value={r.id} disabled={p.readOnly}>
-                        {r.name}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelectOptGroup>
-                ))}
-              </NativeSelect>
-            </FormField>
+            <RoomPicker picker={picker} disabled={imported} error={errors.roomId} onChange={(id) => set('roomId', id)} />
             <FormField label="Ngày đến" htmlFor="b-in" error={errors.checkIn} className="max-[360px]:col-span-2">
               <Input
                 id="b-in"
@@ -711,7 +688,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
             )}
             {!isBlock && !readOnly && <ResidentFields residents={form.residents} names={[form.guestName]}
               checkOut={form.checkOut}
-              propertyId={roomProperty?.id ?? booking?.propertyId}
+              propertyId={roomProperty?.id ?? picker.inactive?.propertyId}
               onChange={(value) => set('residents', value)} />}
             <FormField label="Ghi chú" htmlFor="b-notes" error={errors.notes} className="col-span-2">
               <Textarea

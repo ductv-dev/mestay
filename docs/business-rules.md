@@ -53,6 +53,12 @@ Trong **Quản trị hệ thống → Người dùng**, chọn khách hàng ho�
 - **Xóa tòa** chỉ dành cho chủ đầu tư. Cần xử lý hết lịch đang ở, lịch sắp tới (kể cả khóa phòng) và các kỳ chưa thu của hợp đồng chưa hủy. Tòa và các phòng được xóa mềm, tên được dùng lại, quyền nhân viên trên tòa được thu hồi. Chủ vẫn xem được lịch sử booking, hợp đồng và doanh thu.
 - Trong **Tòa & phòng → chọn tòa → Tạo hàng loạt**, chủ hoặc quản lý có quyền vận hành nhập tiền tố (có thể để trống), tầng bắt đầu, số tầng và số phòng mỗi tầng. Tầng từ 1 đến 99, mỗi tầng từ 1 đến 99 phòng. Số thứ tự phòng có hai chữ số. Ví dụ tầng 1 có P101–P105, tầng 10 có P1001–P1005. Xem trước và bỏ qua tên đã có trong tòa, kể cả phòng tạm dừng.
 
+### Chọn tòa và phòng
+
+Khi đặt phòng theo ngày, khóa phòng hoặc tạo hợp đồng tháng, chọn **Tòa** trước rồi chọn **Phòng** trong tòa đó. Danh sách chỉ cho chọn tòa có phòng đang hoạt động và bạn có quyền vận hành. Đổi tòa sẽ bỏ lựa chọn phòng cũ, kể cả khi hai tòa có phòng trùng tên.
+
+Mở từ ô lịch hoặc trang chi tiết phòng sẽ điền sẵn cả tòa và phòng. Khi tạo mới từ **Lịch phòng**, **Booking** hoặc **Thuê tháng**, biểu mẫu chọn sẵn tòa đang lọc nếu hợp lệ, hoặc tự chọn khi chỉ có một tòa đủ điều kiện.
+
 ## Xóa phòng
 
 Chủ đầu tư vào **Tòa & phòng → chọn tòa → menu ⋯ của phòng → Xóa phòng**. Nếu chỉ tạm ngừng nhận khách, chọn **Tạm dừng phòng** để có thể mở lại.
@@ -94,7 +100,7 @@ Bấm tên cột để sắp xếp tăng, giảm hoặc trở về thứ tự ba
 ## Thuê tháng
 
 1. Bấm ô trống trên **Lịch phòng** và chọn **Thuê ngày**, **Thuê tháng** hoặc **Khóa phòng**. Biểu mẫu giữ sẵn phòng và ngày đã chọn. Cũng có thể bắt đầu từ trang chi tiết phòng.
-2. Trong **Thuê tháng → Tạo hợp đồng**, chọn phòng, nhập họ tên, điện thoại, WhatsApp nếu có, tổng số người ở và hồ sơ từng người. Tổng số người có thể lớn hơn số hồ sơ đã nhập. Ghi chỉ số điện lúc bàn giao, đơn giá theo tháng và tiền cọc (mặc định bằng một tháng tiền phòng). Chọn ngày bắt đầu rồi nhập số tháng và ngày lẻ, hoặc chọn thẳng ngày kết thúc.
+2. Trong **Thuê tháng → Tạo hợp đồng**, chọn tòa và phòng, nhập họ tên, điện thoại, WhatsApp nếu có, tổng số người ở và hồ sơ từng người. Tổng số người có thể lớn hơn số hồ sơ đã nhập. Ghi chỉ số điện lúc bàn giao, đơn giá theo tháng và tiền cọc (mặc định bằng một tháng tiền phòng). Chọn ngày bắt đầu rồi nhập số tháng và ngày lẻ, hoặc chọn thẳng ngày kết thúc.
 3. Mỗi hợp đồng chiếm một khoảng `[checkIn, checkOut)` trên lịch chung, kể cả khi có nhiều kỳ thu. Lịch tháng, đặt theo ngày và khóa phòng dùng chung ràng buộc chống trùng và nhắc khóa lịch OTA. Quyền sửa theo tòa áp dụng cả với thao tác thu tiền.
 4. Kỳ thuê tính cả ngày đầu và ngày cuối ghi trên hóa đơn. Khách vào 09/08, thuê hai tháng có các kỳ 09/08–08/09 và 09/09–08/10, trả phòng 09/10. Tháng ngắn lấy ngày cuối tháng làm mốc bắt đầu kỳ sau nếu không có ngày tương ứng. Từ ngày cuối kỳ theo giờ Việt Nam (hóa đơn nhận phòng từ ngày bắt đầu), **Tổng quan** và bộ lọc **Cần thu** hiển thị các kỳ chưa thu, kể cả khi hợp đồng hết hạn.
 5. **Nhập số điện** theo thứ tự kỳ. Chỉ số đầu là chỉ số bàn giao hoặc chỉ số cuối kỳ trước. Số điện cuối phải lớn hơn hoặc bằng số đầu. Muốn chỉnh chỉ số đã nhập, mở **Sửa hóa đơn** ở kỳ ghi sai.
@@ -221,6 +227,7 @@ Ba lớp:
 - Doanh thu theo kênh dùng tên và màu kênh trong `sales_channels`.
 - **Đêm phòng sẵn có** = số phòng đang hoạt động (trong phạm vi) × số ngày của khoảng.
 - **Công suất (occupancy)** = đêm đã bán / đêm sẵn có.
+- Hàng **Kín phòng** ở đáy **Lịch phòng** hiển thị tỷ lệ và số phòng có khách trên tổng số phòng đang hoạt động trong các tòa đang xem, theo từng ngày. Tính từ ngày nhận đến trước ngày trả, gồm cả thuê ngày và thuê tháng. Phòng khóa vẫn nằm trong tổng số phòng nhưng không tính là có khách.
 - **ADR** = doanh thu / đêm đã bán (làm tròn).
 - Booking OTA nhập tay phải nhập số tiền chủ thực nhận thì mới được tính. Chưa tự trừ hoa hồng OTA (`tenant_channels.commission_rate` để dành).
 - Tổng quan hôm nay tính khách đến (`checkIn = hôm nay`) và khách đi (`checkOut = hôm nay`) cho cả lượt thuê ngày và tháng chưa xóa. Chỉ số phòng có khách (`checkIn ≤ hôm nay < checkOut`) chỉ tính phòng và tòa đang hoạt động. Hiển thị thêm nhắc hạn, hợp đồng cần thu và booking chưa khóa lịch trên kênh khác.

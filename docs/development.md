@@ -35,7 +35,7 @@ Service worker chỉ đăng ký trong bản build. Chạy `pnpm turbo run build 
 5. Mở cùng booking ở hai máy. Sửa tên ở máy thứ nhất, lưu giá mới ở máy thứ hai. Khi quay về máy thứ nhất, bản nháp phải còn, nút lưu bị khóa và việc nạp bản mới cần xác nhận. Thu hồi quyền tòa và kiểm tra chi tiết cũ biến mất.
 6. Trên dữ liệu thử, ngắt phản hồi sau khi API ghi xong. Kiểm tra chỉ có một yêu cầu ghi và một lần đối chiếu qua `GET /bookings/requests/:requestId`. Nếu API trả HTML 502, thông báo tiếng Việt phải hiện trên nút lưu.
 7. Giả lập tệp JavaScript chính trả 503 và kiểm tra nút **Thử lại**. Đổi tên tệp trong `/version.json` của bản thử để kiểm tra thông báo cập nhật khi đang nhập liệu, trang phải giữ nguyên đến khi người dùng đồng ý tải lại.
-8. Trong Network, mở lịch tất cả tòa và sửa booking. Mở lại cùng booking ngay sau khi đóng phải dùng cache. Kiểm tra lịch đã lọc một tòa không làm mất các tòa khác trong ô chọn phòng. Gõ liên tục vào ô tìm kiếm và kiểm tra chỉ gửi một yêu cầu sau khi ngừng gõ 400 ms.
+8. Trong Network, mở lịch tất cả tòa và sửa booking. Mở lại cùng booking ngay sau khi đóng phải dùng cache. Lọc lịch theo một tòa rồi tạo booking. Ô **Tòa** chọn sẵn tòa đang lọc và vẫn cho đổi sang tòa khác có quyền vận hành. Đổi tòa phải xóa phòng cũ và ô **Phòng** chỉ hiện phòng của tòa mới. Gõ liên tục vào ô tìm kiếm và kiểm tra chỉ gửi một yêu cầu sau khi ngừng gõ 400 ms.
 9. Khi sửa booking, tòa, phòng và nhân viên, kiểm tra nút **Lưu** bị khóa lúc mới mở và sau khi hoàn tác. Giả lập mạng chậm rồi bấm lưu liên tiếp, kiểm tra chỉ có một yêu cầu ghi, nút hiện vòng xoay và biểu mẫu giữ nguyên nội dung nếu API báo lỗi.
 
 ## Quy ước

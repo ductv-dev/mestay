@@ -106,7 +106,8 @@ export function LeasesPage() {
                     <button type="button" onClick={() => setDialog(lease.id)}
                       className="grid w-full grid-cols-[1fr_auto] items-center gap-2 px-4 py-4 text-left text-sm hover:bg-muted/50 md:grid-cols-[1fr_1fr_1fr_auto]">
                       <div className="min-w-0">
-                        <p className="truncate font-semibold">{lease.propertyName} · {lease.roomName}</p>
+                        <p className="text-xl leading-6 font-bold text-primary tabular-nums wrap-anywhere">{lease.roomName}</p>
+                        <p className="font-medium text-muted-foreground wrap-anywhere">{lease.propertyName}</p>
                         <p className="mt-1 truncate">{lease.guestName} · {lease.guestPhone}</p>
                       </div>
                       <div className="col-start-1 text-muted-foreground md:col-start-auto">
@@ -143,7 +144,7 @@ export function LeasesPage() {
       {paymentsOpen && user.role === 'owner' && (
         <LeasePayments propertyId={propertyId} onClose={() => setPaymentsOpen(false)} />
       )}
-      {dialog === 'new' ? <LeaseEditor onClose={() => setDialog(null)} /> : dialog && <LeaseDialog id={dialog} onClose={() => setDialog(null)} />}
+      {dialog === 'new' ? <LeaseEditor defaults={{ propertyId }} onClose={() => setDialog(null)} /> : dialog && <LeaseDialog id={dialog} onClose={() => setDialog(null)} />}
     </>
   );
 }
