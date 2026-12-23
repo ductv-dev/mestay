@@ -248,7 +248,7 @@ fieldset, [data-slot="field"], [data-slot="native-select-wrapper"] {
   animation: app-sheet-in 450ms var(--sheet-ease);
 }
 .app-bottom-sheet[data-state="closed"] {
-  animation: app-sheet-out var(--sheet-exit, 300ms) var(--sheet-exit-ease, var(--sheet-ease)) forwards;
+  animation: app-sheet-out var(--sheet-exit, 340ms) var(--sheet-exit-ease, var(--sheet-ease)) forwards;
 }
 /* Nền kéo dài xuống dưới để không lộ khe hở khi kéo quá mức cao nhất. */
 .app-bottom-sheet::after {
@@ -269,7 +269,7 @@ fieldset, [data-slot="field"], [data-slot="native-select-wrapper"] {
 }
 /* Lớp mờ nhạt dần khi kéo xuống và đóng cùng nhịp với bảng. */
 [data-slot="sheet-overlay"]:has(+ .app-bottom-sheet) {
-  --tw-animation-duration: var(--sheet-exit, 300ms);
+  --tw-animation-duration: var(--sheet-exit, 340ms);
   --tw-ease: var(--sheet-ease);
   transition: opacity 400ms var(--sheet-ease);
 }
@@ -281,9 +281,10 @@ fieldset, [data-slot="field"], [data-slot="native-select-wrapper"] {
     transform: translateY(100%);
   }
 }
+/* Vuốt đóng chỉ trượt phần còn nhìn thấy (--sheet-exit-distance); đóng bằng nút thì trượt hết chiều cao. */
 @keyframes app-sheet-out {
   to {
-    transform: translateY(100%);
+    transform: translateY(var(--sheet-exit-distance, 100%));
   }
 }
 @media (prefers-reduced-motion: reduce) {

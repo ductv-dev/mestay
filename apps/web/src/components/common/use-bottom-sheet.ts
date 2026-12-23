@@ -25,6 +25,10 @@ const RUBBER_LIMIT = 80;
 const PROJECTION = 150;
 // Vuốt ngắn hơn quãng này thì bỏ qua vận tốc: lướt nhẹ ở đầu biểu mẫu không làm mất dữ liệu đang nhập.
 const FLICK_DISTANCE = 40;
+// Vuốt đóng: thời gian trượt khỏi màn trong khoảng này, đủ chậm để thấy bảng đi xuống hết.
+const EXIT_MIN = 300;
+const EXIT_MAX = 480;
+const EXIT_MARGIN = 16;
 // Độ dốc đầu của --sheet-ease, cubic-bezier(0.32, 0.72, 0, 1), so với tốc độ trung bình.
 const EASE_SLOPE = 0.72 / 0.32;
 
@@ -89,6 +93,23 @@ export function releaseEase(distance: number, speed: number, duration: number) {
   return `cubic-bezier(${+x1.toFixed(3)}, ${+y1.toFixed(3)}, 0, 1)`;
 }
 
+/**
+ * Đường cong khi vuốt đóng: bắt đầu đúng tốc độ ngón tay rồi chậm dần đều tới mép màn hình, không tăng tốc
+ * giữa chừng. Ngón tay gần như đứng yên lúc thả thì bảng tăng tốc nhẹ rồi chậm lại.
+ */
+export function exitEase(distance: number, speed: number, duration: number) {
+  const slope = distance > 0 ? (Math.max(0, speed) * duration) / distance : 0;
+  // x1 = 1/3, x2 = 2/3 làm thời gian chạy đều, độ dốc đầu bằng 3·y1. Quá 3 thì thu x1 lại để y1 không vượt 1.
+  const [x1, y1] = slope > 3 ? [1 / slope, 1] : [1 / 3, slope / 3];
+  return `cubic-bezier(${+x1.toFixed(3)}, ${+y1.toFixed(3)}, 0.667, 1)`;
+}
+
+/** Thời gian vuốt đóng: đủ để đường cong exitEase bắt đầu ở tốc độ gấp đôi trung bình, giữ trong khoảng cho phép. */
+export function exitDuration(distance: number, speed: number) {
+  const ms = speed > 0 ? (2 * distance) / speed : EXIT_MAX;
+  return Math.round(Math.min(EXIT_MAX, Math.max(EXIT_MIN, ms)));
+}
+
 // index.css đăng ký --sheet-full-px và --sheet-rest-px kiểu <length> để đọc được giá trị đã tính ra px.
 function lengthVar(panel: HTMLElement, name: string, fallback: number) {
   const value = parseFloat(getComputedStyle(panel).getPropertyValue(name));
@@ -110,6 +131,57 @@ function overlayOf(panel: HTMLElement) {
   return overlay instanceof HTMLElement && overlay.dataset.slot === 'sheet-overlay' ? overlay : null;
 }
 
+/**
+ * Nhiều nơi gỡ hẳn biểu mẫu khi đóng (`{open && <Dialog />}`), nên bảng thật mất ngay, không kịp trượt xuống.
+ * Khi bảng bị gỡ lúc còn đang mở, để lại một bản sao tĩnh trượt tiếp từ đúng vị trí đó (kể cả vị trí và
+ * vận tốc lúc vuốt) rồi tự xóa. Gọi trong lúc dọn hiệu ứng, trước khi React gỡ phần tử thật.
+ */
+export function slideOutAfterUnmount(panel: HTMLElement) {
+  if (!panel.isConnected || panel.dataset.state !== 'open') return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const overlay = overlayOf(panel);
+  const ghost = panel.cloneNode(true) as HTMLElement;
+  const backdrop = overlay?.cloneNode(true) as HTMLElement | undefined;
+  // Bản sao không giữ giá trị đang nhập và vị trí cuộn: chép lại để nội dung không đổi khi trượt xuống.
+  const source = [panel, ...panel.querySelectorAll<HTMLElement>('*')];
+  const copies = [ghost, ...ghost.querySelectorAll<HTMLElement>('*')];
+  const scrolled: [HTMLElement, number][] = [];
+  source.forEach((node, index) => {
+    const copy = copies[index];
+    if (!copy) return;
+    // Bỏ id để mở lại biểu mẫu ngay thì nhãn và focus không trỏ nhầm vào bản sao.
+    copy.removeAttribute('id');
+    if (node.scrollTop > 0) scrolled.push([copy, node.scrollTop]);
+    if (node instanceof HTMLTextAreaElement || node instanceof HTMLSelectElement) {
+      (copy as HTMLTextAreaElement | HTMLSelectElement).value = node.value;
+    } else if (node instanceof HTMLInputElement && node.type !== 'file') {
+      (copy as HTMLInputElement).value = node.value;
+      (copy as HTMLInputElement).checked = node.checked;
+    }
+  });
+  queueMicrotask(() => {
+    // StrictMode gỡ thử rồi gắn lại ngay: bảng thật vẫn còn thì bỏ bản sao.
+    if (panel.isConnected) return;
+    for (const node of [backdrop, ghost]) {
+      if (!node) continue;
+      node.dataset.state = 'closed';
+      node.setAttribute('aria-hidden', 'true');
+      node.inert = true;
+      node.style.pointerEvents = 'none';
+      document.body.append(node);
+    }
+    for (const [node, top] of scrolled) node.scrollTop = top;
+    const remove = () => {
+      ghost.remove();
+      backdrop?.remove();
+    };
+    ghost.addEventListener('animationend', (event) => {
+      if (event.target === ghost) remove();
+    });
+    window.setTimeout(remove, 1000);
+  });
+}
+
 /** Bỏ vị trí đang kéo. Hết data-dragging thì transition trong index.css đưa bảng về mức dừng. */
 function release(panel: HTMLElement) {
   panel.removeAttribute('data-dragging');
@@ -125,8 +197,18 @@ export function useBottomSheet(active: boolean, busy: boolean, onClose: () => vo
   const [expanded, setExpanded] = useState(false);
   const [overflow, setOverflow] = useState(false);
   const close = useEffectEvent(onClose);
+  const lastSheet = useRef<HTMLDivElement | null>(null);
   // Đổi data-expanded ngay trong lúc thả tay để bảng trượt thẳng từ vị trí đang kéo tới mức mới.
   const snap = useEffectEvent((target: 'rest' | 'max') => flushSync(() => setExpanded(target === 'max')));
+
+  useLayoutEffect(() => {
+    if (sheet) lastSheet.current = sheet;
+  }, [sheet]);
+
+  // Biểu mẫu bị gỡ hẳn khi đóng: bảng vẫn trượt xuống hết rồi mới biến mất.
+  useLayoutEffect(() => () => {
+    if (lastSheet.current) slideOutAfterUnmount(lastSheet.current);
+  }, []);
 
   useLayoutEffect(() => {
     const body = scroller.current;
@@ -134,7 +216,7 @@ export function useBottomSheet(active: boolean, busy: boolean, onClose: () => vo
     // Mở lại khi bảng còn đang trượt đóng thì bỏ vị trí của lần vuốt trước.
     release(sheet);
     for (const node of [sheet, overlayOf(sheet)]) {
-      for (const name of ['--sheet-exit', '--sheet-exit-ease', '--sheet-duration', '--sheet-settle-ease']) {
+      for (const name of ['--sheet-exit', '--sheet-exit-ease', '--sheet-exit-distance', '--sheet-duration', '--sheet-settle-ease']) {
         node?.style.removeProperty(name);
       }
     }
@@ -244,10 +326,14 @@ function listenForDrag(panel: HTMLElement, head: HTMLElement, body: HTMLElement,
     const { height, offset } = sheetFrame(top, current.stops);
     const visible = height - offset;
     if (target === 'close') {
-      // Giữ nguyên vị trí đang kéo để hiệu ứng đóng trượt tiếp từ đó với vận tốc lúc thả tay.
-      const exit = settleDuration(visible, velocity, 180, 360);
+      // Giữ nguyên vị trí đang kéo để hiệu ứng đóng trượt tiếp từ đó với vận tốc lúc thả tay. Chỉ trượt
+      // phần còn nhìn thấy (thêm chút cho bóng đổ), để cả quãng giảm tốc diễn ra trên màn hình chứ không
+      // trôi mất bên dưới mép màn.
+      const distance = visible + EXIT_MARGIN;
+      const exit = exitDuration(distance, velocity);
       panel.style.setProperty('--sheet-exit', exit + 'ms');
-      panel.style.setProperty('--sheet-exit-ease', releaseEase(height, velocity, exit));
+      panel.style.setProperty('--sheet-exit-distance', distance + 'px');
+      panel.style.setProperty('--sheet-exit-ease', exitEase(distance, velocity, exit));
       overlayOf(panel)?.style.setProperty('--sheet-exit', exit + 'ms');
       close();
       // Phòng khi nơi gọi không đóng bảng.

@@ -61,6 +61,7 @@ API chính thức (Booking Connectivity Partner, Agoda YCS, Airbnb) cần đăng
 ### 2026-12-23: Bottom sheet tự làm trên shadcn, không dùng thư viện ngoài như Astryx
 - `AppDialog` trên điện thoại vẫn là `Sheet` của shadcn. Cử chỉ kéo, các mức dừng và hiệu ứng nằm trong `use-bottom-sheet.ts` và `index.css`.
 - Không dùng BottomSheet của `@astryxdesign/core`: nó mở bằng `<dialog>` native (`showModal()`) nên phần ngoài bảng bị khóa. Hộp xác nhận `useConfirm` (Radix, render ra `body`) sẽ nằm sau bảng và không bấm được; toast của sonner, kể cả lỗi 409 trùng lịch, bị lớp mờ che. Thư viện còn kéo theo StyleX và khoảng 54 KB CSS (gzip), gần gấp 3 toàn bộ CSS của app.
+- Hiệu ứng đóng của dialog bị gỡ khỏi DOM ngay (render có điều kiện, đổi `key` để làm mới biểu mẫu) chạy trên **bản sao tạm** của bảng, thay vì sửa từng nơi gọi để giữ dialog trong DOM. Nhiều màn hình dựa vào việc gỡ dialog để xóa dữ liệu cũ trong biểu mẫu; sửa hết dễ sót chỗ và dễ để lại dữ liệu của lần mở trước.
 - **Xem lại** nếu chuyển cả app sang một bộ giao diện dùng top layer, khi đó hộp xác nhận và toast cũng đổi theo.
 
 ### 2026-12-23: Gói dịch vụ chỉ giới hạn số lượng, hết hạn thì chỉ xem sau 7 ngày, gia hạn ghi tay

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { releaseEase, releaseVelocity, rubberBand, settleDuration, settleSheet, sheetFrame } from './use-bottom-sheet';
+import {
+  exitDuration, exitEase, releaseEase, releaseVelocity, rubberBand, settleDuration, settleSheet, sheetFrame,
+} from './use-bottom-sheet';
 
 const stops = { rest: 500, max: 800 };
 const fixed = { rest: 500, max: 500 };
@@ -74,5 +76,29 @@ describe('Vuốt bảng dưới trên điện thoại', () => {
     expect(releaseEase(500, -1, 360)).toBe('cubic-bezier(0.32, 0, 0, 1)');
     // Vuốt rất nhanh: điểm điều khiển không vượt quá 1 để bảng không vọt quá đích.
     expect(releaseEase(100, 5, 200)).toBe('cubic-bezier(0.1, 1, 0, 1)');
+  });
+
+  it('vuốt đóng trượt hết phần còn thấy, đủ chậm để nhìn thấy bảng đi xuống', () => {
+    // Thả khi đứng yên: dùng thời gian dài nhất. Vuốt rất nhanh vẫn không dưới 300 ms.
+    expect(exitDuration(400, 0)).toBe(480);
+    expect(exitDuration(400, 10)).toBe(300);
+    expect(exitDuration(400, 2)).toBe(400);
+  });
+
+  it('đường cong vuốt đóng bắt đầu bằng tốc độ ngón tay rồi chậm dần, không tăng tốc giữa chừng', () => {
+    // 400 px trong 400 ms, ngón tay 2 px/ms: độ dốc đầu 2 = 3 · y1.
+    expect(exitEase(400, 2, 400)).toBe('cubic-bezier(0.333, 0.667, 0.667, 1)');
+    expect(exitEase(400, 0, 480)).toBe('cubic-bezier(0.333, 0, 0.667, 1)');
+    // Nhanh hơn: thu x1 để độ dốc đầu vẫn bằng tốc độ ngón tay mà không vọt quá đích.
+    expect(exitEase(400, 6, 300)).toBe('cubic-bezier(0.222, 1, 0.667, 1)');
+    // Kiểm tra tốc độ giảm dần dọc đường cong khi độ dốc đầu từ 1,5 trở lên.
+    for (const [x1, y1] of [[1 / 3, 0.5], [1 / 3, 0.667], [0.222, 1]] as const) {
+      const slope = (t: number) => {
+        const dx = 3 * (1 - t) ** 2 * x1 + 6 * (1 - t) * t * (0.667 - x1) + 3 * t ** 2 * (1 - 0.667);
+        const dy = 3 * (1 - t) ** 2 * y1 + 6 * (1 - t) * t * (1 - y1);
+        return dy / dx;
+      };
+      for (let t = 0.05; t < 1; t += 0.05) expect(slope(t)).toBeLessThanOrEqual(slope(t - 0.05) + 1e-9);
+    }
   });
 });
