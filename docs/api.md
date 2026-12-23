@@ -60,7 +60,7 @@
 | GET | `/sync-conflicts` | Tenant | Cảnh báo trùng chưa xử lý → `SyncConflict[]` |
 | POST | `/sync-conflicts/:id/resolve` | Tenant (edit) | 204 |
 | GET | `/users` | owner | `UserSummary[]` (`propertyIds` vận hành, `viewPropertyIds` chỉ xem) |
-| GET | `/users/:id/sessions` | owner | `UserSession[]` gồm các phiên còn hiệu lực, IP, trình duyệt và thời điểm hoạt động. |
+| GET | `/users/:id/sessions` | owner | `UserSession[]` gồm các phiên còn hiệu lực, IP, trình duyệt và thời điểm hoạt động. Phiên hỗ trợ có `supportBy` là tên quản trị viên MeStay. |
 | GET | `/users/:id/login-history` | owner | `LoginHistory` gồm tối đa 20 lượt, mới nhất trước. Truyền `before=nextBefore` để xem tiếp. |
 | POST | `/users/:id/revoke-sessions` | owner | Gửi `{ sessionId }` hoặc `{ all: true }` để thu hồi một hoặc mọi phiên. Trả 204. |
 | POST | `/users` | owner | `userInputSchema` |
@@ -74,6 +74,7 @@
 | POST | `/admin/tenants/:id/renewals` | super_admin | `tenantRenewalSchema` gồm `planId`, `months` (1–36), `amount`, `method`, `paidOn` (không sau hôm nay), `note`. Kỳ mới tính bằng `renewalPeriod`, bỏ dùng thử. Trả `TenantDetail`. |
 | POST | `/admin/tenants/:id/adjustments` | super_admin | `tenantAdjustmentSchema` gồm `planId`, `expiresOn`, `isTrial`, `note` (bắt buộc). Đổi gói hoặc hạn không thu tiền; không có gì thay đổi trả 400. Trả `TenantDetail`. |
 | POST | `/admin/tenants/:id/subscriptions/:subscriptionId/void` | super_admin | `{ reason }`. Hủy lần gia hạn ghi nhầm: không tính doanh thu, không tự đổi ngày hết hạn. Chỉ hủy được lần gia hạn chưa hủy, còn lại trả 404. Trả `TenantDetail`. |
+| POST | `/admin/tenants/:id/support-sessions` | super_admin | `supportSessionSchema` gồm `reason` (bắt buộc) và `userId?` (mặc định chủ đầu tư đang hoạt động đầu tiên). Trả `LoginResponse` của tài khoản đó, phiên hết hạn sau 60 phút. Khách đang tạm ngưng trả 400. |
 | GET | `/admin/plans` | super_admin | `Plan[]` sắp theo giá, kèm số khách hàng đang dùng. |
 | POST | `/admin/plans` | super_admin | `planInputSchema` gồm `name`, `description`, `priceMonthly`, `maxProperties`, `maxRooms`, `maxUsers` (null là không giới hạn), `isActive`. Trùng tên (không phân biệt hoa thường) trả 409. |
 | PATCH | `/admin/plans/:id` | super_admin | Cùng `planInputSchema`, gửi đủ các trường. Giới hạn mới áp dụng ngay cho khách đang dùng gói. |
@@ -90,6 +91,10 @@
 | POST | `/admin/channels` | super_admin | `salesChannelInputSchema` |
 | PATCH | `/admin/channels/:id` | super_admin | `salesChannelUpdateSchema` (không đổi được `code`) |
 | GET | `/ical/rooms/:token.ics` | Công khai | Lịch iCal của phòng; `?channel=<mã kênh>` để bỏ booking kéo về từ kênh đó |
+
+### Đăng nhập thay để hỗ trợ
+
+`AuthUser.impersonation` là `{ by, expiresAt }` khi token là phiên hỗ trợ, ngược lại null. Phiên hỗ trợ hoạt động như phiên của chính người dùng (cùng quyền, cùng chặn chỉ xem). Đăng xuất (`POST /auth/logout`) kết thúc phiên. Quản trị viên bị khóa hoặc xóa thì phiên hỗ trợ trả 401 ngay.
 
 ### Gói dịch vụ và chỉ xem
 

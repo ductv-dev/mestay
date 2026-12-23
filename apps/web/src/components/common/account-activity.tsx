@@ -111,6 +111,7 @@ function ActivityDialog({ user, tenantId, onClose }: ActivityProps & { onClose: 
                       <strong>{loginDevice(session.userAgent)}</strong>
                       <OnlineBadge online={session.online} />
                       {session.current && <Pill tone="blue">Phiên này</Pill>}
+                      {session.supportBy && <Pill tone="amber">Hỗ trợ từ MeStay · {session.supportBy}</Pill>}
                     </div>
                     <p>IP {session.ip ?? 'không rõ'}</p>
                     <p className="text-xs text-muted-foreground">Đăng nhập {formatDateTime(session.createdAt)}</p>

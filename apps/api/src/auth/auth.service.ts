@@ -1,9 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  and, authSessions, count, eq, gt, isNull, loginAttempts, sql, tenants, users, type Database, type DbExecutor,
+  alias, and, asc, authSessions, count, eq, gt, isNull, loginAttempts, sql, tenants, users, type Database, type DbExecutor,
 } from '@mestay/db';
-import { subscriptionState, type AuthUser, type LoginInput, type LoginResponse } from '@mestay/shared';
-import { HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  SUPPORT_SESSION_MINUTES, subscriptionState,
+  type AuthUser, type LoginInput, type LoginResponse, type supportSessionSchema,
+} from '@mestay/shared';
+import {
+  BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable, NotFoundException, UnauthorizedException,
+} from '@nestjs/common';
+import type { z } from 'zod';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
 import { AccessService } from '../common/access.service';
@@ -20,6 +26,7 @@ export interface JwtPayload {
 }
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+const impersonator = alias(users, 'impersonator');
 
 /** Sai mật khẩu liên tiếp bao nhiêu lần thì khóa tài khoản, khóa trong bao lâu. */
 export const MAX_FAILED_LOGINS = 5;
@@ -133,18 +140,25 @@ export class AuthService {
         homePending: tenants.homePending,
         expiresOn: tenants.expiresOn,
         sessionId: authSessions.id,
+        sessionExpiresAt: authSessions.expiresAt,
+        impersonatorId: authSessions.impersonatorId,
+        impersonatorName: impersonator.fullName,
+        // Quản trị viên bị khóa hoặc xóa thì phiên hỗ trợ hết hiệu lực ngay.
+        impersonatorValid: sql<boolean>`${impersonator.isActive} and ${impersonator.deletedAt} is null and ${impersonator.role} = 'super_admin'`,
         valid: sql<boolean>`${authSessions.revokedAt} is null and ${authSessions.expiresAt} > now()`,
         needsTouch: sql<boolean>`${authSessions.lastUsedAt} < now() - interval '15 seconds'`,
       })
       .from(users)
       .leftJoin(tenants, eq(tenants.id, users.tenantId))
       .leftJoin(authSessions, and(eq(authSessions.userId, users.id), eq(authSessions.tokenHash, tokenHash)))
+      .leftJoin(impersonator, eq(impersonator.id, authSessions.impersonatorId))
       .where(and(eq(users.id, payload.sub), isNull(users.deletedAt)));
     if (!row || !row.isActive || row.tenantActive === false || (payload.sessionVersion ?? 0) !== row.sessionVersion) return null;
     // Token phát hành trước lần đổi mật khẩu gần nhất → hết hiệu lực.
     if (row.passwordChangedAt && payload.iat * 1000 < row.passwordChangedAt.getTime() - 1000) {
       return null;
     }
+    if (row.impersonatorId && !row.impersonatorValid) return null;
     let sessionId = row.sessionId;
     if (!sessionId) {
       if (payload.jti) return null;
@@ -163,7 +177,53 @@ export class AuthService {
       sessionId, id: row.id, tenantId: row.tenantId, role: row.role,
       fullName: row.fullName, homePending: !!row.homePending,
       readOnly: subscriptionState({ expiresOn: row.expiresOn, isTrial: false }).status === 'read_only',
+      impersonator: row.impersonatorId && row.sessionExpiresAt
+        ? { id: row.impersonatorId, name: row.impersonatorName!, expiresAt: row.sessionExpiresAt.toISOString() }
+        : undefined,
     };
+  }
+
+  /**
+   * Quản trị hệ thống đăng nhập thay một tài khoản của khách hàng để hỗ trợ. Phiên ngắn hạn, ghi lý do,
+   * hiện trong danh sách thiết bị của người dùng và mọi thao tác trong phiên ghi nhật ký kèm tên quản trị viên.
+   */
+  async startSupport(
+    actor: RequestUser, tenantId: string, input: z.output<typeof supportSessionSchema>, client: ClientInfo,
+  ): Promise<LoginResponse> {
+    const target = await this.db.query.users.findFirst({
+      where: and(
+        eq(users.tenantId, tenantId), isNull(users.deletedAt), eq(users.isActive, true),
+        input.userId ? eq(users.id, input.userId) : eq(users.role, 'owner'),
+      ),
+      orderBy: [asc(users.createdAt)],
+      with: { tenant: { with: { plan: { columns: { name: true } } } } },
+    });
+    if (!target?.tenant) {
+      throw new NotFoundException(input.userId ? 'Không tìm thấy tài khoản đang hoạt động trong khách hàng này' : 'Khách hàng chưa có chủ đầu tư đang hoạt động');
+    }
+    if (!target.tenant.isActive) throw new BadRequestException('Khách hàng đang tạm ngưng. Mở lại trước khi đăng nhập thay.');
+    const accessToken = await this.jwt.signAsync(
+      { sub: target.id, sessionVersion: target.sessionVersion, jti: randomUUID() },
+      { expiresIn: SUPPORT_SESSION_MINUTES * 60 },
+    );
+    const expiresAt = new Date(this.jwt.decode<JwtPayload>(accessToken).exp * 1000);
+    await this.db.transaction(async (tx) => {
+      // Đồng bộ với khóa tài khoản hoặc thu hồi mọi phiên đang diễn ra cùng lúc.
+      const [account] = await tx.select({ id: users.id }).from(users).where(and(
+        eq(users.id, target.id), eq(users.sessionVersion, target.sessionVersion), eq(users.isActive, true), isNull(users.deletedAt),
+      )).for('share');
+      if (!account) throw new ConflictException('Tài khoản vừa thay đổi. Vui lòng thử lại.');
+      const [session] = await tx.insert(authSessions).values({
+        userId: target.id, tokenHash: hashToken(accessToken), expiresAt, ...client,
+        impersonatorId: actor.id, supportReason: input.reason,
+      }).returning({ id: authSessions.id });
+      await this.audit.log(tx, { ...actor, tenantId }, {
+        action: 'create', entityType: 'user', entityId: target.id,
+        snapshot: { action: 'support_login', reason: input.reason, sessionId: session!.id, expiresAt: expiresAt.toISOString() },
+      });
+    });
+    const user = await this.toAuthUser(target);
+    return { accessToken, user: { ...user, impersonation: { by: actor.fullName, expiresAt: expiresAt.toISOString() } } };
   }
 
   /** JWT cấp trước khi có jti chỉ được đăng ký một lần, kể cả khi hai tab truy cập đồng thời. */
@@ -200,13 +260,15 @@ export class AuthService {
     });
   }
 
-  async me(userId: string): Promise<AuthUser> {
+  async me(current: RequestUser): Promise<AuthUser> {
     const user = await this.db.query.users.findFirst({
-      where: and(eq(users.id, userId), isNull(users.deletedAt), eq(users.isActive, true)),
+      where: and(eq(users.id, current.id), isNull(users.deletedAt), eq(users.isActive, true)),
       with: { tenant: { with: { plan: { columns: { name: true } } } } },
     });
     if (!user) throw new UnauthorizedException();
-    return this.toAuthUser(user);
+    const authUser = await this.toAuthUser(user);
+    const support = current.impersonator;
+    return support ? { ...authUser, impersonation: { by: support.name, expiresAt: support.expiresAt } } : authUser;
   }
 
   private async failedFromIp(ip: string): Promise<number> {
@@ -260,6 +322,7 @@ export class AuthService {
       subscription: user.tenant
         ? { planName: user.tenant.plan.name, expiresOn: user.tenant.expiresOn, isTrial: user.tenant.isTrial }
         : null,
+      impersonation: null,
     };
   }
 }

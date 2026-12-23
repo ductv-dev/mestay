@@ -1,6 +1,6 @@
 import { onlineManager } from '@tanstack/react-query';
 import { afterEach, expect, it, vi } from 'vitest';
-import { api } from './api';
+import { api, expireSession } from './api';
 import { createQueryClient } from './query-client';
 
 afterEach(() => {
@@ -101,4 +101,41 @@ it('hủy yêu cầu đọc cũ khi người dùng thay bộ lọc', async () =>
   controller.abort();
   await expect(request).rejects.toMatchObject({ outcomeUnknown: false });
   expect(fetch.mock.calls[0]![1].signal.aborted).toBe(true);
+});
+
+function stubStorage(initial: Record<string, string>) {
+  const store = new Map(Object.entries(initial));
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => void store.set(key, value),
+    removeItem: (key: string) => void store.delete(key),
+  });
+  const assign = vi.fn();
+  const dispatchEvent = vi.fn();
+  vi.stubGlobal('window', { location: { origin: 'https://app.example.com', assign }, dispatchEvent });
+  return { store, assign, dispatchEvent };
+}
+
+it('phiên hỗ trợ hết hạn thì quay lại tài khoản quản trị thay vì đăng xuất', () => {
+  const { store, assign, dispatchEvent } = stubStorage({
+    'mestay.token': 'support',
+    'mestay.supportReturn': JSON.stringify({ token: 'admin', path: '/admin/tenants/t1' }),
+  });
+  expireSession('support');
+  expect(store.get('mestay.token')).toBe('admin');
+  expect(store.has('mestay.supportReturn')).toBe(false);
+  expect(assign).toHaveBeenCalledWith('/admin/tenants/t1');
+  expect(dispatchEvent).not.toHaveBeenCalled();
+});
+
+it('token quản trị đã cất cũng hết hạn thì đăng xuất bình thường', () => {
+  const { store, assign, dispatchEvent } = stubStorage({
+    'mestay.token': 'admin',
+    'mestay.supportReturn': JSON.stringify({ token: 'admin', path: '/admin/tenants/t1' }),
+  });
+  expireSession('admin');
+  expect(store.has('mestay.token')).toBe(false);
+  expect(store.has('mestay.supportReturn')).toBe(false);
+  expect(assign).not.toHaveBeenCalled();
+  expect(dispatchEvent).toHaveBeenCalledOnce();
 });

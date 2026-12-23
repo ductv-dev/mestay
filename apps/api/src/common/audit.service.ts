@@ -12,6 +12,12 @@ export function systemActor(tenantId: string): AuditActor {
   return { id: null, tenantId, fullName: 'Hệ thống', role: 'system', ip: null, userAgent: null };
 }
 
+/** Thao tác trong phiên hỗ trợ ghi tên người dùng kèm tên quản trị viên MeStay đang đăng nhập thay. */
+export function supportActorName(user: AuditActor) {
+  const impersonator = 'impersonator' in user ? user.impersonator : undefined;
+  return impersonator ? `${user.fullName} (MeStay hỗ trợ: ${impersonator.name})` : user.fullName;
+}
+
 export type AuditEntity = 'booking' | 'room' | 'property' | 'user' | 'tenant' | 'sales_channel' | 'image' | 'plan' | 'subscription';
 
 export interface AuditEntry {
@@ -78,8 +84,9 @@ export class AuditService {
         tenantId: user.tenantId,
         actorId: user.id,
         requestId: entry.requestId,
-        actorName: user.fullName,
+        actorName: supportActorName(user),
         actorRole: user.role,
+        impersonatorId: 'impersonator' in user ? user.impersonator?.id ?? null : null,
         action: entry.action,
         entityType: entry.entityType,
         entityId: entry.entityId,

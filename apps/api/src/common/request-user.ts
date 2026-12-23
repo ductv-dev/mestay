@@ -6,6 +6,8 @@ export interface RequestUser {
   homePending?: boolean;
   /** Gói đã hết hạn quá thời gian ân hạn: chỉ xem được dữ liệu. */
   readOnly?: boolean;
+  /** Quản trị viên MeStay đang đăng nhập thay để hỗ trợ (phiên hỗ trợ). */
+  impersonator?: { id: string; name: string; expiresAt: string };
   id: string;
   tenantId: string | null;
   role: Role;

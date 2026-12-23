@@ -69,3 +69,9 @@ API chính thức (Booking Connectivity Partner, Agoda YCS, Airbnb) cần đăng
 - **Thanh toán ghi tay** kèm lịch sử (`tenant_subscriptions`), chưa tích hợp cổng thanh toán. Hủy lần gia hạn ghi nhầm thay vì xóa.
 - Khách đang vượt giới hạn sau khi hạ gói vẫn sửa được, chỉ không thêm mới, để hạ gói không làm hỏng việc đang chạy.
 - **Xem lại** khi có cổng thanh toán hoặc khi cần khóa tính năng theo gói.
+
+### 2026-12-23: Hỗ trợ khách bằng phiên đăng nhập thay ngắn hạn, không dùng mật khẩu khách
+- Super Admin không xem được dữ liệu khách theo mặc định. Khi cần hỗ trợ, tạo một **phiên riêng 60 phút** cho tài khoản của khách (bắt buộc lý do), thay vì đặt lại hay hỏi mật khẩu khách.
+- Phiên nằm trong `auth_sessions` của chính người dùng nên dùng lại toàn bộ kiểm tra quyền, chỉ xem và thu hồi phiên; khách thấy và đăng xuất được phiên này.
+- Nhật ký ghi tên người dùng kèm tên quản trị viên để phân biệt thao tác hỗ trợ với thao tác của khách.
+- Web cất token quản trị trong `localStorage` (`mestay.supportReturn`) và tải lại trang khi vào hoặc thoát hỗ trợ để không lẫn dữ liệu giữa hai tài khoản.

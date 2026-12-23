@@ -28,6 +28,8 @@ export interface AuthUser {
   propertyAccess: Record<string, PropertyAccess> | null;
   /** Gói của Home, null với quản trị hệ thống. */
   subscription: { planName: string; expiresOn: string | null; isTrial: boolean } | null;
+  /** Phiên hỗ trợ: quản trị viên MeStay đang đăng nhập thay. null với phiên bình thường. */
+  impersonation: { by: string; expiresAt: string } | null;
 }
 
 export interface BookingReceipt {
@@ -491,6 +493,8 @@ export interface UserSummary {
 export interface UserSession {
   id: string;
   current: boolean;
+  /** Tên quản trị viên MeStay khi đây là phiên hỗ trợ (đăng nhập thay). */
+  supportBy: string | null;
   online: boolean;
   ip: string | null;
   userAgent: string | null;

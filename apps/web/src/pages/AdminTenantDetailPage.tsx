@@ -1,4 +1,6 @@
 import {
+  ROLE_LABELS,
+  SUPPORT_SESSION_MINUTES,
   PAYMENT_LABELS,
   PAYMENT_METHODS,
   PLAN_LIMIT_LABELS,
@@ -14,9 +16,12 @@ import {
   type TenantDetail,
   type TenantRenewalInput,
   type TenantSubscription,
+  type AdminUserDirectory,
+  type LoginResponse,
+  type SupportSessionInput,
 } from '@mestay/shared';
-import { useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, ChevronLeft, Lock, LockOpen, SlidersHorizontal, Users } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CalendarClock, ChevronLeft, Headset, Lock, LockOpen, SlidersHorizontal, Users } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -41,6 +46,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea';
 import { api, errorMessage } from '@/lib/api';
 import { formatDate, formatDateTime, formatVND } from '@/lib/format';
+import { startSupport } from '@/lib/auth';
 import { keys, usePlans, useTenant } from '@/lib/queries';
 import { useActionMutation } from '@/lib/use-action-mutation';
 import { cn } from '@/lib/utils';
@@ -72,7 +78,7 @@ function OverLimitWarning({ plan, usage }: { plan: Plan | undefined; usage: Plan
   );
 }
 
-type Dialog = 'renew' | 'adjust' | null;
+type Dialog = 'renew' | 'adjust' | 'support' | null;
 
 /** Quản trị hệ thống: chi tiết một khách hàng, gói đang dùng, mức dùng và lịch sử gia hạn. */
 export function AdminTenantDetailPage() {
@@ -161,6 +167,10 @@ export function AdminTenantDetailPage() {
               {t.isActive ? <><Lock /> Tạm ngưng</> : <><LockOpen /> Mở lại</>}
             </Button>
             <Button variant="outline" asChild><Link to={`/admin/users?tenantId=${t.id}`}><Users /> Người dùng</Link></Button>
+            <Button variant="outline" disabled={busy || !t.isActive} title={t.isActive ? undefined : 'Mở lại khách hàng trước khi đăng nhập thay'}
+              onClick={() => setDialog('support')}>
+              <Headset /> Đăng nhập thay
+            </Button>
           </>
         }
       />
@@ -232,6 +242,7 @@ export function AdminTenantDetailPage() {
       {element}
       {dialog === 'renew' && <RenewDialog tenant={t} onClose={() => setDialog(null)} onSaved={refresh} />}
       {dialog === 'adjust' && <AdjustDialog tenant={t} onClose={() => setDialog(null)} onSaved={refresh} />}
+      {dialog === 'support' && <SupportDialog tenant={t} onClose={() => setDialog(null)} />}
     </>
   );
 }
@@ -449,6 +460,66 @@ function AdjustDialog({ tenant, onClose, onSaved }: { tenant: TenantDetail; onCl
         <ExpiryFields mode={expiry.mode} expiresOn={expiry.expiresOn} onChange={setExpiry} />
         <FormField label="Lý do điều chỉnh">
           <Textarea rows={2} maxLength={500} required placeholder="Ví dụ: tặng 1 tháng vì lỗi hệ thống" value={note} onChange={(e) => setNote(e.target.value)} />
+        </FormField>
+      </form>
+    </AppDialog>
+  );
+}
+
+/** Đăng nhập thay một tài khoản của khách hàng để xem đúng màn hình họ thấy và hỗ trợ. */
+function SupportDialog({ tenant, onClose }: { tenant: TenantDetail; onClose: () => void }) {
+  const directory = useQuery({
+    queryKey: keys.adminUsers(tenant.id),
+    queryFn: ({ signal }) => api<AdminUserDirectory>(`/admin/tenants/${tenant.id}/users`, { signal }),
+  });
+  const accounts = (directory.data?.users ?? []).filter((user) => user.isActive);
+  const [userId, setUserId] = useState('');
+  const [reason, setReason] = useState('');
+  const selected = userId || accounts.find((user) => user.role === 'owner')?.id || accounts[0]?.id || '';
+  const start = useActionMutation({
+    mutationFn: (body: SupportSessionInput) =>
+      api<LoginResponse>(`/admin/tenants/${tenant.id}/support-sessions`, { method: 'POST', body }),
+    onSuccess: (data) => startSupport(data.accessToken, `/admin/tenants/${tenant.id}`),
+  });
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!start.isPending && selected) start.mutate({ userId: selected, reason });
+  }
+
+  return (
+    <AppDialog
+      open
+      busy={start.isPending}
+      onClose={onClose}
+      title={`Đăng nhập thay ${tenant.name}`}
+      description={`Mở app bằng tài khoản của khách trong ${SUPPORT_SESSION_MINUTES} phút để xem đúng màn hình họ thấy.`}
+      footer={
+        <>
+          <Button variant="outline" disabled={start.isPending} onClick={onClose}>Đóng</Button>
+          <ActionButton loading={start.isPending} disabled={!selected} type="submit" form="support-form">Đăng nhập thay</ActionButton>
+        </>
+      }
+    >
+      <form id="support-form" onSubmit={onSubmit} className="space-y-4">
+        <FormError message={start.error ? errorMessage(start.error) : directory.error ? errorMessage(directory.error) : null} />
+        <Alert className="border-amber-300 bg-amber-50 text-amber-950">
+          <AlertDescription className="text-amber-950">
+            Mọi thao tác trong phiên được ghi nhật ký với tên bạn. Người dùng thấy phiên này trong Lịch sử và thiết bị và có thể đăng xuất nó.
+            Bấm <strong>Thoát hỗ trợ</strong> trên thanh đỏ để quay lại trang này.
+          </AlertDescription>
+        </Alert>
+        <FormField label="Tài khoản">
+          <NativeSelect className="w-full" required value={selected} disabled={!accounts.length} onChange={(e) => setUserId(e.target.value)}>
+            {!accounts.length && <NativeSelectOption value="">{directory.isLoading ? 'Đang tải…' : 'Không có tài khoản đang hoạt động'}</NativeSelectOption>}
+            {accounts.map((user) => (
+              <NativeSelectOption key={user.id} value={user.id}>{user.fullName} · {ROLE_LABELS[user.role]} · {user.email}</NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </FormField>
+        <FormField label="Lý do hỗ trợ">
+          <Textarea rows={2} maxLength={500} required placeholder="Ví dụ: khách nhờ kiểm tra lịch phòng tòa A" value={reason}
+            onChange={(e) => setReason(e.target.value)} />
         </FormField>
       </form>
     </AppDialog>

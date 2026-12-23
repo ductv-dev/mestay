@@ -3,7 +3,7 @@ import { onlineManager, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ConnectionDialog } from '@/components/common/connection-dialog';
 import { toast } from 'sonner';
-import { api, ApiError, tokenStore } from './api';
+import { api, ApiError, restoreSupportReturn, supportReturn, tokenStore } from './api';
 import { resumeSync, SESSION_INTERVAL } from './sync';
 
 const sessionKey = ['session'] as const;
@@ -55,6 +55,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   const logout = useCallback(() => {
+    if (supportReturn.get()) {
+      void endSupport();
+      return;
+    }
     // Gửi yêu cầu bằng token hiện tại trước khi xóa trên máy, kể cả khi mất kết nối.
     void api<void>('/auth/logout', { method: 'POST' }).catch((error) => {
       if (!(error instanceof ApiError && error.status === 401)) {
@@ -108,4 +112,22 @@ export function useUser(): AuthUser {
   const { user } = useAuth();
   if (!user) throw new Error('Chưa đăng nhập');
   return user;
+}
+
+/** Bắt đầu phiên hỗ trợ: cất token quản trị và trang để quay lại, rồi mở app bằng tài khoản của khách hàng. */
+export function startSupport(accessToken: string, returnPath: string) {
+  const adminToken = tokenStore.get();
+  if (!adminToken) return;
+  supportReturn.set({ token: adminToken, path: returnPath });
+  tokenStore.set(accessToken);
+  window.location.assign('/');
+}
+
+/** Thoát hỗ trợ: kết thúc phiên hỗ trợ trên máy chủ rồi quay lại tài khoản quản trị. */
+export async function endSupport() {
+  await api<void>('/auth/logout', { method: 'POST' }).catch(() => {});
+  if (!restoreSupportReturn()) {
+    tokenStore.clear();
+    window.location.assign('/login');
+  }
 }

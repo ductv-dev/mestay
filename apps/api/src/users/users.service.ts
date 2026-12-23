@@ -1,4 +1,5 @@
 import {
+  alias,
   and,
   asc,
   authSessions,
@@ -36,6 +37,8 @@ function userTarget(user: TenantUser, id: string) {
 
 const nextSessionVersion = sql`${users.sessionVersion} + 1`;
 const recentActivity = sql<boolean>`${authSessions.lastUsedAt} >= now() - interval '2 minutes'`;
+/** Quản trị viên MeStay đăng nhập thay (phiên hỗ trợ). */
+const supporter = alias(users, 'supporter');
 const liveSession = and(isNull(authSessions.revokedAt), gt(authSessions.expiresAt, sql`now()`));
 const historyPageSize = 20;
 
@@ -116,8 +119,10 @@ export class UsersService {
     const rows = await this.db.select({
       id: authSessions.id, ip: authSessions.ip, userAgent: authSessions.userAgent,
       online: recentActivity, createdAt: authSessions.createdAt, lastUsedAt: authSessions.lastUsedAt,
-      expiresAt: authSessions.expiresAt,
-    }).from(authSessions).where(and(eq(authSessions.userId, account.id), liveSession))
+      expiresAt: authSessions.expiresAt, supportBy: supporter.fullName,
+    }).from(authSessions)
+      .leftJoin(supporter, eq(supporter.id, authSessions.impersonatorId))
+      .where(and(eq(authSessions.userId, account.id), liveSession))
       .orderBy(desc(authSessions.lastUsedAt));
     return rows.map((row) => ({
       ...row, current: row.id === user.sessionId, online: account.enabled && row.online,

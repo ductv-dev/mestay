@@ -6,6 +6,7 @@
 | Gói dịch vụ | Plan | `plans`, `planId` |
 | Ngày hết hạn gói (ngày cuối được dùng) | Expiry date | `tenants.expires_on`, `expiresOn` |
 | Gia hạn / Điều chỉnh / Dùng thử | Renewal / Adjustment / Trial | `tenant_subscriptions.kind` |
+| Đăng nhập thay để hỗ trợ | Support session / impersonation | `auth_sessions.impersonator_id`, `AuthUser.impersonation` |
 | Chỉ xem (gói hết hạn quá 7 ngày) | Read-only | `subscriptionState().status = 'read_only'`, `req.user.readOnly` |
 | Tòa | Property | `properties`, `propertyId` |
 | Ảnh riêng tư | Private image | `private_images` |

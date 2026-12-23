@@ -10,9 +10,42 @@ export const tokenStore = {
   clear: () => localStorage.removeItem(TOKEN_KEY),
 };
 
+const SUPPORT_KEY = 'mestay.supportReturn';
+
+/**
+ * Khi quản trị hệ thống đăng nhập thay để hỗ trợ: token quản trị được cất ở đây cùng trang để quay lại,
+ * khôi phục khi bấm "Thoát hỗ trợ" hoặc khi phiên hỗ trợ hết hạn.
+ */
+export const supportReturn = {
+  get: (): { token: string; path: string } | null => {
+    try {
+      const value = JSON.parse(localStorage.getItem(SUPPORT_KEY) ?? 'null') as { token?: unknown; path?: unknown } | null;
+      return typeof value?.token === 'string' && typeof value.path === 'string' ? { token: value.token, path: value.path } : null;
+    } catch {
+      return null;
+    }
+  },
+  set: (value: { token: string; path: string }) => localStorage.setItem(SUPPORT_KEY, JSON.stringify(value)),
+  clear: () => localStorage.removeItem(SUPPORT_KEY),
+};
+
+/** Quay về tài khoản quản trị đã cất (tải lại trang để xóa sạch dữ liệu của khách hàng). Trả false nếu không có. */
+export function restoreSupportReturn() {
+  const back = supportReturn.get();
+  supportReturn.clear();
+  if (!back) return false;
+  tokenStore.set(back.token);
+  window.location.assign(back.path);
+  return true;
+}
+
 /** Phản hồi của phiên cũ không được làm mất lần đăng nhập mới ở tab khác. */
 export function expireSession(token: string | null) {
   if (!token || tokenStore.get() !== token) return;
+  // Phiên hỗ trợ hết hạn hoặc bị thu hồi: quay lại tài khoản quản trị thay vì đăng xuất.
+  const back = supportReturn.get();
+  if (back && back.token !== token && restoreSupportReturn()) return;
+  supportReturn.clear();
   tokenStore.clear();
   window.dispatchEvent(new Event('mestay:unauthorized'));
 }

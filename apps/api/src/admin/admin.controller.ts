@@ -1,9 +1,12 @@
 import {
-  subscriptionVoidSchema, tenantActiveSchema, tenantAdjustmentSchema, tenantInputSchema, tenantRenewalSchema,
-  type TenantDetail, type TenantSummary,
+  subscriptionVoidSchema, supportSessionSchema, tenantActiveSchema, tenantAdjustmentSchema, tenantInputSchema, tenantRenewalSchema,
+  type LoginResponse, type TenantDetail, type TenantSummary,
 } from '@mestay/shared';
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
 import type { z } from 'zod';
+import { AuthService } from '../auth/auth.service';
+import { clientInfo } from '../auth/guards';
 import { CurrentUser, Roles } from '../common/decorators';
 import type { RequestUser } from '../common/request-user';
 import { ZodPipe } from '../common/zod.pipe';
@@ -13,7 +16,10 @@ import { TenantsService } from './tenants.service';
 @Controller('admin/tenants')
 @Roles('super_admin')
 export class AdminController {
-  constructor(private readonly tenants: TenantsService) {}
+  constructor(
+    private readonly tenants: TenantsService,
+    private readonly auth: AuthService,
+  ) {}
 
   @Get()
   list(): Promise<TenantSummary[]> {
@@ -66,5 +72,16 @@ export class AdminController {
     @Body(new ZodPipe(subscriptionVoidSchema)) body: z.output<typeof subscriptionVoidSchema>,
   ): Promise<TenantDetail> {
     return this.tenants.voidSubscription(actor, id, subscriptionId, body);
+  }
+
+  /** Đăng nhập thay một tài khoản của khách hàng để hỗ trợ (phiên ngắn hạn, bắt buộc lý do). */
+  @Post(':id/support-sessions')
+  startSupport(
+    @CurrentUser() actor: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(supportSessionSchema)) body: z.output<typeof supportSessionSchema>,
+    @Req() req: Request,
+  ): Promise<LoginResponse> {
+    return this.auth.startSupport(actor, id, body, clientInfo(req));
   }
 }

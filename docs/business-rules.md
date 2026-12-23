@@ -12,7 +12,7 @@ Mỗi phòng có số phòng và thông tin riêng (tầng, sức chứa, giá g
 
 | Vai trò | Thuộc tenant | Phạm vi tòa | Được làm |
 |---|---|---|---|
-| `super_admin` | Không | — | Quản lý khách hàng, gói dịch vụ và gia hạn, tài khoản thuộc từng khách hàng và danh mục kênh. Không truy cập lịch, hợp đồng, booking hoặc báo cáo của khách hàng |
+| `super_admin` | Không | — | Quản lý khách hàng, gói dịch vụ và gia hạn, tài khoản thuộc từng khách hàng và danh mục kênh. Không truy cập lịch, hợp đồng, booking hoặc báo cáo của khách hàng, trừ khi **đăng nhập thay để hỗ trợ** (có lý do, ghi nhật ký) |
 | `owner` (chủ đầu tư) | Có | Tất cả tòa | Mọi thứ trong tenant: tạo/sửa tòa, quản lý nhân viên, chọn kênh bán, xem và khôi phục booking đã xóa |
 | `manager` (quản lý tòa) | Có | Tòa được gán | Thêm/sửa phòng, kênh phòng đang bán, link iCal; booking |
 | `staff` (lễ tân) | Có | Tòa được gán | Xem lịch, tạo/sửa/xóa booking, đánh dấu đã khóa lịch kênh khác, đánh dấu đã xử lý cảnh báo |
@@ -277,6 +277,14 @@ Ba lớp:
 - IP lấy từ header `CF-Connecting-IP` (Cloudflare) nếu có, không thì `req.ip`. Header này giả được nếu gọi thẳng domain Railway; chỉ ảnh hưởng giới hạn theo IP, khóa theo tài khoản vẫn có hiệu lực.
 - Đặt lại mật khẩu, đổi vai trò hoặc email, khóa và xóa tài khoản làm token cũ hết hiệu lực bằng `session_version`. Mở khóa không khôi phục phiên cũ. Chưa có chức năng tự đổi mật khẩu hoặc làm mới token.
 - Mỗi request ghi IP và trình duyệt vào nhật ký thao tác.
+
+### Đăng nhập thay để hỗ trợ
+
+- Super Admin bấm **Đăng nhập thay** trên trang chi tiết khách hàng, chọn tài khoản (mặc định chủ đầu tư) và bắt buộc ghi lý do. Khách đang tạm ngưng thì không đăng nhập thay được.
+- Phiên hỗ trợ hết hạn sau **60 phút**, có cùng quyền với tài khoản đó (kể cả bị chặn khi gói chỉ xem). App hiện thanh đỏ cho biết ai đang đăng nhập thay ai, kèm nút **Thoát hỗ trợ**. Đăng xuất trong phiên hỗ trợ cũng là thoát hỗ trợ. Thoát, hết hạn hoặc bị đăng xuất từ xa thì app quay lại trang khách hàng bằng tài khoản quản trị.
+- Người dùng thấy phiên trong **Lịch sử và thiết bị** với nhãn *Hỗ trợ từ MeStay* và có thể đăng xuất phiên đó.
+- Nhật ký ghi lần bắt đầu hỗ trợ (người làm là quản trị viên, kèm lý do) và mọi thao tác trong phiên với tên `Người dùng (MeStay hỗ trợ: Quản trị viên)`.
+- Khóa hoặc xóa tài khoản quản trị viên làm phiên hỗ trợ hết hiệu lực ngay. Đổi phiên bản đăng nhập của người dùng (khóa, đặt lại mật khẩu, đăng xuất mọi thiết bị) cũng kết thúc phiên hỗ trợ.
 
 ## Đồng bộ iCal (viết sẵn, đang tắt)
 

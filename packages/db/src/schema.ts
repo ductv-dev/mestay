@@ -207,8 +207,14 @@ export const authSessions = pgTable(
     lastUsedAt: ts('last_used_at').notNull().defaultNow(),
     expiresAt: ts('expires_at').notNull(),
     revokedAt: ts('revoked_at'),
+    /** Phiên hỗ trợ: quản trị hệ thống đăng nhập thay người dùng này. Xóa quản trị viên thì phiên mất theo. */
+    impersonatorId: uuid('impersonator_id').references(() => users.id, { onDelete: 'cascade' }),
+    supportReason: text('support_reason'),
   },
-  (t) => [index('auth_sessions_user_idx').on(t.userId)],
+  (t) => [
+    index('auth_sessions_user_idx').on(t.userId),
+    check('auth_sessions_support_reason', sql`${t.impersonatorId} is null or ${t.supportReason} is not null`),
+  ],
 );
 
 /** Lịch sử đăng nhập, dùng để khóa khi sai nhiều lần và tra cứu bảo mật. */
@@ -728,6 +734,8 @@ export const auditLogs = pgTable(
     /** Lưu cố định tên và vai trò lúc thao tác. */
     actorName: text('actor_name').notNull(),
     actorRole: text('actor_role').notNull(),
+    /** Quản trị hệ thống đang đăng nhập thay để hỗ trợ (không khóa ngoại: nhật ký chỉ được thêm). */
+    impersonatorId: uuid('impersonator_id'),
     action: text('action').notNull(),
     entityType: text('entity_type').notNull(),
     entityId: uuid('entity_id').notNull(),

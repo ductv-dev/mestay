@@ -610,3 +610,10 @@ export const subscriptionVoidSchema = z.strictObject({
   reason: z.string().trim().min(1, 'Ghi lý do hủy').max(500),
 });
 export type SubscriptionVoidInput = z.input<typeof subscriptionVoidSchema>;
+
+/** Đăng nhập thay để hỗ trợ: mặc định là chủ đầu tư đang hoạt động đầu tiên. */
+export const supportSessionSchema = z.strictObject({
+  userId: z.uuid().optional(),
+  reason: z.string().trim().min(1, 'Ghi lý do hỗ trợ').max(500),
+});
+export type SupportSessionInput = z.input<typeof supportSessionSchema>;

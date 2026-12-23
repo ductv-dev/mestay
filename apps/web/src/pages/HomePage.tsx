@@ -9,6 +9,7 @@ import { FormError, FormField } from '@/components/common/form';
 import { ImageField, useUploadingImage } from '@/components/common/image-field';
 import { ErrorBlock, LoadingBlock, PageHeader, Panel, PanelHeader } from '@/components/common/page';
 import { SubscriptionPill, UsageMeter, expiryText } from '@/components/common/subscription';
+import { SupportBanner } from '@/components/common/support-banner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api, errorMessage } from '@/lib/api';
@@ -27,6 +28,7 @@ export function HomePage({ setup = false }: { setup?: boolean }) {
   return (
     <div className={setup ? 'min-h-dvh bg-muted/40 px-4 py-6 sm:py-12' : ''}>
       <div className={setup ? 'mx-auto max-w-2xl space-y-5' : 'max-w-2xl space-y-5'}>
+        {setup && <div className="-mx-4 -mt-6 sm:-mt-12"><SupportBanner /></div>}
         {setup && <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-semibold"><img className="size-7" src="/favicon.svg" alt="" />MeStay</div>
           <Button variant="ghost" onClick={logout}><LogOut /> Đăng xuất</Button>

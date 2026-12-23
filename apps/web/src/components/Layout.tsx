@@ -25,6 +25,7 @@ import { Spinner } from '@/components/common/page';
 import { usePullToRefresh } from '@/components/common/sync-status';
 import { InstallAppButton } from '@/components/common/install-app';
 import { SubscriptionBanner } from '@/components/common/subscription';
+import { SupportBanner } from '@/components/common/support-banner';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useAuth, useUser } from '@/lib/auth';
@@ -151,6 +152,7 @@ export function Layout() {
           </Button>
           {brand}
         </header>
+        <SupportBanner />
         <AppUpdate />
         <SubscriptionBanner />
         {refresh.refreshing && (

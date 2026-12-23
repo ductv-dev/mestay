@@ -43,7 +43,7 @@ Chỉ có **một service API** (không tách worker). Job đồng bộ iCal ch�
 ## Luồng một request API
 
 1. `main.ts`: nạp `.env` (nếu có), tiền tố `/api`, CORS theo `WEB_ORIGIN`, `trust proxy`.
-2. **`JwtAuthGuard`** (toàn cục): bỏ qua nếu route có `@Public()`; ngược lại kiểm tra JWT, **tải lại tài khoản và phiên từ DB**, chặn nếu tài khoản hoặc tenant bị khóa hay phiên đã hết hiệu lực, rồi gắn thông tin người dùng và `sessionId` vào `req.user`. Gói đã hết hạn quá 7 ngày thì `req.user.readOnly` và guard chặn request ghi, trừ route có `@AllowWhenReadOnly()`.
+2. **`JwtAuthGuard`** (toàn cục): bỏ qua nếu route có `@Public()`; ngược lại kiểm tra JWT, **tải lại tài khoản và phiên từ DB**, chặn nếu tài khoản hoặc tenant bị khóa hay phiên đã hết hiệu lực, rồi gắn thông tin người dùng và `sessionId` vào `req.user`. Gói đã hết hạn quá 7 ngày thì `req.user.readOnly` và guard chặn request ghi, trừ route có `@AllowWhenReadOnly()`. Phiên hỗ trợ gắn `req.user.impersonator` để nhật ký ghi tên quản trị viên.
 3. **`RolesGuard`** (toàn cục): kiểm tra `@Roles(...)` nếu có.
 4. Controller nhận tham số qua decorator:
    - `@TenantUserParam()`: user bắt buộc thuộc một tenant (super_admin bị từ chối 403).
@@ -60,7 +60,7 @@ Chỉ có **một service API** (không tách worker). Job đồng bộ iCal ch�
 | Config | `config/` | Đọc và kiểm tra biến môi trường bằng zod (`loadEnv`), inject qua token `ENV` |
 | Db | `db/` | Tạo kết nối, inject `DB` (Drizzle) và `SQL_CLIENT` (postgres.js gốc) |
 | Common | `common/` | `AccessService` (phạm vi dữ liệu, quyền sửa/xem), `AuditService` (nhật ký), `PlanLimits` (giới hạn gói), decorator, `ZodPipe`, xử lý lỗi Postgres |
-| Auth | `auth/` | Đăng nhập (khóa khi sai nhiều lần), `/auth/me`, 2 guard toàn cục |
+| Auth | `auth/` | Đăng nhập (khóa khi sai nhiều lần), phiên hỗ trợ (đăng nhập thay), `/auth/me`, 2 guard toàn cục |
 | Channels | `channels/` | Kênh bán: danh mục (super_admin), bật/tắt theo tenant, kiểm tra kênh khi tạo booking |
 | Properties | `properties/` | Tòa |
 | Rooms | `rooms/` | Phòng, link iCal của phòng |
@@ -69,7 +69,7 @@ Chỉ có **một service API** (không tách worker). Job đồng bộ iCal ch�
 | Calendar | `calendar/` | Dữ liệu cho lịch timeline (phòng × ngày) |
 | Reports | `reports/` | Doanh thu theo đêm, tổng quan hôm nay |
 | Users | `users/` | Chủ đầu tư quản lý nhân viên. Super Admin dùng controller riêng để quản lý tài khoản theo tenant, phân quyền, đặt lại mật khẩu và xóa mềm |
-| Admin | `admin/` | Chỉ super_admin: khách hàng (`TenantsService`: tạo, chi tiết, tạm ngưng, gia hạn, điều chỉnh, hủy gia hạn), gói dịch vụ (`PlansService`) và tổng quan (`OverviewService`) |
+| Admin | `admin/` | Chỉ super_admin: khách hàng (`TenantsService`: tạo, chi tiết, tạm ngưng, gia hạn, điều chỉnh, hủy gia hạn), gói dịch vụ (`PlansService`) và tổng quan (`OverviewService`); đăng nhập thay để hỗ trợ gọi `AuthService.startSupport` |
 | Ical | `ical/` | Parser/generator iCal, đồng bộ định kỳ, xuất lịch, cảnh báo trùng |
 | Notifications | `notifications/` | Gửi Telegram |
 

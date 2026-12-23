@@ -60,7 +60,7 @@ Tác vụ `ImageCleanup` cũng xử lý booking đã xóa từ phiên bản cũ 
 
 ### `auth_sessions`, `login_attempts`
 - `login_attempts` ghi kết quả đăng nhập, email, IP và trình duyệt. Migration `0014_user_sessions` thêm `user_agent` và chỉ mục theo `user_id, id` để phân trang lịch sử của từng tài khoản.
-- `auth_sessions` lưu bản băm JWT trong `token_hash`, thiết bị, IP, lần hoạt động gần nhất, hạn dùng và thời điểm thu hồi. JWT cũ chưa có `jti` còn hiệu lực được đăng ký khi truy cập lại.
+- `auth_sessions` lưu bản băm JWT trong `token_hash`, thiết bị, IP, lần hoạt động gần nhất, hạn dùng và thời điểm thu hồi. JWT cũ chưa có `jti` còn hiệu lực được đăng ký khi truy cập lại. Phiên hỗ trợ có `impersonator_id` (quản trị viên đăng nhập thay, xóa thì phiên mất theo) và `support_reason`; CHECK: có người hỗ trợ thì phải có lý do.
 
 ### `sales_channels`: danh mục kênh bán (dùng chung)
 `id, code (unique, không đổi), name, icon_key, color (#RRGGBB), is_ota, sort_order, is_active`. Chỉ super_admin sửa. `icon_key` là một mã trong `CHANNEL_ICON_KEYS` (giao diện có sẵn icon). Migration `0001` tạo sẵn 15 kênh: Airbnb, Booking.com, Agoda, Traveloka, Trip.com, Expedia, Khách trực tiếp, Điện thoại, Facebook, Zalo, TikTok, Instagram, Google, Cộng tác viên, Khác.
@@ -126,11 +126,11 @@ Ràng buộc quan trọng:
 `(booking_id, channel_id), closed_at, closed_by_id, reopened_at, reopened_by_id`: với mỗi booking, các kênh khác cần khóa lịch và đã khóa chưa. API tạo lại danh sách khi tạo booking hoặc khi đổi phòng/ngày/kênh.
 
 ### `audit_logs`: nhật ký
-`id (bigint), tenant_id, actor_id, request_id, actor_name, actor_role, action, entity_type, entity_id, property_id, changes, snapshot, ip, user_agent, created_at`.
+`id (bigint), tenant_id, actor_id, request_id, actor_name, actor_role, impersonator_id, action, entity_type, entity_id, property_id, changes, snapshot, ip, user_agent, created_at`.
 - Ghi trong cùng transaction với thay đổi.
 - Khi tạo hoặc sửa booking, `request_id` là UUID tùy chọn. Chỉ mục duy nhất trên `(tenant_id, actor_id, request_id)` khi mã khác NULL khiến giao dịch ghi trùng phải rollback. Kể cả khi chỉ tăng phiên bản, yêu cầu có mã vẫn ghi nhật ký để xác nhận kết quả.
 - `changes`: `{ field: [cũ, mới] }`; `snapshot`: bản chụp đầy đủ khi tạo hoặc xóa.
-- Tên và vai trò người thao tác lưu cố định tại thời điểm thao tác.
+- Tên và vai trò người thao tác lưu cố định tại thời điểm thao tác. Trong phiên hỗ trợ, `actor_name` có dạng `Tên người dùng (MeStay hỗ trợ: Tên quản trị viên)` và `impersonator_id` là quản trị viên (không có khóa ngoại vì bảng chỉ được thêm).
 - **Chỉ được thêm**: trigger `audit_logs_no_update_delete` (migration 0001) chặn UPDATE và DELETE.
 
 ### `message_templates`
@@ -161,6 +161,6 @@ Sự kiện iCal từ OTA không ghi được vì phòng đã có booking: `room
 4. Thứ Drizzle không biểu diễn được (EXCLUDE, trigger, extension, dữ liệu ban đầu) thì tạo migration rỗng: `pnpm --filter @mestay/db exec drizzle-kit generate --custom --name <tên>` rồi viết SQL tay.
 5. `pnpm db:migrate`. Production chạy tự động trước mỗi lần deploy (pre-deploy command của Railway).
 
-Các migration gồm `0000_init` (khởi tạo), `0001_constraints_and_seed` (chống trùng lịch, trigger nhật ký, 15 kênh bán), `0002_remove_booking_status` (bỏ trạng thái và tiền đã trả, chuyển booking đã hủy/không đến thành đã xóa), `0003_booking_request_id` (mã lần lưu booking), `0004_room_deletion` (xóa phòng), `0005_guard_deleted_rooms` (bảo vệ khi ghi lịch đồng thời), `0006_monthly_leases` (hình thức cho thuê, hợp đồng và kỳ thu), `0007_lease_invoices` (hóa đơn, xác nhận và đối soát) và `0008_lease_collections` (thu nhiều phương thức và chuyển dư). Migration `0009_admin_user_management` bổ sung xóa mềm người dùng và phiên bản đăng nhập. Migration `0010_flexible_rooms_and_residence` chuyển toàn bộ phòng sang `flexible`, thêm hồ sơ lưu trú, xóa mềm tòa và kiểm tra tạm dừng khi ghi lịch. Migration `0011_advance_rent_and_checkout` thêm thu tiền phòng trước, hóa đơn nhận phòng, tiền cọc và quyết toán trả phòng. Migration `0012_home_and_guest_images` bổ sung hồ sơ Home, mô tả từng tòa và kho ảnh. Migration `0013_lease_installments` bổ sung lịch sử từng lần thu. Migration `0016_plans` thêm gói dịch vụ, lịch sử gói và chuyển các Home có sẵn sang gói Pro không hết hạn. Migration `0017_drop_reserved_tenant_plan` bỏ các cột để dành `plan`, `room_limit`, `expires_at` của `tenants`. Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
+Các migration gồm `0000_init` (khởi tạo), `0001_constraints_and_seed` (chống trùng lịch, trigger nhật ký, 15 kênh bán), `0002_remove_booking_status` (bỏ trạng thái và tiền đã trả, chuyển booking đã hủy/không đến thành đã xóa), `0003_booking_request_id` (mã lần lưu booking), `0004_room_deletion` (xóa phòng), `0005_guard_deleted_rooms` (bảo vệ khi ghi lịch đồng thời), `0006_monthly_leases` (hình thức cho thuê, hợp đồng và kỳ thu), `0007_lease_invoices` (hóa đơn, xác nhận và đối soát) và `0008_lease_collections` (thu nhiều phương thức và chuyển dư). Migration `0009_admin_user_management` bổ sung xóa mềm người dùng và phiên bản đăng nhập. Migration `0010_flexible_rooms_and_residence` chuyển toàn bộ phòng sang `flexible`, thêm hồ sơ lưu trú, xóa mềm tòa và kiểm tra tạm dừng khi ghi lịch. Migration `0011_advance_rent_and_checkout` thêm thu tiền phòng trước, hóa đơn nhận phòng, tiền cọc và quyết toán trả phòng. Migration `0012_home_and_guest_images` bổ sung hồ sơ Home, mô tả từng tòa và kho ảnh. Migration `0013_lease_installments` bổ sung lịch sử từng lần thu. Migration `0016_plans` thêm gói dịch vụ, lịch sử gói và chuyển các Home có sẵn sang gói Pro không hết hạn. Migration `0017_drop_reserved_tenant_plan` bỏ các cột để dành `plan`, `room_limit`, `expires_at` của `tenants`. Migration `0018_support_sessions` thêm phiên hỗ trợ vào `auth_sessions` và `impersonator_id` vào `audit_logs`. Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
 
 **Từ khi có dữ liệu thật trên production: không sửa migration đã chạy**; luôn thêm migration mới.

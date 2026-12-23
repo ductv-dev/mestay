@@ -125,3 +125,6 @@ export const PLAN_LIMIT_LABELS: Record<PlanLimit, string> = {
   rooms: 'phòng đang bán',
   users: 'tài khoản đang hoạt động',
 };
+
+/** Phiên hỗ trợ (quản trị hệ thống đăng nhập thay) hết hạn sau bao nhiêu phút. */
+export const SUPPORT_SESSION_MINUTES = 60;
