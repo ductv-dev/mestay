@@ -3,7 +3,8 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils';
 
 /** Ô chọn tòa; đổi màu khi đang lọc một tòa để thấy ngay trang đang không hiện tất cả. */
-export function PropertySelect({ value, onChange, properties, className }: {
+export function PropertySelect({ id, value, onChange, properties, className }: {
+  id?: string;
   value: string;
   onChange: (propertyId: string) => void;
   properties: PropertySummary[];
@@ -11,6 +12,7 @@ export function PropertySelect({ value, onChange, properties, className }: {
 }) {
   return (
     <NativeSelect
+      id={id}
       className={cn(value && '[&>select]:border-primary/60 [&>select]:bg-primary/5 [&>select]:font-medium', className)}
       value={value}
       onChange={(event) => onChange(event.target.value)}

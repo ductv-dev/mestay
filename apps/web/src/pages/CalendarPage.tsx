@@ -1,7 +1,8 @@
 import { addDays, diffDays, isValidIsoDate, type CalendarBooking } from '@mestay/shared';
 import {
-  CalendarClock, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, CircleAlert, ClockAlert, LockKeyhole, Plus, Wallet,
+  CalendarClock, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, CircleAlert, ClockAlert, LockKeyhole, Plus, SearchCheck, Wallet,
 } from 'lucide-react';
+import { Link } from 'react-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { BookingDialog, type BookingDefaults } from '@/components/BookingDialog';
 import { LeaseEditor } from '@/components/LeaseForms';
@@ -92,6 +93,9 @@ export function CalendarPage() {
       <div className="flex shrink-0 items-center gap-2">
         <h1 className="mr-auto shrink-0 text-lg font-semibold tracking-tight sm:text-xl">Lịch phòng</h1>
         <SyncStatus query={sync} compact />
+        <Button asChild variant="outline" size={isMobile ? 'icon-lg' : 'lg'} className="max-md:size-11">
+          <Link to="/availability" aria-label="Tìm phòng trống"><SearchCheck className="max-md:size-5" /> {!isMobile && 'Tìm phòng trống'}</Link>
+        </Button>
         <Button
           size={isMobile ? 'icon-lg' : 'lg'}
           className="max-md:size-11"

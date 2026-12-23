@@ -83,7 +83,7 @@
 | F-34 | Ghi giờ nhận/trả phòng thực tế; nhận sớm/trả muộn kèm phụ thu | P2 | Chưa |
 | F-35 | Hủy booking: lý do, phí hủy (số tiền giữ lại). **Xóa booking** (nhập nhầm): booking biến mất khỏi lịch và danh sách nhưng vẫn lưu trong database và nhật ký; chủ đầu tư xem lại và khôi phục được | P1 | Một phần (có hủy, chưa có xóa mềm) |
 | F-36 | Mã đặt phòng OTA, chặn nhập trùng mã **trên cùng một phòng**. Cùng mã ở phòng khác được phép (khách đặt nhiều phòng trong một mã) và MeStay hiện nhắc "mã này đã có ở phòng 104" | P1 | Một phần (đang chặn trùng mã trên mọi phòng, D19) |
-| F-37 | Tìm phòng trống theo khoảng ngày, số khách, tòa | P1 | Chưa (chỉ nhìn trên lịch) |
+| F-37 | Tìm phòng trống theo khoảng ngày, số khách, tòa | P1 | Có (trang **Tìm phòng trống**) |
 | F-38 | Chặn trùng phòng ở mọi trường hợp | P1 | Có |
 | F-39 | **Nhắc khóa lịch trên kênh khác**: khai báo mỗi phòng đang bán trên kênh nào. Khi nhập booking từ một kênh, MeStay hiện danh sách các kênh còn lại để nhân viên tích "đã khóa"; khi hủy thì nhắc mở lại. Màn hình tổng quan hiện những booking chưa khóa đủ | P1 | Chưa (đề xuất, xem Q13) |
 

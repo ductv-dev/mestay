@@ -256,6 +256,35 @@ export interface CalendarBooking {
   leaseReminder: { date: string; stage: 'billing' | 'confirmation' | 'payment' } | null;
 }
 
+/** Phòng còn trống trong cả khoảng ngày đã tìm. */
+export interface AvailableRoom {
+  id: string;
+  name: string;
+  floor: number | null;
+  capacity: number | null;
+  basePrice: number | null;
+  rentalMode: RentalMode;
+}
+
+export interface AvailabilityProperty {
+  id: string;
+  name: string;
+  readOnly: boolean;
+  /** Số phòng đang hoạt động của tòa. */
+  roomCount: number;
+  rooms: AvailableRoom[];
+}
+
+export interface AvailabilityResponse {
+  checkIn: string;
+  checkOut: string;
+  nights: number;
+  /** Tổng số phòng đang hoạt động trong phạm vi tìm. */
+  roomCount: number;
+  /** Tòa đang hoạt động có phòng, theo thứ tự hiển thị; tòa hết phòng có `rooms` rỗng. */
+  properties: AvailabilityProperty[];
+}
+
 export interface CalendarResponse {
   from: string;
   to: string;

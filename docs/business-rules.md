@@ -247,6 +247,16 @@ Booking OTA đang được lễ tân nhập tay, nên sau khi nhận khách ở 
 - Lịch hiện chấm vàng trên booking còn kênh chưa khóa; trang Tổng quan liệt kê các booking này.
 - Chưa có nhắc **mở lại** ngày trên kênh khác khi booking bị xóa (`reopened_at` để dành).
 
+### Tìm phòng trống
+
+Trang **Tìm phòng trống** (mở từ menu, nút trên Tổng quan và Lịch phòng) giúp trả lời khách hỏi phòng:
+
+- Chọn ngày đến, ngày đi (hoặc chọn nhanh 1, 2, 3 đêm, 1 tuần, 1 tháng), số khách và tòa. Đổi ngày đến giữ nguyên số đêm.
+- Phòng trống là phòng đang hoạt động trong tòa đang hoạt động, không có booking, hợp đồng thuê tháng hay khóa phòng chưa xóa nào giao với khoảng `[ngày đến, ngày đi)`. Phòng trống một phần không hiện.
+- Nhập số khách thì ẩn phòng có sức chứa nhỏ hơn; phòng chưa nhập sức chứa vẫn hiện. Giá hiện theo giá gốc của phòng × số đêm, chỉ để tham khảo.
+- **Đặt** mở biểu mẫu thuê ngày với phòng và ngày đã chọn. Từ 28 đêm trở lên thì hỏi thuê ngày hay thuê tháng; quá 365 đêm thì mở thẳng hợp đồng thuê tháng. Tòa chỉ xem không có nút đặt.
+- **Sao chép danh sách** (hoặc **Chia sẻ** trên điện thoại) tạo tin nhắn liệt kê phòng trống theo tòa, kèm sức chứa và giá, để gửi khách.
+
 ### Booking kéo về từ iCal (khi bật đồng bộ)
 - Có `externalUid` → `imported = true`.
 - Không sửa được ngày và phòng (kênh quyết định); chỉ sửa thông tin khách, tiền, ghi chú, trạng thái.

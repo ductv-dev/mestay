@@ -2,7 +2,7 @@ import {
   diffDays, paymentTone, endOfMonth, PAYMENT_NOTICE_DAYS, startOfMonth, STAY_NOTICE_DAYS,
   type Booking, type PropertyRevenue, type PropertyToday, type StayReminder,
 } from '@mestay/shared';
-import { AlertTriangle, Bell, Check, ChevronRight } from 'lucide-react';
+import { AlertTriangle, Bell, Check, ChevronRight, SearchCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { BookingDialog } from '@/components/BookingDialog';
@@ -44,9 +44,14 @@ export function DashboardPage() {
       <PageHeader
         title={`Xin chào, ${user.fullName}`}
         description={`Hôm nay ${formatDate(today)}`}
-        actions={properties.length > 1 && (
-          <PropertySelect className="w-full sm:w-60 [&>select]:h-11 [&>select]:bg-card" value={propertyId} onChange={setPropertyId} properties={properties} />
-        )}
+        actions={<>
+          <Button asChild size="lg" className="max-sm:h-11 max-sm:w-full">
+            <Link to="/availability"><SearchCheck /> Tìm phòng trống</Link>
+          </Button>
+          {properties.length > 1 && (
+            <PropertySelect className="w-full sm:w-60 [&>select]:h-11 [&>select]:bg-card" value={propertyId} onChange={setPropertyId} properties={properties} />
+          )}
+        </>}
       />
       <SyncStatus query={sync} />
       {error ? (

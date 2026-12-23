@@ -12,6 +12,7 @@ import {
   Menu,
   Package,
   Radio,
+  SearchCheck,
   ShieldCheck,
   Trash2,
   Users,
@@ -59,6 +60,7 @@ export function Layout() {
       : [
           { to: '/', label: 'Tổng quan', icon: LayoutDashboard, end: true, mobileTab: true },
           { to: '/calendar', label: 'Lịch phòng', icon: CalendarDays, mobileTab: true },
+          { to: '/availability', label: 'Tìm phòng trống', icon: SearchCheck },
           { to: '/bookings', label: 'Booking', icon: ListChecks, end: true, mobileTab: true },
           { to: '/leases', label: 'Thuê tháng', icon: House, mobileTab: true },
           { to: '/guests', label: 'Khách lưu trú', icon: BookUser },

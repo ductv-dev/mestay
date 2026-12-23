@@ -3,9 +3,11 @@ import {
   asc,
   bookings,
   eq,
+  gt,
   isNotNull,
   isNull,
   leasePeriods,
+  lt,
   lte,
   properties,
   rooms,
@@ -15,7 +17,11 @@ import {
   type Database,
 } from '@mestay/db';
 import {
+  availabilityQuerySchema,
   dateRangeQuerySchema,
+  diffDays,
+  type AvailabilityQuery,
+  type AvailabilityResponse,
   type CalendarBooking,
   type CalendarProperty,
   type CalendarResponse,
@@ -29,6 +35,7 @@ import { TenantUserParam } from '../common/decorators';
 import type { TenantUser } from '../common/request-user';
 import { ZodPipe } from '../common/zod.pipe';
 import { DB } from '../db/db.module';
+import { groupAvailability } from './availability';
 import { periodDueDate, unsettledPeriod } from '../leases/lease-period.sql';
 
 /** Dữ liệu cho màn hình lịch tổng (phòng × ngày). */
@@ -44,6 +51,56 @@ export class CalendarController {
   async roomOptions(@TenantUserParam() user: TenantUser): Promise<CalendarProperty[]> {
     const { scope, readOnly } = await this.access.propertyAccess(user);
     return this.activeRooms(user, scope, readOnly);
+  }
+
+  /**
+   * Phòng trống trong cả khoảng [checkIn, checkOut): không có booking, hợp đồng thuê tháng
+   * hay khóa phòng chưa xóa nào giao với khoảng này. Chỉ xét phòng và tòa đang hoạt động.
+   */
+  @Get('availability')
+  async availability(
+    @TenantUserParam() user: TenantUser,
+    @Query(new ZodPipe(availabilityQuerySchema)) q: AvailabilityQuery,
+  ): Promise<AvailabilityResponse> {
+    const { scope, readOnly } = await this.access.propertyAccess(user, q.propertyId);
+    const busy = this.db
+      .select({ roomId: bookings.roomId })
+      .from(bookings)
+      .where(and(
+        eq(bookings.tenantId, user.tenantId),
+        occupying(),
+        lt(bookings.checkIn, q.checkOut),
+        gt(bookings.checkOut, q.checkIn),
+      ));
+    const rows = await this.db
+      .select({
+        propertyId: properties.id,
+        propertyName: properties.name,
+        roomId: rooms.id,
+        roomName: rooms.name,
+        floor: rooms.floor,
+        capacity: rooms.capacity,
+        basePrice: rooms.basePrice,
+        rentalMode: rooms.rentalMode,
+        free: sql<boolean>`${rooms.id} not in (${busy})`,
+      })
+      .from(rooms)
+      .innerJoin(properties, eq(properties.id, rooms.propertyId))
+      .where(and(
+        eq(rooms.tenantId, user.tenantId),
+        eq(rooms.isActive, true),
+        eq(properties.tenantId, user.tenantId),
+        eq(properties.isActive, true),
+        this.access.propertyCondition(properties.id, scope),
+      ))
+      .orderBy(asc(properties.sortOrder), asc(properties.name), asc(rooms.sortOrder), asc(rooms.name));
+    return {
+      checkIn: q.checkIn,
+      checkOut: q.checkOut,
+      nights: diffDays(q.checkIn, q.checkOut),
+      roomCount: rows.length,
+      properties: groupAvailability(rows, readOnly),
+    };
   }
 
   private async activeRooms(user: TenantUser, filter: string[] | null, readOnly: Set<string>) {

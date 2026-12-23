@@ -14,6 +14,7 @@ import { AdminPlansPage } from '@/pages/AdminPlansPage';
 import { AdminTenantDetailPage } from '@/pages/AdminTenantDetailPage';
 import { AdminTenantsPage } from '@/pages/AdminTenantsPage';
 import { AdminUsersPage } from '@/pages/AdminUsersPage';
+import { AvailabilityPage } from '@/pages/AvailabilityPage';
 import { BookingsPage } from '@/pages/BookingsPage';
 import { CalendarPage } from '@/pages/CalendarPage';
 import { AdminChannelsPage, ChannelsPage } from '@/pages/ChannelsPage';
@@ -75,6 +76,7 @@ function App() {
       >
         <Route index element={<DashboardPage />} />
         <Route path="calendar" element={<CalendarPage />} />
+        <Route path="availability" element={<AvailabilityPage />} />
         <Route path="bookings" element={<BookingsPage />} />
         <Route path="guests" element={<GuestsPage />} />
         <Route path="leases" element={<LeasesPage />} />

@@ -472,6 +472,21 @@ export const dateRangeQuerySchema = z
   });
 export type DateRangeQuery = z.infer<typeof dateRangeQuerySchema>;
 
+/** Tìm phòng trống: khoảng lưu trú [checkIn, checkOut), tối đa như một hợp đồng thuê tháng. */
+export const MAX_AVAILABILITY_NIGHTS = 3660;
+export const availabilityQuerySchema = z
+  .object({
+    checkIn: isoDateSchema,
+    checkOut: isoDateSchema,
+    propertyId: z.uuid().optional(),
+  })
+  .refine((q) => q.checkOut > q.checkIn, { path: ['checkOut'], message: 'Ngày đi phải sau ngày đến' })
+  .refine((q) => diffDays(q.checkIn, q.checkOut) <= MAX_AVAILABILITY_NIGHTS, {
+    path: ['checkOut'],
+    message: `Tối đa ${MAX_AVAILABILITY_NIGHTS} đêm`,
+  });
+export type AvailabilityQuery = z.infer<typeof availabilityQuerySchema>;
+
 export const bookingListQuerySchema = z.object({
   from: isoDateSchema,
   to: isoDateSchema,

@@ -232,7 +232,7 @@ export function LeaseResidentsEditor({ lease, section, onClose }: {
 
 export function LeaseEditor({ lease, defaults, onClose }: {
   lease?: LeaseDetail;
-  defaults?: { propertyId?: string; roomId?: string; checkIn?: string };
+  defaults?: { propertyId?: string; roomId?: string; checkIn?: string; checkOut?: string };
   onClose: () => void;
 }) {
   const [base] = useState(lease);
@@ -242,7 +242,7 @@ export function LeaseEditor({ lease, defaults, onClose }: {
   const [prices, setPrices] = useState(base?.prices ?? emptyPrices);
   const [deposit, setDeposit] = useState<number>();
   const [meter, setMeter] = useState(base?.initialMeter.toString() ?? '');
-  const term = useTerm(base?.checkIn ?? defaults?.checkIn ?? todayIso(), undefined, base?.checkOut);
+  const term = useTerm(base?.checkIn ?? defaults?.checkIn ?? todayIso(), undefined, base?.checkOut ?? defaults?.checkOut);
   const { confirm, element } = useConfirm();
   const rooms = useRoomOptions();
   const picker = useRoomPicker(rooms.data ?? [], roomId, defaults?.propertyId);

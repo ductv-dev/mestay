@@ -55,6 +55,8 @@ export interface BookingDefaults {
   kind?: 'reservation' | 'block';
   roomId?: string;
   checkIn?: string;
+  /** Mặc định một đêm sau ngày đến. */
+  checkOut?: string;
 }
 
 interface FormState {
@@ -85,7 +87,7 @@ function emptyForm(defaults?: BookingDefaults): FormState {
     residents: [],
     channelId: '',
     checkIn,
-    checkOut: addDays(checkIn, 1),
+    checkOut: defaults?.checkOut && defaults.checkOut > checkIn ? defaults.checkOut : addDays(checkIn, 1),
     arrivalTime: '',
     guestName: '',
     guestPhone: '',

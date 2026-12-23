@@ -1,5 +1,6 @@
 import type {
   AuditLogEntry,
+  AvailabilityResponse,
   Booking,
   BookingDetail,
   BookingInput,
@@ -28,7 +29,7 @@ import type {
   TenantDetail,
   TodaySummary,
 } from '@mestay/shared';
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useCallback, useEffect } from 'react';
 import { api } from './api';
 import { BOOKING_INTERVAL, resumeSync } from './sync';
@@ -98,6 +99,17 @@ export const useChannels = () =>
     queryFn: () => api<TenantChannel[]>('/channels'),
     staleTime: 30 * 60_000,
     gcTime: 30 * 60_000,
+  });
+
+/** Phòng trống trong [checkIn, checkOut); nằm dưới khóa lịch nên tự tải lại khi booking thay đổi. */
+export const useAvailability = (checkIn: string, checkOut: string, propertyId: string | undefined, enabled: boolean) =>
+  useQuery({
+    enabled,
+    staleTime: 20_000,
+    // Giữ kết quả cũ (làm mờ) trong lúc đổi ngày để danh sách không nhấp nháy.
+    placeholderData: keepPreviousData,
+    queryKey: [...keys.calendar, 'availability', checkIn, checkOut, propertyId ?? ''],
+    queryFn: ({ signal }) => api<AvailabilityResponse>('/calendar/availability', { query: { checkIn, checkOut, propertyId }, signal }),
   });
 
 export function useCalendar(from: string, to: string, propertyId?: string) {
