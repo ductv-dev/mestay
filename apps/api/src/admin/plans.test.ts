@@ -1,0 +1,91 @@
+import { ForbiddenException, type ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { describe, expect, it, vi } from 'vitest';
+import { AuthController } from '../auth/auth.controller';
+import type { AuthService } from '../auth/auth.service';
+import { JwtAuthGuard, READ_ONLY_MESSAGE } from '../auth/guards';
+import { ROLES_KEY } from '../common/decorators';
+import { exceedsLimit, PlanLimits } from '../common/plan-limits.service';
+import type { TenantUser } from '../common/request-user';
+import { BookingsController } from '../bookings/bookings.controller';
+import { HomeController } from '../home/home.controller';
+import { UsersController } from '../users/users.controller';
+import { AdminController } from './admin.controller';
+import { PlansController } from './plans.controller';
+
+const owner: TenantUser = { id: 'owner', tenantId: 'tenant', role: 'owner', fullName: 'Chủ', ip: null, userAgent: null };
+
+/** Giao dịch giả: dòng gói trả về ở `.for()`, mỗi lần đếm mức dùng lấy một giá trị trong `counts`. */
+function fakeTx(max: number | null, counts: number[]) {
+  const tx = {
+    select: vi.fn().mockReturnThis(), from: vi.fn().mockReturnThis(), innerJoin: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(), for: vi.fn().mockResolvedValue([{ name: 'Basic', max }]),
+    execute: vi.fn(),
+  };
+  for (const rooms of counts) tx.execute.mockResolvedValueOnce([{ properties: 0, rooms, users: 0 }]);
+  return tx;
+}
+
+describe('Giới hạn của gói', () => {
+  it('chỉ chặn khi thao tác làm mức dùng tăng quá giới hạn', () => {
+    expect(exceedsLimit(10, 9, 10)).toBe(false);
+    expect(exceedsLimit(10, 10, 11)).toBe(true);
+    // Đã vượt sau khi hạ gói: sửa không làm tăng thì vẫn được, thêm nữa thì bị chặn.
+    expect(exceedsLimit(10, 12, 12)).toBe(false);
+    expect(exceedsLimit(10, 12, 13)).toBe(true);
+    expect(exceedsLimit(null, 500, 501)).toBe(false);
+  });
+
+  it('khóa dòng tenant, đếm trước và sau khi ghi, báo lỗi bằng tên gói', async () => {
+    const limits = new PlanLimits({} as never);
+    const write = vi.fn().mockResolvedValue('room');
+    const ok = fakeTx(10, [9, 10]);
+    await expect(limits.within(ok as never, 'tenant', 'rooms', write)).resolves.toBe('room');
+    expect(ok.for).toHaveBeenCalledWith('no key update', expect.anything());
+
+    const over = fakeTx(10, [10, 11]);
+    const error = await limits.within(over as never, 'tenant', 'rooms', write).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ForbiddenException);
+    expect((error as Error).message).toBe('Gói Basic cho phép tối đa 10 phòng đang bán. Liên hệ MeStay để nâng gói.');
+  });
+
+  it('gói không giới hạn thì không đếm', async () => {
+    const tx = fakeTx(null, []);
+    const write = vi.fn().mockResolvedValue(1);
+    await new PlanLimits({} as never).within(tx as never, 'tenant', 'users', write);
+    expect(write).toHaveBeenCalledOnce();
+    expect(tx.execute).not.toHaveBeenCalled();
+  });
+});
+
+describe('Gói hết hạn chỉ xem', () => {
+  const guard = new JwtAuthGuard(new Reflector(), {
+    verify: vi.fn().mockResolvedValue({ ...owner, readOnly: true }),
+  } as unknown as AuthService);
+  const route = (controller: unknown, handler: unknown, method: string, body?: unknown) => guard.canActivate({
+    getClass: () => controller, getHandler: () => handler,
+    switchToHttp: () => ({ getRequest: () => ({ method, body, headers: { authorization: 'Bearer token' } }) }),
+  } as ExecutionContext);
+
+  it('vẫn xem được dữ liệu nhưng không thêm, sửa được', async () => {
+    await expect(route(BookingsController, BookingsController.prototype.list, 'GET')).resolves.toBe(true);
+    await expect(route(HomeController, HomeController.prototype.subscription, 'GET')).resolves.toBe(true);
+    await expect(route(BookingsController, BookingsController.prototype.create, 'POST')).rejects.toThrow(READ_ONLY_MESSAGE);
+    await expect(route(HomeController, HomeController.prototype.save, 'PUT')).rejects.toThrow(ForbiddenException);
+  });
+
+  it('vẫn đăng xuất, thu hồi phiên và khóa được nhân viên đã nghỉ, nhưng không mở khóa', async () => {
+    await expect(route(AuthController, AuthController.prototype.logout, 'POST')).resolves.toBe(true);
+    await expect(route(UsersController, UsersController.prototype.endSessions, 'POST')).resolves.toBe(true);
+    await expect(route(UsersController, UsersController.prototype.setActive, 'PATCH', { isActive: false })).resolves.toBe(true);
+    await expect(route(UsersController, UsersController.prototype.setActive, 'PATCH', { isActive: true })).rejects.toThrow(ForbiddenException);
+    await expect(route(UsersController, UsersController.prototype.create, 'POST')).rejects.toThrow(ForbiddenException);
+  });
+});
+
+describe('Quản trị gói', () => {
+  it('chỉ quản trị hệ thống quản lý gói và khách hàng', () => {
+    expect(Reflect.getMetadata(ROLES_KEY, PlansController)).toEqual(['super_admin']);
+    expect(Reflect.getMetadata(ROLES_KEY, AdminController)).toEqual(['super_admin']);
+  });
+});

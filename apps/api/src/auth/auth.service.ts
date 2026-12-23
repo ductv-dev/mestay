@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   and, authSessions, count, eq, gt, isNull, loginAttempts, sql, tenants, users, type Database, type DbExecutor,
 } from '@mestay/db';
-import type { AuthUser, LoginInput, LoginResponse } from '@mestay/shared';
+import { subscriptionState, type AuthUser, type LoginInput, type LoginResponse } from '@mestay/shared';
 import { HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
@@ -56,7 +56,7 @@ export class AuthService {
 
     const user = await this.db.query.users.findFirst({
       where: and(sql`lower(${users.email}) = ${email}`, isNull(users.deletedAt)),
-      with: { tenant: true },
+      with: { tenant: { with: { plan: { columns: { name: true } } } } },
     });
     // So sánh mật khẩu kể cả khi không có user để tránh lộ thông tin qua thời gian phản hồi.
     const ok = await bcrypt.compare(input.password, user?.passwordHash ?? DUMMY_HASH);
@@ -131,6 +131,7 @@ export class AuthService {
         passwordChangedAt: users.passwordChangedAt,
         tenantActive: tenants.isActive,
         homePending: tenants.homePending,
+        expiresOn: tenants.expiresOn,
         sessionId: authSessions.id,
         valid: sql<boolean>`${authSessions.revokedAt} is null and ${authSessions.expiresAt} > now()`,
         needsTouch: sql<boolean>`${authSessions.lastUsedAt} < now() - interval '15 seconds'`,
@@ -161,6 +162,7 @@ export class AuthService {
     return {
       sessionId, id: row.id, tenantId: row.tenantId, role: row.role,
       fullName: row.fullName, homePending: !!row.homePending,
+      readOnly: subscriptionState({ expiresOn: row.expiresOn, isTrial: false }).status === 'read_only',
     };
   }
 
@@ -201,7 +203,7 @@ export class AuthService {
   async me(userId: string): Promise<AuthUser> {
     const user = await this.db.query.users.findFirst({
       where: and(eq(users.id, userId), isNull(users.deletedAt), eq(users.isActive, true)),
-      with: { tenant: true },
+      with: { tenant: { with: { plan: { columns: { name: true } } } } },
     });
     if (!user) throw new UnauthorizedException();
     return this.toAuthUser(user);
@@ -238,7 +240,9 @@ export class AuthService {
     fullName: string;
     role: AuthUser['role'];
     tenantId: string | null;
-    tenant: { name: string; homePending: boolean; logoId: string | null } | null;
+    tenant: {
+      name: string; homePending: boolean; logoId: string | null; expiresOn: string | null; isTrial: boolean; plan: { name: string };
+    } | null;
   }): Promise<AuthUser> {
     const grants = user.tenantId
       ? await this.access.grants({ id: user.id, tenantId: user.tenantId, role: user.role })
@@ -253,6 +257,9 @@ export class AuthService {
       homePending: !!user.tenant?.homePending,
       logoId: user.tenant?.logoId ?? null,
       propertyAccess: grants ? Object.fromEntries([...grants].sort()) : null,
+      subscription: user.tenant
+        ? { planName: user.tenant.plan.name, expiresOn: user.tenant.expiresOn, isTrial: user.tenant.isTrial }
+        : null,
     };
   }
 }

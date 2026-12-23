@@ -3,6 +3,10 @@
 | Tiếng Việt (giao diện) | Tiếng Anh | Trong code |
 |---|---|---|
 | Home của khách hàng / chủ đầu tư | Tenant | `tenants`, `tenantId` |
+| Gói dịch vụ | Plan | `plans`, `planId` |
+| Ngày hết hạn gói (ngày cuối được dùng) | Expiry date | `tenants.expires_on`, `expiresOn` |
+| Gia hạn / Điều chỉnh / Dùng thử | Renewal / Adjustment / Trial | `tenant_subscriptions.kind` |
+| Chỉ xem (gói hết hạn quá 7 ngày) | Read-only | `subscriptionState().status = 'read_only'`, `req.user.readOnly` |
 | Tòa | Property | `properties`, `propertyId` |
 | Ảnh riêng tư | Private image | `private_images` |
 | Phòng | Room / unit | `rooms`, `roomId` |

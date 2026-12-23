@@ -19,7 +19,7 @@ function setup() {
   };
   const db = { ...tx, transaction: (run: (transaction: typeof tx) => Promise<unknown>) => run(tx) };
   const audit = { log: vi.fn() };
-  const service = new UsersService(db as never, audit as never);
+  const service = new UsersService(db as never, audit as never, { within: (_tx: unknown, _tenantId: string, _limit: string, write: () => Promise<unknown>) => write() } as never);
   return { service, db, tx, audit };
 }
 

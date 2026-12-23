@@ -10,6 +10,7 @@ import {
   ListChecks,
   LogOut,
   Menu,
+  Package,
   Radio,
   ShieldCheck,
   Trash2,
@@ -23,6 +24,7 @@ import { HomeLogo } from '@/components/common/image-field';
 import { Spinner } from '@/components/common/page';
 import { usePullToRefresh } from '@/components/common/sync-status';
 import { InstallAppButton } from '@/components/common/install-app';
+import { SubscriptionBanner } from '@/components/common/subscription';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useAuth, useUser } from '@/lib/auth';
@@ -48,6 +50,7 @@ export function Layout() {
     user.role === 'super_admin'
       ? [
           { to: '/admin/tenants', label: 'Khách hàng', icon: ShieldCheck, mobileTab: true },
+          { to: '/admin/plans', label: 'Gói dịch vụ', icon: Package, mobileTab: true },
           { to: '/admin/users', label: 'Người dùng', icon: Users, mobileTab: true },
           { to: '/admin/channels', label: 'Kênh bán', icon: Radio, mobileTab: true },
         ]
@@ -148,6 +151,7 @@ export function Layout() {
           {brand}
         </header>
         <AppUpdate />
+        <SubscriptionBanner />
         {refresh.refreshing && (
           <div role="status" className="flex shrink-0 items-center justify-center gap-2 py-1 text-sm text-primary">
             <Spinner className="text-primary" /> Đang làm mới…

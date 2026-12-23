@@ -17,12 +17,14 @@ import type {
   LeaseSummary,
   PaymentOption,
   PaymentOptionInput,
+  Plan,
   PropertyDetail,
   PropertySummary,
   RevenueReport,
   RoomDetail,
   SyncConflict,
   TenantChannel,
+  TenantDetail,
   TodaySummary,
 } from '@mestay/shared';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
@@ -59,6 +61,9 @@ export const keys = {
   channels: ['channels'] as const,
   users: ['users'] as const,
   tenants: ['admin', 'tenants'] as const,
+  tenant: (id: string) => ['admin', 'tenants', id] as const,
+  plans: ['admin', 'plans'] as const,
+  homeSubscription: ['home', 'subscription'] as const,
   adminUsers: (tenantId: string) => ['admin', 'users', tenantId] as const,
   adminChannels: ['admin', 'channels'] as const,
 };
@@ -71,6 +76,13 @@ export const useProperty = (id: string) =>
 
 export const useRoom = (id: string) =>
   useQuery({ staleTime: catalogTime, queryKey: keys.room(id), queryFn: () => api<RoomDetail>(`/rooms/${id}`) });
+
+/** Gói dịch vụ (quản trị hệ thống), sắp theo giá. */
+export const usePlans = () =>
+  useQuery({ staleTime: catalogTime, queryKey: keys.plans, queryFn: () => api<Plan[]>('/admin/plans') });
+
+export const useTenant = (id: string) =>
+  useQuery({ queryKey: keys.tenant(id), queryFn: ({ signal }) => api<TenantDetail>(`/admin/tenants/${id}`, { signal }) });
 
 /** Mọi kênh đang hoạt động, kèm cờ enabled của khách hàng. */
 export const useChannels = () =>

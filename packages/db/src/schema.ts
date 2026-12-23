@@ -7,6 +7,7 @@ import {
   RATE_MODES,
   RENTAL_MODES,
   ROLES,
+  SUBSCRIPTION_KINDS,
   type CheckoutFees,
   type CheckoutExtras,
   type ImageUpload,
@@ -54,6 +55,7 @@ export const invoiceLanguageEnum = pgEnum('invoice_language', INVOICE_LANGUAGES)
 export const paymentMethodEnum = pgEnum('payment_method', PAYMENT_METHODS);
 export const rateModeEnum = pgEnum('rate_mode', RATE_MODES);
 export const icalFeedStatusEnum = pgEnum('ical_feed_status', ICAL_FEED_STATUSES);
+export const subscriptionKindEnum = pgEnum('subscription_kind', SUBSCRIPTION_KINDS);
 
 // Tiền lưu dạng numeric(14,0) (VND không có số lẻ), đọc ra là number.
 const money = (name: string) => numeric(name, { precision: 14, scale: 0, mode: 'number' });
@@ -78,6 +80,28 @@ const extraInfo = () =>
 
 // ---------- Tenant, người dùng, đăng nhập ----------
 
+/** Gói dịch vụ do quản trị hệ thống tạo. Giới hạn null là không giới hạn. */
+export const plans = pgTable(
+  'plans',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    description: text('description'),
+    priceMonthly: money('price_monthly').notNull().default(0),
+    maxProperties: integer('max_properties'),
+    maxRooms: integer('max_rooms'),
+    maxUsers: integer('max_users'),
+    /** false: ngừng bán, khách đang dùng vẫn giữ. */
+    isActive: boolean('is_active').notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('plans_name_unique').on(sql`lower(${t.name})`),
+    check('plans_price_check', sql`${t.priceMonthly} >= 0`),
+    check('plans_limits_check', sql`coalesce(${t.maxProperties}, 1) > 0 and coalesce(${t.maxRooms}, 1) > 0 and coalesce(${t.maxUsers}, 1) > 0`),
+  ],
+);
+
 export const tenants = pgTable('tenants', {
   homePending: boolean('home_pending').notNull().default(false),
   phone: text('phone'),
@@ -88,12 +112,53 @@ export const tenants = pgTable('tenants', {
   name: text('name').notNull(),
   slug: text('slug').notNull().unique(),
   isActive: boolean('is_active').notNull().default(true),
-  plan: text('plan'),
-  roomLimit: integer('room_limit'),
-  expiresAt: ts('expires_at'),
+  /** Lý do tạm ngưng, hiện cho quản trị hệ thống. */
+  suspendedReason: text('suspended_reason'),
+  planId: uuid('plan_id').notNull().references(() => plans.id),
+  /** Ngày cuối được dùng, tính đến hết ngày giờ Việt Nam. null là không hết hạn. */
+  expiresOn: date('expires_on', { mode: 'string' }),
+  isTrial: boolean('is_trial').notNull().default(false),
   settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
   ...timestamps,
-});
+}, (t) => [
+  index('tenants_plan_idx').on(t.planId),
+  check('tenants_trial_expiry', sql`not ${t.isTrial} or ${t.expiresOn} is not null`),
+]);
+
+/** Lịch sử gói của khách hàng: dùng thử, gia hạn có thu tiền, điều chỉnh. Ghi sai thì hủy, không xóa. */
+export const tenantSubscriptions = pgTable(
+  'tenant_subscriptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    planId: uuid('plan_id').notNull().references(() => plans.id),
+    kind: subscriptionKindEnum('kind').notNull(),
+    startsOn: date('starts_on', { mode: 'string' }),
+    /** Ngày hết hạn sau lần thay đổi này. null là không hết hạn. */
+    endsOn: date('ends_on', { mode: 'string' }),
+    months: smallint('months'),
+    amount: money('amount').notNull().default(0),
+    method: paymentMethodEnum('method'),
+    paidOn: date('paid_on', { mode: 'string' }),
+    note: text('note'),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    createdByName: text('created_by_name').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    voidedAt: ts('voided_at'),
+    voidedByName: text('voided_by_name'),
+    voidReason: text('void_reason'),
+  },
+  (t) => [
+    index('tenant_subscriptions_tenant_idx').on(t.tenantId, t.createdAt),
+    index('tenant_subscriptions_paid_idx').on(t.paidOn).where(sql`${t.kind} = 'renewal' and ${t.voidedAt} is null`),
+    check('tenant_subscriptions_amount_check', sql`${t.amount} >= 0`),
+    check('tenant_subscriptions_renewal_check',
+      sql`${t.kind} <> 'renewal' or (${t.months} > 0 and ${t.paidOn} is not null and ${t.method} is not null and ${t.startsOn} is not null and ${t.endsOn} is not null)`),
+    check('tenant_subscriptions_void_check', sql`(${t.voidedAt} is null) = (${t.voidReason} is null)`),
+  ],
+);
 
 export const users = pgTable(
   'users',
@@ -702,9 +767,20 @@ export const messageTemplates = pgTable(
 );
 
 // ---------- Relations (cho db.query.*) ----------
-export const tenantsRelations = relations(tenants, ({ many }) => ({
+export const plansRelations = relations(plans, ({ many }) => ({
+  tenants: many(tenants),
+}));
+
+export const tenantsRelations = relations(tenants, ({ one, many }) => ({
+  plan: one(plans, { fields: [tenants.planId], references: [plans.id] }),
   properties: many(properties),
   users: many(users),
+  subscriptions: many(tenantSubscriptions),
+}));
+
+export const tenantSubscriptionsRelations = relations(tenantSubscriptions, ({ one }) => ({
+  tenant: one(tenants, { fields: [tenantSubscriptions.tenantId], references: [tenants.id] }),
+  plan: one(plans, { fields: [tenantSubscriptions.planId], references: [plans.id] }),
 }));
 
 export const propertiesRelations = relations(properties, ({ one, many }) => ({

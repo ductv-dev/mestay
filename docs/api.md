@@ -16,6 +16,7 @@
 | PUT | `/channels/enabled` | owner | `tenantChannelsInputSchema` (`enabledChannelIds`) |
 | GET | `/home` | owner | Hồ sơ Home đang đăng nhập gồm `name`, `phone`, `email`, `address`, `logoId`. |
 | PUT | `/home` | owner | Thay hồ sơ theo `homeInputSchema`, bắt buộc tên và điện thoại. Hoàn tất thiết lập Home. |
+| GET | `/home/subscription` | owner | `HomeSubscription`: gói, giá, giới hạn, ngày hết hạn và mức đang dùng. |
 | POST | `/images` | owner hoặc Tenant (edit) | Multipart một trường `file`, query `kind=logo` (owner) hoặc `kind=idFront\|idBack\|visa\|passport` kèm `propertyId`. Trả `{ id }` của bản nháp. |
 | GET | `/images/:id` | Tenant | Ảnh WebP, `Cache-Control: private, no-store`. Logo đã lưu dành cho cùng Home. Giấy tờ cần quyền vận hành tòa, bản nháp còn yêu cầu đúng người tải. |
 | GET | `/properties` | Tenant | `PropertySummary[]` kèm `readOnly`, `purpose` (mô tả tòa, tối đa 160 ký tự, có thể tạo và sửa). |
@@ -65,8 +66,16 @@
 | POST | `/users` | owner | `userInputSchema` |
 | PATCH | `/users/:id` | owner | `userUpdateSchema` yêu cầu `fullName`, `email`, `role` (`manager` hoặc `staff`), `propertyIds` và `viewPropertyIds`. Thay toàn bộ phân công tòa. Thành công trả 204, trùng email trả 409. |
 | PATCH | `/users/:id/active` | owner | `{ isActive: boolean }` |
-| GET | `/admin/tenants` | super_admin | `TenantSummary[]` |
-| POST | `/admin/tenants` | super_admin | `tenantInputSchema` gồm `slug`, `owner`, `name?`. Tạo Home có `homePending=true` kèm chủ, bật sẵn kênh mặc định. |
+| GET | `/admin/tenants` | super_admin | `TenantSummary[]` kèm gói, ngày hết hạn, dùng thử và số tài khoản. |
+| POST | `/admin/tenants` | super_admin | `tenantInputSchema` gồm `slug`, `owner`, `name?`, `planId`, `expiresOn` (null là không hết hạn), `isTrial`. Tạo Home có `homePending=true` kèm chủ, bật sẵn kênh mặc định và ghi dòng đầu tiên vào lịch sử gói. Trả `{ id }`. Gói đã ngừng bán trả 400. |
+| GET | `/admin/tenants/:id` | super_admin | `TenantDetail`: liên hệ, lý do tạm ngưng, gói, mức dùng (`PlanUsage`) và lịch sử gói mới nhất trước. |
+| PATCH | `/admin/tenants/:id/active` | super_admin | `tenantActiveSchema` `{ isActive, reason }`, bắt buộc lý do khi tạm ngưng. Trả `TenantDetail`. |
+| POST | `/admin/tenants/:id/renewals` | super_admin | `tenantRenewalSchema` gồm `planId`, `months` (1–36), `amount`, `method`, `paidOn` (không sau hôm nay), `note`. Kỳ mới tính bằng `renewalPeriod`, bỏ dùng thử. Trả `TenantDetail`. |
+| POST | `/admin/tenants/:id/adjustments` | super_admin | `tenantAdjustmentSchema` gồm `planId`, `expiresOn`, `isTrial`, `note` (bắt buộc). Đổi gói hoặc hạn không thu tiền; không có gì thay đổi trả 400. Trả `TenantDetail`. |
+| POST | `/admin/tenants/:id/subscriptions/:subscriptionId/void` | super_admin | `{ reason }`. Hủy lần gia hạn ghi nhầm: không tính doanh thu, không tự đổi ngày hết hạn. Chỉ hủy được lần gia hạn chưa hủy, còn lại trả 404. Trả `TenantDetail`. |
+| GET | `/admin/plans` | super_admin | `Plan[]` sắp theo giá, kèm số khách hàng đang dùng. |
+| POST | `/admin/plans` | super_admin | `planInputSchema` gồm `name`, `description`, `priceMonthly`, `maxProperties`, `maxRooms`, `maxUsers` (null là không giới hạn), `isActive`. Trùng tên (không phân biệt hoa thường) trả 409. |
+| PATCH | `/admin/plans/:id` | super_admin | Cùng `planInputSchema`, gửi đủ các trường. Giới hạn mới áp dụng ngay cho khách đang dùng gói. |
 | GET | `/admin/tenants/:tenantId/users` | super_admin | `AdminUserDirectory` gồm danh sách tài khoản chưa xóa và danh sách tòa chỉ có ID, tên. Thời điểm khóa tạm `lockedUntil` có thể null. |
 | GET | `/admin/tenants/:tenantId/users/:id/sessions` | super_admin | Xem phiên trong Home đã chọn, cùng cấu trúc với API của chủ. |
 | GET | `/admin/tenants/:tenantId/users/:id/login-history` | super_admin | Xem lịch sử đăng nhập trong Home đã chọn, hỗ trợ `before`. |
@@ -80,6 +89,10 @@
 | POST | `/admin/channels` | super_admin | `salesChannelInputSchema` |
 | PATCH | `/admin/channels/:id` | super_admin | `salesChannelUpdateSchema` (không đổi được `code`) |
 | GET | `/ical/rooms/:token.ics` | Công khai | Lịch iCal của phòng; `?channel=<mã kênh>` để bỏ booking kéo về từ kênh đó |
+
+### Gói dịch vụ và chỉ xem
+
+`AuthUser.subscription` cho biết gói, ngày hết hạn và dùng thử của Home (null với quản trị hệ thống) để giao diện nhắc gia hạn. Vượt giới hạn gói khi thêm tòa, thêm hoặc mở lại phòng, thêm hoặc mở khóa tài khoản trả 403 *"Gói … cho phép tối đa …"*. Từ ngày thứ 8 sau khi hết hạn, mọi request ghi (khác GET, HEAD, OPTIONS) của người dùng trong Home trả 403 *"Gói dịch vụ đã hết hạn…"*, trừ đăng xuất, thu hồi phiên và khóa tài khoản nhân viên. Chi tiết ở [business-rules.md](business-rules.md#gói-dịch-vụ).
 
 ### Thiết lập Home và tải ảnh
 

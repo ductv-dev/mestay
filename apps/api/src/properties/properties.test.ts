@@ -20,7 +20,7 @@ function setup() {
   const db = { transaction: (run: (transaction: typeof tx) => Promise<void>) => run(tx) };
   const access = { assertPropertyAccess: vi.fn() };
   const audit = { log: vi.fn() };
-  const args = [db, access, audit] as unknown as ConstructorParameters<typeof PropertiesService>;
+  const args = [db, access, audit, { within: (_tx: unknown, _tenantId: string, _limit: string, write: () => Promise<unknown>) => write() }] as unknown as ConstructorParameters<typeof PropertiesService>;
   return { tx, access, audit, service: new PropertiesService(...args) };
 }
 

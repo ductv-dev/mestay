@@ -12,7 +12,7 @@ export function systemActor(tenantId: string): AuditActor {
   return { id: null, tenantId, fullName: 'Hệ thống', role: 'system', ip: null, userAgent: null };
 }
 
-export type AuditEntity = 'booking' | 'room' | 'property' | 'user' | 'tenant' | 'sales_channel' | 'image';
+export type AuditEntity = 'booking' | 'room' | 'property' | 'user' | 'tenant' | 'sales_channel' | 'image' | 'plan' | 'subscription';
 
 export interface AuditEntry {
   action: AuditAction | 'set_listings' | 'close_channel' | 'reopen_channel' | 'set_channels';

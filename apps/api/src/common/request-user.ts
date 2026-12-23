@@ -4,6 +4,8 @@ import type { Role } from '@mestay/shared';
 export interface RequestUser {
   sessionId?: string;
   homePending?: boolean;
+  /** Gói đã hết hạn quá thời gian ân hạn: chỉ xem được dữ liệu. */
+  readOnly?: boolean;
   id: string;
   tenantId: string | null;
   role: Role;

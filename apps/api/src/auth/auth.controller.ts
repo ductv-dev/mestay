@@ -1,7 +1,7 @@
 import { loginSchema, type AuthUser, type LoginInput, type LoginResponse } from '@mestay/shared';
 import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
-import { CurrentUser, DuringHomeSetup, Public } from '../common/decorators';
+import { AllowWhenReadOnly, CurrentUser, DuringHomeSetup, Public } from '../common/decorators';
 import type { RequestUser } from '../common/request-user';
 import { ZodPipe } from '../common/zod.pipe';
 import { AuthService } from './auth.service';
@@ -29,6 +29,7 @@ export class AuthController {
 
   @Post('logout')
   @DuringHomeSetup()
+  @AllowWhenReadOnly()
   @HttpCode(204)
   logout(@CurrentUser() user: RequestUser) {
     return this.auth.logout(user);

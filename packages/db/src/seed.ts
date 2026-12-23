@@ -11,6 +11,7 @@ import { DEFAULT_TENANT_CHANNEL_CODES } from '@mestay/shared';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { createDb } from './client';
 import {
+  plans,
   properties,
   roomChannelListings,
   rooms,
@@ -83,7 +84,10 @@ async function main() {
 
     let tenant = await db.query.tenants.findFirst({ where: eq(tenants.slug, 'nmhome') });
     if (!tenant) {
-      [tenant] = await db.insert(tenants).values({ name: 'NM Home', slug: 'nmhome' }).returning();
+      // Migration 0016 tạo sẵn các gói; NM Home dùng gói có giá cao nhất, không hết hạn.
+      const [plan] = await db.select({ id: plans.id }).from(plans).orderBy(sql`${plans.priceMonthly} desc`).limit(1);
+      if (!plan) throw new Error('Chưa có gói dịch vụ nào, hãy chạy migration trước');
+      [tenant] = await db.insert(tenants).values({ name: 'NM Home', slug: 'nmhome', planId: plan.id }).returning();
       console.log('[seed] Đã tạo khách hàng NM Home');
     }
     const tenantId = tenant!.id;

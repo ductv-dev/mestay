@@ -16,8 +16,8 @@ interface ConfirmOptions {
   description?: ReactNode;
   confirmText?: string;
   destructive?: boolean;
-  /** Hiện ô nhập lý do (không bắt buộc). */
-  reason?: boolean;
+  /** Hiện ô nhập lý do; 'required' thì phải nhập mới bấm được nút xác nhận. */
+  reason?: boolean | 'required';
 }
 
 /**
@@ -47,12 +47,14 @@ export function useConfirm() {
           {state?.description && <AlertDialogDescription>{state.description}</AlertDialogDescription>}
         </AlertDialogHeader>
         {state?.reason && (
-          <Textarea rows={2} placeholder="Lý do (không bắt buộc)" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <Textarea rows={2} maxLength={500} placeholder={state.reason === 'required' ? 'Lý do' : 'Lý do (không bắt buộc)'}
+            aria-label="Lý do" value={reason} onChange={(e) => setReason(e.target.value)} />
         )}
         <AlertDialogFooter>
           <AlertDialogCancel>Thôi</AlertDialogCancel>
           <AlertDialogAction
             variant={state?.destructive ? 'destructive' : 'default'}
+            disabled={state?.reason === 'required' && !reason.trim()}
             onClick={() => close(reason.trim())}
           >
             {state?.confirmText ?? 'Đồng ý'}

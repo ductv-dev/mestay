@@ -106,7 +106,8 @@ export function PanelHeader({ title, description, actions }: { title: ReactNode;
 /** Bảng đơn giản viết bằng thẻ table/thead/tr gốc, theo kiểu bảng của shadcn; cuộn ngang trên điện thoại. */
 export function DataTable({ children }: { children: ReactNode }) {
   return (
-    <div className="overflow-x-auto">
+    // relative: chữ sr-only (position absolute) trong bảng không làm trang cuộn ngang.
+    <div className="relative overflow-x-auto">
       <table className="w-full caption-bottom text-left [&_thead]:bg-muted/70 text-sm [&_tbody_tr]:border-t [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-muted/50 [&_td]:px-3 [&_td]:py-2.5 [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th]:h-10 [&_th]:px-3 [&_th]:font-medium [&_th]:whitespace-nowrap [&_th]:text-muted-foreground [&_th:first-child]:pl-4 [&_th:last-child]:pr-4 [&_thead_tr]:border-b">
         {children}
       </table>

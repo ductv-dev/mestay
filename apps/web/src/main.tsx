@@ -9,6 +9,8 @@ import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { accessScope, AuthProvider, useAuth } from '@/lib/auth';
 import { createQueryClient } from '@/lib/query-client';
+import { AdminPlansPage } from '@/pages/AdminPlansPage';
+import { AdminTenantDetailPage } from '@/pages/AdminTenantDetailPage';
 import { AdminTenantsPage } from '@/pages/AdminTenantsPage';
 import { AdminUsersPage } from '@/pages/AdminUsersPage';
 import { BookingsPage } from '@/pages/BookingsPage';
@@ -95,6 +97,8 @@ function App() {
         }
       >
         <Route path="tenants" element={<AdminTenantsPage />} />
+        <Route path="tenants/:id" element={<AdminTenantDetailPage />} />
+        <Route path="plans" element={<AdminPlansPage />} />
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="channels" element={<AdminChannelsPage />} />
       </Route>

@@ -12,7 +12,7 @@ Mỗi phòng có số phòng và thông tin riêng (tầng, sức chứa, giá g
 
 | Vai trò | Thuộc tenant | Phạm vi tòa | Được làm |
 |---|---|---|---|
-| `super_admin` | Không | — | Quản lý khách hàng, tài khoản thuộc từng khách hàng và danh mục kênh. Không truy cập lịch, hợp đồng, booking hoặc báo cáo của khách hàng |
+| `super_admin` | Không | — | Quản lý khách hàng, gói dịch vụ và gia hạn, tài khoản thuộc từng khách hàng và danh mục kênh. Không truy cập lịch, hợp đồng, booking hoặc báo cáo của khách hàng |
 | `owner` (chủ đầu tư) | Có | Tất cả tòa | Mọi thứ trong tenant: tạo/sửa tòa, quản lý nhân viên, chọn kênh bán, xem và khôi phục booking đã xóa |
 | `manager` (quản lý tòa) | Có | Tòa được gán | Thêm/sửa phòng, kênh phòng đang bán, link iCal; booking |
 | `staff` (lễ tân) | Có | Tòa được gán | Xem lịch, tạo/sửa/xóa booking, đánh dấu đã khóa lịch kênh khác, đánh dấu đã xử lý cảnh báo |
@@ -32,7 +32,7 @@ Chủ đầu tư vào **Nhân viên → Sửa và phân tòa** để sửa họ 
 
 ### Quản trị tài khoản khách hàng
 
-Trong **Quản trị hệ thống → Người dùng**, chọn khách hàng hoặc mở liên kết **Người dùng** ngay trên dòng tương ứng ở trang **Khách hàng**. Tìm theo họ tên, email hoặc vai trò. Trang này chỉ hiển thị tài khoản thuộc khách hàng đã chọn và tên các tòa dùng để phân quyền.
+Trong **Quản trị hệ thống → Người dùng**, chọn khách hàng hoặc bấm **Người dùng** trên trang chi tiết khách hàng. Tìm theo họ tên, email hoặc vai trò. Trang này chỉ hiển thị tài khoản thuộc khách hàng đã chọn và tên các tòa dùng để phân quyền.
 
 - **Thêm người dùng** hoặc **Sửa** cho phép gán chủ đầu tư, quản lý tòa hoặc lễ tân. Chủ đầu tư có quyền trên mọi tòa. Khi chuyển sang quản lý hay lễ tân, phải chọn ít nhất một tòa. Tài khoản quản trị hệ thống nằm ngoài phạm vi này.
 - **Khóa** chặn đăng nhập và thu hồi các phiên cũ. **Mở khóa** cho đăng nhập lại, đồng thời xóa khóa tạm do nhập sai mật khẩu. Nếu khách hàng đang tạm ngưng thì người dùng vẫn chưa thể đăng nhập.
@@ -40,9 +40,27 @@ Trong **Quản trị hệ thống → Người dùng**, chọn khách hàng ho�
 - **Xóa** thu hồi quyền tòa và phiên đăng nhập, ẩn tài khoản khỏi danh sách và giải phóng email. Booking và nhật ký vẫn giữ liên kết với tài khoản cũ. Tạo lại cùng email sẽ có ID mới.
 - Khi khóa, xóa hoặc đổi vai trò của chủ đầu tư đang hoạt động cuối cùng, giao diện cảnh báo trước khi lưu. Quản trị hệ thống vẫn có thể tạo chủ mới trong mục **Người dùng**.
 
+## Gói dịch vụ
+
+Super Admin quản lý ở **Quản trị hệ thống → Gói dịch vụ** và trang chi tiết của từng khách hàng.
+
+- **Gói chỉ khác nhau ở giá và giới hạn**: số tòa, số phòng đang bán và số tài khoản đang hoạt động. Mọi tính năng dùng được ở mọi gói. Để trống giới hạn là không giới hạn. Super Admin tự tạo và sửa gói; sửa giới hạn áp dụng ngay cho mọi khách đang dùng gói. Gói **ngừng bán** không chọn được cho khách mới hoặc khi đổi gói, khách đang dùng vẫn giữ. Không xóa gói.
+- **Cách đếm** (giống `countUsage`): tòa chưa xóa (kể cả tòa tạm dừng); phòng đang bán trong tòa đang hoạt động; tài khoản đang hoạt động chưa xóa (gồm cả chủ).
+- **Kiểm tra khi thêm**: tạo tòa, tạo phòng (kể cả tạo nhiều phòng), mở lại phòng hoặc tòa có phòng, tạo hoặc mở khóa tài khoản. `PlanLimits.within` khóa dòng tenant (`FOR NO KEY UPDATE`, luôn khóa trước tòa), đếm trước và sau khi ghi trong cùng giao dịch và chỉ từ chối khi vượt giới hạn **và** tăng so với trước. Khách đang vượt sau khi hạ gói vẫn xem, sửa, tạm dừng được, chỉ không thêm được.
+- **Thời hạn**: `expires_on` là ngày cuối được dùng (đến hết ngày, giờ Việt Nam); không có thì không hết hạn. Trạng thái theo `subscriptionState`:
+  - *Đang dùng*; *Dùng thử* khi `is_trial`; *Sắp hết hạn* khi còn dưới 14 ngày.
+  - *Quá hạn*: 7 ngày sau ngày hết hạn vẫn dùng bình thường, có thông báo cho mọi người trong Home.
+  - *Chỉ xem*: từ ngày thứ 8 sau ngày hết hạn. API chặn mọi request ghi của người dùng trong Home, trừ đăng xuất, thu hồi phiên và khóa tài khoản nhân viên (để chủ vẫn cắt quyền người đã nghỉ). Dữ liệu không bị xóa.
+- **Nhắc gia hạn**: chủ đầu tư thấy thông báo từ 14 ngày trước hạn (dùng thử: từ 7 ngày). Khi quá hạn hoặc chỉ xem, mọi người trong Home thấy thông báo. Chủ xem gói và mức dùng trong **Hồ sơ Home**.
+- **Gia hạn** ghi nhận khoản khách đã trả (chưa thanh toán trực tuyến): chọn gói, số tháng, số tiền (mặc định giá × số tháng), hình thức và ngày thu. Kỳ mới nối tiếp ngày hết hạn cũ, kể cả khi đang quá hạn; nếu đã chỉ xem hoặc chưa có hạn thì tính từ hôm nay (`renewalPeriod`). Gia hạn bỏ trạng thái dùng thử.
+- **Điều chỉnh** đổi gói, ngày hết hạn hoặc dùng thử mà không thu tiền (tặng thêm ngày, đổi gói giữa kỳ, sửa lần ghi nhầm), bắt buộc ghi lý do.
+- **Hủy lần gia hạn** ghi nhầm cần lý do; khoản đó không tính doanh thu nhưng ngày hết hạn không tự lùi, dùng điều chỉnh nếu cần.
+- **Tạm ngưng** khách hàng bắt buộc ghi lý do, hiện trên trang chi tiết. Mọi tài khoản của khách bị chặn ở request kế tiếp.
+- Mọi lần tạo khách, gia hạn, điều chỉnh, hủy và sửa gói ghi vào `tenant_subscriptions` và nhật ký (`entityType` `subscription` hoặc `plan`).
+
 ## Hồ sơ Home
 
-- Super Admin chọn **Tạo Home và tài khoản chủ** trong **Người dùng** hoặc **Thêm khách hàng** trong **Khách hàng**. Mã khách hàng là duy nhất. Có thể gợi ý tên để chủ xác nhận.
+- Super Admin chọn **Tạo Home và tài khoản chủ** trong **Người dùng** hoặc **Thêm khách hàng** trong **Khách hàng**. Mã khách hàng là duy nhất. Có thể gợi ý tên để chủ xác nhận. Chọn gói và thời hạn: dùng thử 14 ngày (mặc định), đến một ngày cụ thể hoặc không hết hạn.
 - Trong lần đăng nhập đầu, chủ phải lưu tên Home và điện thoại liên hệ. Email, địa chỉ và logo tùy chọn. Nhân viên chờ chủ hoàn tất hồ sơ. API kiểm tra trạng thái này ở mỗi request.
 - Chủ chỉnh sửa trong **Hồ sơ Home**. Tất cả tài khoản cùng Home dùng chung tên và logo. Thêm tài khoản vào Home đã thiết lập không yêu cầu khai lại. Các Home có trước migration 0012 vẫn dùng bình thường.
 - Khi thêm hoặc sửa tòa, chủ có thể điền **Mô tả** để giới thiệu vị trí, tiện ích hoặc đặc điểm riêng của tòa. Nội dung này không giới hạn việc nhận khách theo ngày hay tháng.

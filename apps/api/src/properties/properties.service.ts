@@ -14,6 +14,7 @@ import { occupying } from '../common/occupancy';
 import type { z } from 'zod';
 import { AccessService } from '../common/access.service';
 import { AuditService, diffRecords, snapshotOf } from '../common/audit.service';
+import { PlanLimits } from '../common/plan-limits.service';
 import { rethrowPgError } from '../common/pg-errors';
 import type { TenantUser } from '../common/request-user';
 import { DB } from '../db/db.module';
@@ -50,6 +51,7 @@ export class PropertiesService {
     @Inject(DB) private readonly db: Database,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly limits: PlanLimits,
   ) {}
 
   async list(user: TenantUser): Promise<PropertySummary[]> {
@@ -110,7 +112,7 @@ export class PropertiesService {
 
   async create(user: TenantUser, input: z.output<typeof propertyInputSchema>) {
     try {
-      const id = await this.db.transaction(async (tx) => {
+      const id = await this.db.transaction((tx) => this.limits.within(tx, user.tenantId, 'properties', async () => {
         const [row] = await tx
           .insert(properties)
           .values({ ...input, tenantId: user.tenantId })
@@ -123,7 +125,7 @@ export class PropertiesService {
           snapshot: snapshotOf(row!),
         });
         return row!.id;
-      });
+      }));
       return this.get(user, id);
     } catch (e) {
       rethrowPgError(e, { unique: DUPLICATE_NAME });
@@ -162,22 +164,26 @@ export class PropertiesService {
     const before = await this.access.assertProperty(user, id, 'write');
     try {
       await this.db.transaction(async (tx) => {
-        const [after] = await tx
-          .update(properties)
-          .set(input)
-          .where(and(eq(properties.id, id), eq(properties.tenantId, user.tenantId), isNull(properties.deletedAt)))
-          .returning();
-        if (!after) throw new NotFoundException('Không tìm thấy tòa');
-        const changes = diffRecords(before, after!);
-        if (changes) {
-          await this.audit.log(tx, user, {
-            action: 'update',
-            entityType: 'property',
-            entityId: id,
-            propertyId: id,
-            changes,
-          });
-        }
+        const write = async () => {
+          const [after] = await tx
+            .update(properties)
+            .set(input)
+            .where(and(eq(properties.id, id), eq(properties.tenantId, user.tenantId), isNull(properties.deletedAt)))
+            .returning();
+          if (!after) throw new NotFoundException('Không tìm thấy tòa');
+          const changes = diffRecords(before, after!);
+          if (changes) {
+            await this.audit.log(tx, user, {
+              action: 'update',
+              entityType: 'property',
+              entityId: id,
+              propertyId: id,
+              changes,
+            });
+          }
+        };
+        // Mở lại tòa thì các phòng đang bán của tòa được tính lại vào giới hạn phòng.
+        await (input.isActive ? this.limits.within(tx, user.tenantId, 'rooms', write) : write());
       });
     } catch (e) {
       rethrowPgError(e, { unique: DUPLICATE_NAME });

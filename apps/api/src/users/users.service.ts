@@ -25,6 +25,7 @@ import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundEx
 import bcrypt from 'bcryptjs';
 import type { z } from 'zod';
 import { AuditService, diffRecords } from '../common/audit.service';
+import { PlanLimits } from '../common/plan-limits.service';
 import { rethrowPgError } from '../common/pg-errors';
 import type { RequestUser, TenantUser } from '../common/request-user';
 import { DB } from '../db/db.module';
@@ -48,6 +49,7 @@ export class UsersService {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly audit: AuditService,
+    private readonly limits: PlanLimits,
   ) {}
 
   async adminScope(actor: RequestUser, tenantId: string): Promise<TenantUser> {
@@ -188,7 +190,7 @@ export class UsersService {
     const viewIds = input.role === 'owner' ? [] : input.viewPropertyIds.filter((id) => !editIds.includes(id));
     const passwordHash = await bcrypt.hash(input.password, 10);
     try {
-      const id = await this.db.transaction(async (tx) => {
+      const id = await this.db.transaction((tx) => this.limits.within(tx, user.tenantId, 'users', async () => {
         const [created] = await tx
           .insert(users)
           .values({
@@ -209,7 +211,7 @@ export class UsersService {
           snapshot: { email: input.email, fullName: input.fullName, role: input.role, editIds, viewIds },
         });
         return created!.id;
-      });
+      }));
       const result = (await this.list(user)).find((u) => u.id === id);
       return result!;
     } catch (e) {
@@ -262,17 +264,21 @@ export class UsersService {
   async setActive(user: TenantUser, id: string, isActive: boolean) {
     if (id === user.id) throw new BadRequestException('Không thể tự khóa tài khoản của mình');
     await this.db.transaction(async (tx) => {
-      const target = userTarget(user, id);
-      const [row] = await tx.select({
-        isActive: users.isActive, lockedUntil: users.lockedUntil, failedLoginCount: users.failedLoginCount,
-      }).from(users).where(target).for('update');
-      if (!row) throw new NotFoundException('Không tìm thấy người dùng');
-      const fields = { isActive, lockedUntil: null, failedLoginCount: 0 };
-      const changes = diffRecords(row, fields);
-      if (!changes) return;
-      await tx.update(users).set({ ...fields, sessionVersion: nextSessionVersion }).where(target);
-      await revokeSessions(tx, id);
-      await this.audit.log(tx, user, { action: 'update', entityType: 'user', entityId: id, changes });
+      const write = async () => {
+        const target = userTarget(user, id);
+        const [row] = await tx.select({
+          isActive: users.isActive, lockedUntil: users.lockedUntil, failedLoginCount: users.failedLoginCount,
+        }).from(users).where(target).for('update');
+        if (!row) throw new NotFoundException('Không tìm thấy người dùng');
+        const fields = { isActive, lockedUntil: null, failedLoginCount: 0 };
+        const changes = diffRecords(row, fields);
+        if (!changes) return;
+        await tx.update(users).set({ ...fields, sessionVersion: nextSessionVersion }).where(target);
+        await revokeSessions(tx, id);
+        await this.audit.log(tx, user, { action: 'update', entityType: 'user', entityId: id, changes });
+      };
+      // Mở khóa tài khoản được tính vào giới hạn tài khoản đang hoạt động của gói.
+      await (isActive ? this.limits.within(tx, user.tenantId, 'users', write) : write());
     });
   }
 

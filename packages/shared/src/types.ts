@@ -10,6 +10,7 @@ import type {
   RateMode,
   RentalMode,
   Role,
+  SubscriptionKind,
 } from './constants';
 
 /** Kiểu dữ liệu API trả về, dùng chung cho backend và frontend. */
@@ -24,6 +25,8 @@ export interface AuthUser {
   homePending: boolean;
   logoId: string | null;
   propertyAccess: Record<string, PropertyAccess> | null;
+  /** Gói của Home, null với quản trị hệ thống. */
+  subscription: { planName: string; expiresOn: string | null; isTrial: boolean } | null;
 }
 
 export interface BookingReceipt {
@@ -511,6 +514,30 @@ export interface AdminUserDirectory {
   properties: { id: string; name: string }[];
 }
 
+/** Gói dịch vụ. Giới hạn null là không giới hạn. */
+export interface Plan {
+  id: string;
+  name: string;
+  description: string | null;
+  priceMonthly: number;
+  maxProperties: number | null;
+  maxRooms: number | null;
+  maxUsers: number | null;
+  /** Ngừng bán thì không chọn được cho khách hàng mới hoặc khi đổi gói; khách đang dùng vẫn giữ. */
+  isActive: boolean;
+  /** Số khách hàng đang dùng gói. */
+  tenantCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Mức đang dùng, đếm như khi kiểm tra giới hạn: tòa chưa xóa, phòng đang bán trong tòa đang hoạt động, tài khoản đang hoạt động. */
+export interface PlanUsage {
+  properties: number;
+  rooms: number;
+  users: number;
+}
+
 export interface TenantSummary {
   homePending: boolean;
   id: string;
@@ -519,7 +546,55 @@ export interface TenantSummary {
   isActive: boolean;
   propertyCount: number;
   roomCount: number;
+  userCount: number;
+  planId: string;
+  planName: string;
+  /** Ngày cuối được dùng (YYYY-MM-DD). null là không hết hạn. */
+  expiresOn: string | null;
+  isTrial: boolean;
   createdAt: string;
+}
+
+export interface TenantSubscription {
+  id: string;
+  kind: SubscriptionKind;
+  planId: string;
+  planName: string;
+  startsOn: string | null;
+  /** Ngày hết hạn sau lần thay đổi này. null là không hết hạn. */
+  endsOn: string | null;
+  months: number | null;
+  amount: number;
+  method: PaymentMethod | null;
+  paidOn: string | null;
+  note: string | null;
+  createdByName: string;
+  createdAt: string;
+  voidedAt: string | null;
+  voidedByName: string | null;
+  voidReason: string | null;
+}
+
+export interface TenantDetail extends TenantSummary {
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  suspendedReason: string | null;
+  plan: Plan;
+  usage: PlanUsage;
+  subscriptions: TenantSubscription[];
+}
+
+/** Gói của Home đang đăng nhập, hiện cho chủ đầu tư và để nhắc gia hạn. */
+export interface HomeSubscription {
+  planName: string;
+  priceMonthly: number;
+  maxProperties: number | null;
+  maxRooms: number | null;
+  maxUsers: number | null;
+  expiresOn: string | null;
+  isTrial: boolean;
+  usage: PlanUsage;
 }
 
 export interface ApiErrorBody {

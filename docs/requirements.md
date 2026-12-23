@@ -48,7 +48,7 @@
 | Mã | Yêu cầu | Ưu tiên | Hiện trạng |
 |---|---|---|---|
 | F-01 | Tạo, khóa, mở khóa tenant; tạo tài khoản chủ đầu tư đầu tiên | P1 | Có |
-| F-02 | Gói dịch vụ: giới hạn số phòng, ngày hết hạn, dùng thử | P3 | Chưa |
+| F-02 | Gói dịch vụ: giới hạn số tòa, phòng, tài khoản; ngày hết hạn, dùng thử; ghi nhận gia hạn | P3 | Có (thu tiền ghi tay, chưa thanh toán trực tuyến) |
 | F-03 | Đăng nhập thay người dùng để hỗ trợ, có ghi nhật ký | P3 | Chưa |
 | F-04 | **Danh mục kênh bán**: thêm, sửa, ẩn kênh (tên, icon chọn từ bộ có sẵn, màu); dùng chung cho mọi tenant | P1 | Chưa (đã chốt) |
 

@@ -9,7 +9,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { Role } from '@mestay/shared';
 import type { Request } from 'express';
-import { DURING_HOME_SETUP, IS_PUBLIC, ROLES_KEY } from '../common/decorators';
+import { DURING_HOME_SETUP, IS_PUBLIC, READ_ONLY_ALLOWED, ROLES_KEY, type ReadOnlyRule } from '../common/decorators';
 import type { RequestUser } from '../common/request-user';
 import { AuthService, type ClientInfo } from './auth.service';
 
@@ -49,9 +49,21 @@ export class JwtAuthGuard implements CanActivate {
     if (user.homePending && !this.reflector.getAllAndOverride(DURING_HOME_SETUP, [ctx.getHandler(), ctx.getClass()])) {
       throw new ForbiddenException('Chủ Home cần hoàn tất thông tin trước khi sử dụng');
     }
+    if (user.readOnly && blockedWhenReadOnly(req, this.reflector.getAllAndOverride<ReadOnlyRule>(READ_ONLY_ALLOWED, [ctx.getHandler(), ctx.getClass()]))) {
+      throw new ForbiddenException(READ_ONLY_MESSAGE);
+    }
     req.user = { ...user, ...client };
     return true;
   }
+}
+
+export const READ_ONLY_MESSAGE = 'Gói dịch vụ đã hết hạn. Bạn vẫn xem được dữ liệu nhưng không thêm hay sửa được. Liên hệ MeStay để gia hạn.';
+
+/** Gói hết hạn: chặn mọi thao tác ghi, trừ các route đánh dấu AllowWhenReadOnly (đăng xuất, khóa nhân viên…). */
+export function blockedWhenReadOnly(req: { method: string; body?: unknown }, rule: ReadOnlyRule | undefined) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return false;
+  if (rule === true) return false;
+  return !rule?.(req);
 }
 
 @Injectable()

@@ -31,6 +31,7 @@ import type { z } from 'zod';
 import { occupying } from '../bookings/bookings.service';
 import { AccessService } from '../common/access.service';
 import { AuditService, diffRecords, snapshotOf } from '../common/audit.service';
+import { PlanLimits } from '../common/plan-limits.service';
 import { rethrowPgError } from '../common/pg-errors';
 import type { TenantUser } from '../common/request-user';
 import { channelRefColumns, ChannelsService, toChannelRef } from '../channels/channels.service';
@@ -51,6 +52,7 @@ export class RoomsService {
     private readonly audit: AuditService,
     private readonly channels: ChannelsService,
     private readonly sync: IcalSyncService,
+    private readonly limits: PlanLimits,
   ) {}
 
   async get(user: TenantUser, id: string): Promise<RoomDetail> {
@@ -96,7 +98,7 @@ export class RoomsService {
     const { tenantId } = user;
     const requested = roomSequence(input);
     try {
-      return await this.db.transaction(async (tx) => {
+      return await this.db.transaction((tx) => this.limits.within(tx, tenantId, 'rooms', async () => {
         await this.lockProperty(tx, user, propertyId);
         const existing = await tx.select({ name: rooms.name, sortOrder: rooms.sortOrder }).from(rooms).where(and(
           eq(rooms.tenantId, tenantId), eq(rooms.propertyId, propertyId), isNull(rooms.deletedAt),
@@ -114,7 +116,7 @@ export class RoomsService {
           })));
         }
         return { created: pending.length, skipped: requested.length - pending.length };
-      });
+      }));
     } catch (error) {
       rethrowPgError(error, { unique: DUPLICATE_NAME });
     }
@@ -122,7 +124,7 @@ export class RoomsService {
 
   async create(user: TenantUser, input: z.output<typeof roomInputSchema>) {
     try {
-      const id = await this.db.transaction(async (tx) => {
+      const id = await this.db.transaction((tx) => this.limits.within(tx, user.tenantId, 'rooms', async () => {
         await this.lockProperty(tx, user, input.propertyId);
         const [row] = await tx
           .insert(rooms)
@@ -136,7 +138,7 @@ export class RoomsService {
           snapshot: snapshotOf(row!),
         });
         return row!.id;
-      });
+      }));
       return this.get(user, id);
     } catch (e) {
       rethrowPgError(e, { unique: DUPLICATE_NAME });
@@ -147,20 +149,23 @@ export class RoomsService {
     const before = await this.access.assertRoom(user, id, 'write');
     try {
       await this.db.transaction(async (tx) => {
-        const [after] = await tx.update(rooms).set(input)
-          .where(and(eq(rooms.id, id), eq(rooms.tenantId, user.tenantId), isNull(rooms.deletedAt)))
-          .returning();
-        if (!after) throw new NotFoundException('Không tìm thấy phòng');
-        const changes = diffRecords(before, after);
-        if (changes) {
-          await this.audit.log(tx, user, {
-            action: 'update',
-            entityType: 'room',
-            entityId: id,
-            propertyId: before.propertyId,
-            changes,
-          });
-        }
+        const write = async () => {
+          const [after] = await tx.update(rooms).set(input)
+            .where(and(eq(rooms.id, id), eq(rooms.tenantId, user.tenantId), isNull(rooms.deletedAt)))
+            .returning();
+          if (!after) throw new NotFoundException('Không tìm thấy phòng');
+          const changes = diffRecords(before, after);
+          if (changes) {
+            await this.audit.log(tx, user, {
+              action: 'update',
+              entityType: 'room',
+              entityId: id,
+              propertyId: before.propertyId,
+              changes,
+            });
+          }
+        };
+        await (input.isActive ? this.limits.within(tx, user.tenantId, 'rooms', write) : write());
       });
     } catch (e) {
       rethrowPgError(e, { unique: DUPLICATE_NAME });

@@ -1,4 +1,4 @@
-import { homeInputSchema, type HomeInput } from '@mestay/shared';
+import { homeInputSchema, type HomeInput, type HomeSubscription } from '@mestay/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, LogOut } from 'lucide-react';
 import { useState } from 'react';
@@ -7,11 +7,14 @@ import { toast } from 'sonner';
 import { ActionButton } from '@/components/common/action-button';
 import { FormError, FormField } from '@/components/common/form';
 import { ImageField, useUploadingImage } from '@/components/common/image-field';
-import { ErrorBlock, LoadingBlock, PageHeader, Panel } from '@/components/common/page';
+import { ErrorBlock, LoadingBlock, PageHeader, Panel, PanelHeader } from '@/components/common/page';
+import { SubscriptionPill, UsageMeter, expiryText } from '@/components/common/subscription';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { formatVND } from '@/lib/format';
+import { keys } from '@/lib/queries';
 import { useActionMutation } from '@/lib/use-action-mutation';
 
 const key = ['home'];
@@ -34,8 +37,42 @@ export function HomePage({ setup = false }: { setup?: boolean }) {
             : 'Thông tin liên hệ chung cho tất cả các tòa của bạn.'} />
         {owner && (home.data ? <HomeForm initial={home.data} setup={setup} />
           : home.error ? <ErrorBlock error={home.error} /> : <LoadingBlock />)}
+        {owner && !setup && <SubscriptionCard />}
       </div>
     </div>
+  );
+}
+
+/** Gói đang dùng và mức dùng so với giới hạn, để chủ đầu tư biết khi nào cần nâng gói hoặc gia hạn. */
+function SubscriptionCard() {
+  const { data, error } = useQuery({
+    queryKey: keys.homeSubscription,
+    queryFn: ({ signal }) => api<HomeSubscription>('/home/subscription', { signal }),
+  });
+  if (error) return <ErrorBlock error={error} />;
+  if (!data) return null;
+  return (
+    <Panel>
+      <PanelHeader title="Gói dịch vụ" actions={<SubscriptionPill subscription={data} />} />
+      <div className="space-y-4 px-4 py-3 sm:px-6 sm:py-4">
+        <div className="space-y-0.5">
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-lg font-semibold">{data.planName}</span>
+            <span className="text-sm text-muted-foreground">{formatVND(data.priceMonthly)}/tháng</span>
+          </div>
+          <div className="text-sm">
+            {data.expiresOn ? (data.isTrial ? 'Dùng thử đến hết ngày ' : 'Dùng đến hết ngày ') : ''}
+            <span className="font-medium">{expiryText(data.expiresOn)}</span>
+          </div>
+        </div>
+        <div className="space-y-3">
+          <UsageMeter label="Tòa" used={data.usage.properties} max={data.maxProperties} />
+          <UsageMeter label="Phòng đang bán" used={data.usage.rooms} max={data.maxRooms} />
+          <UsageMeter label="Tài khoản đang hoạt động" used={data.usage.users} max={data.maxUsers} />
+        </div>
+        <p className="text-sm text-muted-foreground">Cần thêm tòa, phòng hoặc tài khoản, hay muốn gia hạn? Liên hệ MeStay.</p>
+      </div>
+    </Panel>
   );
 }
 

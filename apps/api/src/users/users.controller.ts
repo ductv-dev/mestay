@@ -1,7 +1,7 @@
 import { userActiveSchema, loginHistorySchema, revokeSessionsSchema, userInputSchema, userUpdateSchema, type LoginHistoryQuery, type RevokeSessionsInput, type UserUpdate } from '@mestay/shared';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { Roles, TenantUserParam } from '../common/decorators';
+import { AllowWhenReadOnly, Roles, TenantUserParam } from '../common/decorators';
 import type { TenantUser } from '../common/request-user';
 import { ZodPipe } from '../common/zod.pipe';
 import { UsersService } from './users.service';
@@ -35,6 +35,8 @@ export class UsersController {
 
   @Post(':id/revoke-sessions')
   @HttpCode(204)
+  // Gói hết hạn vẫn thu hồi phiên và khóa được nhân viên đã nghỉ.
+  @AllowWhenReadOnly()
   async endSessions(
     @TenantUserParam() user: TenantUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -63,6 +65,7 @@ export class UsersController {
 
   @Patch(':id/active')
   @HttpCode(204)
+  @AllowWhenReadOnly((req) => (req.body as { isActive?: unknown } | undefined)?.isActive === false)
   setActive(
     @TenantUserParam() user: TenantUser,
     @Param('id', ParseUUIDPipe) id: string,

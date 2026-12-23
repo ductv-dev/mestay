@@ -62,3 +62,10 @@ API chính thức (Booking Connectivity Partner, Agoda YCS, Airbnb) cần đăng
 - `AppDialog` trên điện thoại vẫn là `Sheet` của shadcn. Cử chỉ kéo, các mức dừng và hiệu ứng nằm trong `use-bottom-sheet.ts` và `index.css`.
 - Không dùng BottomSheet của `@astryxdesign/core`: nó mở bằng `<dialog>` native (`showModal()`) nên phần ngoài bảng bị khóa. Hộp xác nhận `useConfirm` (Radix, render ra `body`) sẽ nằm sau bảng và không bấm được; toast của sonner, kể cả lỗi 409 trùng lịch, bị lớp mờ che. Thư viện còn kéo theo StyleX và khoảng 54 KB CSS (gzip), gần gấp 3 toàn bộ CSS của app.
 - **Xem lại** nếu chuyển cả app sang một bộ giao diện dùng top layer, khi đó hộp xác nhận và toast cũng đổi theo.
+
+### 2026-12-23: Gói dịch vụ chỉ giới hạn số lượng, hết hạn thì chỉ xem sau 7 ngày, gia hạn ghi tay
+- **Gói chỉ khác nhau ở giá và giới hạn** số tòa, phòng đang bán, tài khoản đang hoạt động; không khóa tính năng theo gói. Super Admin tự tạo và sửa gói trong app (bảng `plans`), không cố định trong code. Mở đầu với Basic, Plus, Pro; NM Home chuyển sang Pro không hết hạn.
+- **Hết hạn**: 7 ngày gia hạn mềm, sau đó chỉ xem (chặn request ghi ở `JwtAuthGuard`), không khóa đăng nhập và không xóa dữ liệu, để khách vẫn tra cứu booking và hợp đồng đang chạy.
+- **Thanh toán ghi tay** kèm lịch sử (`tenant_subscriptions`), chưa tích hợp cổng thanh toán. Hủy lần gia hạn ghi nhầm thay vì xóa.
+- Khách đang vượt giới hạn sau khi hạ gói vẫn sửa được, chỉ không thêm mới, để hạ gói không làm hỏng việc đang chạy.
+- **Xem lại** khi có cổng thanh toán hoặc khi cần khóa tính năng theo gói.

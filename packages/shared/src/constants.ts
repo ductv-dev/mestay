@@ -90,3 +90,38 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   delete: 'Xóa',
   restore: 'Khôi phục',
 };
+
+// ---------- Gói dịch vụ ----------
+
+/** Sau ngày hết hạn, khách hàng còn dùng bình thường chừng này ngày rồi mới chuyển sang chỉ xem. */
+export const SUBSCRIPTION_GRACE_DAYS = 7;
+/** Bắt đầu nhắc gia hạn từ chừng này ngày trước ngày hết hạn. */
+export const SUBSCRIPTION_WARNING_DAYS = 14;
+export const DEFAULT_TRIAL_DAYS = 14;
+
+/** Các lần thay đổi gói: dùng thử, gia hạn có thu tiền, điều chỉnh tay (đổi gói, đổi hạn). */
+export const SUBSCRIPTION_KINDS = ['trial', 'renewal', 'adjustment'] as const;
+export type SubscriptionKind = (typeof SUBSCRIPTION_KINDS)[number];
+export const SUBSCRIPTION_KIND_LABELS: Record<SubscriptionKind, string> = {
+  trial: 'Dùng thử',
+  renewal: 'Gia hạn',
+  adjustment: 'Điều chỉnh',
+};
+
+export type SubscriptionStatus = 'active' | 'trial' | 'expiring' | 'grace' | 'read_only';
+export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = {
+  active: 'Đang dùng',
+  trial: 'Dùng thử',
+  expiring: 'Sắp hết hạn',
+  grace: 'Quá hạn',
+  read_only: 'Chỉ xem',
+};
+
+/** Các giới hạn của gói. null là không giới hạn. */
+export const PLAN_LIMITS = ['properties', 'rooms', 'users'] as const;
+export type PlanLimit = (typeof PLAN_LIMITS)[number];
+export const PLAN_LIMIT_LABELS: Record<PlanLimit, string> = {
+  properties: 'tòa',
+  rooms: 'phòng đang bán',
+  users: 'tài khoản đang hoạt động',
+};

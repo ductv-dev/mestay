@@ -540,7 +540,27 @@ export const deletedBookingsQuerySchema = z.object({
 });
 export type DeletedBookingsQuery = z.infer<typeof deletedBookingsQuerySchema>;
 
-// ---------- Quản trị hệ thống: tạo khách hàng (tenant) ----------
+// ---------- Quản trị hệ thống: gói dịch vụ ----------
+const planLimit = z.number().int('Giới hạn phải là số nguyên').min(1, 'Giới hạn ít nhất là 1').max(100_000, 'Giới hạn quá lớn').nullable();
+export const planInputSchema = z.strictObject({
+  name: z.string().trim().min(1, 'Nhập tên gói').max(60),
+  description: z.string().trim().max(500).default('').transform((value) => value || null),
+  priceMonthly: money.max(999_999_999, 'Giá quá lớn'),
+  /** null là không giới hạn. */
+  maxProperties: planLimit,
+  maxRooms: planLimit,
+  maxUsers: planLimit,
+  isActive: z.boolean().default(true),
+});
+export type PlanInput = z.input<typeof planInputSchema>;
+
+const subscriptionNote = z.string().trim().max(500).default('').transform((value) => value || null);
+const trialNeedsExpiry = {
+  check: (input: { isTrial: boolean; expiresOn: string | null }) => !input.isTrial || input.expiresOn !== null,
+  message: { path: ['expiresOn'], message: 'Dùng thử cần có ngày hết hạn' },
+};
+
+// ---------- Quản trị hệ thống: khách hàng (tenant) ----------
 export const tenantInputSchema = z.object({
   name: z.string().trim().max(120).optional(),
   slug: z
@@ -553,5 +573,40 @@ export const tenantInputSchema = z.object({
     fullName: z.string().trim().min(1).max(120),
     password: z.string().min(8).max(128),
   }),
-});
+  planId: z.uuid('Chọn gói dịch vụ'),
+  /** Ngày cuối được dùng, tính đến hết ngày. null là không hết hạn. */
+  expiresOn: isoDateSchema.nullable(),
+  isTrial: z.boolean(),
+}).refine(trialNeedsExpiry.check, trialNeedsExpiry.message);
 export type TenantInput = z.input<typeof tenantInputSchema>;
+
+/** Gia hạn có thu tiền: kỳ mới nối tiếp ngày hết hạn (xem renewalPeriod). */
+export const tenantRenewalSchema = z.strictObject({
+  planId: z.uuid('Chọn gói dịch vụ'),
+  months: z.number().int().min(1, 'Gia hạn ít nhất 1 tháng').max(36, 'Gia hạn tối đa 36 tháng'),
+  amount: money.max(99_999_999_999, 'Số tiền quá lớn'),
+  method: paymentMethod,
+  paidOn: isoDateSchema,
+  note: subscriptionNote,
+});
+export type TenantRenewalInput = z.input<typeof tenantRenewalSchema>;
+
+/** Đổi gói hoặc ngày hết hạn không kèm thu tiền. */
+export const tenantAdjustmentSchema = z.strictObject({
+  planId: z.uuid('Chọn gói dịch vụ'),
+  expiresOn: isoDateSchema.nullable(),
+  isTrial: z.boolean(),
+  note: z.string().trim().min(1, 'Ghi lý do điều chỉnh').max(500),
+}).refine(trialNeedsExpiry.check, trialNeedsExpiry.message);
+export type TenantAdjustmentInput = z.input<typeof tenantAdjustmentSchema>;
+
+export const tenantActiveSchema = z.strictObject({
+  isActive: z.boolean(),
+  reason: z.string().trim().max(500).default(''),
+}).refine((input) => input.isActive || input.reason.length > 0, { path: ['reason'], message: 'Ghi lý do tạm ngưng' });
+export type TenantActiveInput = z.input<typeof tenantActiveSchema>;
+
+export const subscriptionVoidSchema = z.strictObject({
+  reason: z.string().trim().min(1, 'Ghi lý do hủy').max(500),
+});
+export type SubscriptionVoidInput = z.input<typeof subscriptionVoidSchema>;

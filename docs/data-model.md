@@ -6,6 +6,7 @@ Nguồn chuẩn: [`packages/db/src/schema.ts`](../packages/db/src/schema.ts). Mi
 
 ```
 sales_channels (dùng chung) ─< tenant_channels >─ tenants
+plans (dùng chung) ─< tenants ─< tenant_subscriptions >─ plans
                                                     │
 tenants ─┬─< users ─────< user_property_access >──┐ │
          │                                        │ │
@@ -26,7 +27,16 @@ Mọi bảng nghiệp vụ có `tenant_id` (xóa tenant thì xóa dây chuyền)
 ## Bảng
 
 ### `tenants`: khách hàng (chủ đầu tư)
-`id, name, slug (unique), home_pending, phone, email, address, logo_id, is_active, plan, room_limit, expires_at, settings (jsonb)`. Tenant bị khóa (`is_active=false`) thì không ai trong tenant đăng nhập được và iCal xuất bị tắt. `plan`, `room_limit`, `expires_at` để dành cho bán gói sau này.
+`id, name, slug (unique), home_pending, phone, email, address, logo_id, is_active, suspended_reason, plan_id, expires_on, is_trial, settings (jsonb)`. Tenant bị khóa (`is_active=false`) thì không ai trong tenant đăng nhập được và iCal xuất bị tắt; `suspended_reason` ghi lý do. `plan_id` (bắt buộc) là gói đang dùng. `expires_on` (`date`, chuỗi `YYYY-MM-DD`) là ngày cuối được dùng, null là không hết hạn. CHECK: đang dùng thử thì phải có `expires_on`.
+
+### `plans`: gói dịch vụ (dùng chung)
+`id, name, description, price_monthly, max_properties, max_rooms, max_users, is_active, created_at, updated_at`. Giới hạn null là không giới hạn. Tên duy nhất không phân biệt hoa thường. Gói ngừng bán (`is_active=false`) không chọn được cho khách mới hoặc khi đổi gói, khách đang dùng vẫn giữ. Không xóa gói. Migration `0016_plans` tạo sẵn Basic, Plus, Pro.
+
+### `tenant_subscriptions`: lịch sử gói và thanh toán
+`id, tenant_id, plan_id, kind, starts_on, ends_on, months, amount, method, paid_on, note, created_by_id, created_by_name, created_at, voided_at, voided_by_name, void_reason`. Mỗi lần tạo khách, gia hạn hoặc điều chỉnh thêm một dòng; `ends_on` là ngày hết hạn sau lần đó.
+- `kind`: `trial` (dùng thử), `renewal` (gia hạn có thu tiền), `adjustment` (đổi gói hoặc hạn không thu tiền).
+- CHECK: `renewal` phải có `months > 0`, `paid_on`, `method`, `starts_on`, `ends_on`; `amount >= 0`; có `voided_at` thì phải có `void_reason` và ngược lại. API ghi `amount = 0` cho dùng thử và điều chỉnh.
+- Hủy (`voided_at`) chỉ áp dụng cho `renewal`: không tính vào doanh thu, không đổi `tenants.expires_on`.
 
 ### `private_images`
 
@@ -151,6 +161,6 @@ Sự kiện iCal từ OTA không ghi được vì phòng đã có booking: `room
 4. Thứ Drizzle không biểu diễn được (EXCLUDE, trigger, extension, dữ liệu ban đầu) thì tạo migration rỗng: `pnpm --filter @mestay/db exec drizzle-kit generate --custom --name <tên>` rồi viết SQL tay.
 5. `pnpm db:migrate`. Production chạy tự động trước mỗi lần deploy (pre-deploy command của Railway).
 
-Các migration gồm `0000_init` (khởi tạo), `0001_constraints_and_seed` (chống trùng lịch, trigger nhật ký, 15 kênh bán), `0002_remove_booking_status` (bỏ trạng thái và tiền đã trả, chuyển booking đã hủy/không đến thành đã xóa), `0003_booking_request_id` (mã lần lưu booking), `0004_room_deletion` (xóa phòng), `0005_guard_deleted_rooms` (bảo vệ khi ghi lịch đồng thời), `0006_monthly_leases` (hình thức cho thuê, hợp đồng và kỳ thu), `0007_lease_invoices` (hóa đơn, xác nhận và đối soát) và `0008_lease_collections` (thu nhiều phương thức và chuyển dư). Migration `0009_admin_user_management` bổ sung xóa mềm người dùng và phiên bản đăng nhập. Migration `0010_flexible_rooms_and_residence` chuyển toàn bộ phòng sang `flexible`, thêm hồ sơ lưu trú, xóa mềm tòa và kiểm tra tạm dừng khi ghi lịch. Migration `0011_advance_rent_and_checkout` thêm thu tiền phòng trước, hóa đơn nhận phòng, tiền cọc và quyết toán trả phòng. Migration `0012_home_and_guest_images` bổ sung hồ sơ Home, mô tả từng tòa và kho ảnh. Migration `0013_lease_installments` bổ sung lịch sử từng lần thu. Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
+Các migration gồm `0000_init` (khởi tạo), `0001_constraints_and_seed` (chống trùng lịch, trigger nhật ký, 15 kênh bán), `0002_remove_booking_status` (bỏ trạng thái và tiền đã trả, chuyển booking đã hủy/không đến thành đã xóa), `0003_booking_request_id` (mã lần lưu booking), `0004_room_deletion` (xóa phòng), `0005_guard_deleted_rooms` (bảo vệ khi ghi lịch đồng thời), `0006_monthly_leases` (hình thức cho thuê, hợp đồng và kỳ thu), `0007_lease_invoices` (hóa đơn, xác nhận và đối soát) và `0008_lease_collections` (thu nhiều phương thức và chuyển dư). Migration `0009_admin_user_management` bổ sung xóa mềm người dùng và phiên bản đăng nhập. Migration `0010_flexible_rooms_and_residence` chuyển toàn bộ phòng sang `flexible`, thêm hồ sơ lưu trú, xóa mềm tòa và kiểm tra tạm dừng khi ghi lịch. Migration `0011_advance_rent_and_checkout` thêm thu tiền phòng trước, hóa đơn nhận phòng, tiền cọc và quyết toán trả phòng. Migration `0012_home_and_guest_images` bổ sung hồ sơ Home, mô tả từng tòa và kho ảnh. Migration `0013_lease_installments` bổ sung lịch sử từng lần thu. Migration `0016_plans` thêm gói dịch vụ, lịch sử gói và chuyển các Home có sẵn sang gói Pro không hết hạn. Migration `0017_drop_reserved_tenant_plan` bỏ các cột để dành `plan`, `room_limit`, `expires_at` của `tenants`. Ngày 18/12/2026 các migration cũ đã được gộp lại khi áp dụng thiết kế v2, vì chưa có dữ liệu thật ([quyết định](decisions.md)).
 
 **Từ khi có dữ liệu thật trên production: không sửa migration đã chạy**; luôn thêm migration mới.

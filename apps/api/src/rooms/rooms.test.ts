@@ -26,7 +26,7 @@ function setup({ blocked = false, history = false, moved = false } = {}) {
   const db = { transaction: (run: (arg: typeof tx) => Promise<void>) => run(tx) };
   const access = { assertRoom: vi.fn().mockResolvedValue(room), propertyScope: () => null, propertyCondition: vi.fn() };
   const audit = { log: vi.fn() };
-  const deps = [db, {}, access, audit, {}, {}] as unknown as ConstructorParameters<typeof RoomsService>;
+  const deps = [db, {}, access, audit, {}, {}, { within: (_tx: unknown, _tenantId: string, _limit: string, write: () => Promise<unknown>) => write() }] as unknown as ConstructorParameters<typeof RoomsService>;
   return { service: new RoomsService(...deps), tx, access, audit };
 }
 
