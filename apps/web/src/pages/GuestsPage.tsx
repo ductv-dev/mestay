@@ -10,8 +10,10 @@ import { useTableSort } from '@/components/common/table-sort';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { PropertySelect } from '@/components/common/property-select';
 import { formatDate } from '@/lib/format';
-import { useGuests } from '@/lib/queries';
+import { usePropertyFilter } from '@/lib/property-filter';
+import { useGuests, useProperties } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
 
 const normalize = (term: string) => term.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd').replace(/\s+/g, '');
@@ -23,17 +25,19 @@ export function GuestsPage() {
   const today = useTodayIso();
   const limit = addDays(today, STAY_NOTICE_DAYS);
   const [status, setStatus] = useState<GuestQuery['status']>('current');
-  const [property, setProperty] = useState('');
-  const [room, setRoom] = useState('');
+  const [property, setProperty] = usePropertyFilter();
+  const { data: properties = [] } = useProperties();
+  const [selectedRoom, setRoom] = useState('');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('');
   const [visible, setVisible] = useState(pageSize);
   const [openId, setOpenId] = useState<string | null>(null);
   const query = useGuests(status, today);
   const guests = query.data ?? [];
-  const buildings = new Map(guests.map((g) => [g.propertyId, g.propertyName]));
   const scoped = guests.filter((g) => !property || g.propertyId === property);
   const rooms = new Map(scoped.map((g) => [g.roomId, property ? g.roomName : g.propertyName + ' · ' + g.roomName]));
+  // Phòng đã chọn không còn trong danh sách (đổi tòa, đổi trạng thái) thì bỏ lọc phòng.
+  const room = rooms.has(selectedRoom) ? selectedRoom : '';
   const term = normalize(search);
   const matches = scoped.filter((g) => (!room || g.roomId === room) &&
     (!term || [g.name, g.phone, g.roomName, g.propertyName].some((value) => normalize(value ?? '').includes(term))));
@@ -82,17 +86,14 @@ export function GuestsPage() {
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input className="pl-9" type="search" aria-label="Tìm khách" placeholder="Tên, điện thoại, phòng…" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <NativeSelect className="w-full min-w-0 md:w-auto md:max-w-56" aria-label="Tòa" value={property}
-          onChange={(e) => { setProperty(e.target.value); setRoom(''); }}>
-          <NativeSelectOption value="">Tất cả tòa</NativeSelectOption>
-          {[...buildings].map(([id, name]) => <NativeSelectOption key={id} value={id}>{name}</NativeSelectOption>)}
-        </NativeSelect>
+        <PropertySelect className="w-full min-w-0 md:w-auto md:max-w-56" value={property} properties={properties}
+          onChange={(id) => { setProperty(id); setRoom(''); }} />
         <NativeSelect className="w-full min-w-0 md:w-auto md:max-w-60" aria-label="Phòng" value={room} onChange={(e) => setRoom(e.target.value)}>
           <NativeSelectOption value="">Tất cả phòng</NativeSelectOption>
           {[...rooms].map(([id, name]) => <NativeSelectOption key={id} value={id}>{name}</NativeSelectOption>)}
         </NativeSelect>
         <NativeSelect className="w-full min-w-0 md:w-auto" aria-label="Trạng thái" value={status}
-          onChange={(e) => { setStatus(e.target.value as GuestQuery['status']); setProperty(''); setRoom(''); }}>
+          onChange={(e) => { setStatus(e.target.value as GuestQuery['status']); setRoom(''); }}>
           <NativeSelectOption value="current">Đang ở</NativeSelectOption>
           <NativeSelectOption value="upcoming">Sắp đến</NativeSelectOption>
           <NativeSelectOption value="past">Đã trả phòng</NativeSelectOption>

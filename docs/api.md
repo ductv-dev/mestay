@@ -56,8 +56,8 @@
 | PATCH | `/leases/:id` | Tenant (edit) | `leaseChangeSchema` bắt buộc `version` và `action` thuộc `edit`, `residents`, `extend`, `advance`, `shorten`, `prices`, `bill`, `sent`, `confirm`, `unbill`, `installment`, `payment`, `undoPayment`, `cancel`. Trả `{ id }` hoặc 409 nếu trùng lịch hay phiên bản đã đổi. |
 | GET | `/calendar/rooms` | Tenant | `CalendarProperty[]` gồm các tòa và phòng đang hoạt động trong phạm vi được phân, kèm `readOnly` trên từng tòa, `rentalMode` trên từng phòng. Không tải booking. |
 | GET | `/calendar` | Tenant | Query `dateRangeQuerySchema` → `CalendarResponse` gồm tòa, phòng hoạt động, booking còn chiếm phòng và số kênh chưa khóa. `leaseReminder` là `null` hoặc kỳ thuê tháng sớm nhất cần xử lý, gồm ngày hạn `date` và `stage` (`billing`, `confirmation`, `payment`). Không trả số tiền trên lịch. |
-| GET | `/reports/revenue` | Tenant | Query `dateRangeQuerySchema` → `RevenueReport` (`byChannel`, `byProperty`) |
-| GET | `/reports/today` | Tenant | Query `propertyId?` → `TodaySummary`, gồm `leasesDue` là số hợp đồng cần chốt hoặc thu tiền và `reminders: StayReminder[]` sắp theo hạn. |
+| GET | `/reports/revenue` | Tenant | Query `dateRangeQuerySchema` → `RevenueReport` (`byChannel`, `byProperty: PropertyRevenue[]`). Mỗi dòng tòa có thêm `roomNightsAvailable`, `occupancy`, `adr`; tòa đang hoạt động chưa có doanh thu vẫn có dòng doanh thu 0. |
+| GET | `/reports/today` | Tenant | Query `propertyId?` → `TodaySummary`, gồm `leasesDue` là số hợp đồng cần chốt hoặc thu tiền, `reminders: StayReminder[]` sắp theo hạn và `byProperty: PropertyToday[]` (phòng có khách, khách đến/đi, hợp đồng cần thu của từng tòa đang hoạt động trong phạm vi, theo thứ tự hiển thị). |
 | GET | `/sync-conflicts` | Tenant | Cảnh báo trùng chưa xử lý → `SyncConflict[]` |
 | POST | `/sync-conflicts/:id/resolve` | Tenant (edit) | 204 |
 | GET | `/users` | owner | `UserSummary[]` (`propertyIds` vận hành, `viewPropertyIds` chỉ xem) |

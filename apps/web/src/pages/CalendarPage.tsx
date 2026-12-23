@@ -16,6 +16,8 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { bookingPhase, calendarRange, dailyOccupancy, leaseNotice, type LeaseNotice } from '@/lib/calendar';
 import { formatDate, formatPercent, formatShortDate, isWeekend, weekday } from '@/lib/format';
+import { PropertySelect } from '@/components/common/property-select';
+import { usePropertyFilter } from '@/lib/property-filter';
 import { useCalendar, useProperties } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
 import { useIsMobile } from '@/lib/use-mobile';
@@ -27,7 +29,8 @@ export function CalendarPage() {
   const [selectedFrom, setFrom] = useState('');
   const from = selectedFrom || today;
   const [days, setDays] = useState(isMobile ? 14 : 21);
-  const [propertyId, setPropertyId] = useState('');
+  // Lịch chỉ có tòa đang hoạt động: tòa tạm dừng đang chọn ở trang khác thì xem tất cả.
+  const [propertyId, setPropertyId] = usePropertyFilter({ activeOnly: true });
   const { dates, queryFrom, to } = useMemo(() => calendarRange(from, days), [from, days]);
   const sync = useCalendar(queryFrom, to, propertyId || undefined);
   const { data, isLoading, error } = sync;
@@ -125,19 +128,12 @@ export function CalendarPage() {
             Hôm nay
           </Button>
         </div>
-        <NativeSelect
+        <PropertySelect
           className="flex-1 md:max-w-72 [&>select]:bg-card [&>select]:h-11"
           value={propertyId}
-          onChange={(e) => setPropertyId(e.target.value)}
-          aria-label="Tòa"
-        >
-          <NativeSelectOption value="">Tất cả tòa</NativeSelectOption>
-          {properties.filter((property) => property.isActive).map((p) => (
-            <NativeSelectOption key={p.id} value={p.id}>
-              {p.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          onChange={setPropertyId}
+          properties={properties.filter((property) => property.isActive)}
+        />
         <NativeSelect
           className="shrink-0 [&>select]:bg-card [&>select]:h-11"
           value={days}

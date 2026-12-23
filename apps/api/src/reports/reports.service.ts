@@ -1,5 +1,6 @@
 import {
   and,
+  asc,
   bookings,
   count,
   eq,
@@ -20,6 +21,9 @@ import {
   type StayReminder,
   todayIso,
   type DateRangeQuery,
+  type PropertyRevenue,
+  type PropertyToday,
+  type RevenueBreakdown,
   type RevenueReport,
   type TodaySummary,
 } from '@mestay/shared';
@@ -29,6 +33,71 @@ import type { TenantUser } from '../common/request-user';
 import { BookingsService, occupying, toBooking } from '../bookings/bookings.service';
 import { DB } from '../db/db.module';
 import { periodDueDate as dueDate } from '../leases/lease-period.sql';
+
+/** Tòa đang hoạt động trong phạm vi, kèm số phòng đang dùng. */
+export interface PropertyRooms {
+  id: string;
+  name: string;
+  rooms: number;
+}
+
+/**
+ * Doanh thu theo tòa kèm công suất và giá trung bình của từng tòa.
+ * Tòa đang hoạt động chưa có doanh thu vẫn có một dòng (doanh thu 0) để thấy tòa đang trống.
+ */
+export function propertyRevenue(rows: RevenueBreakdown[], propertyRooms: PropertyRooms[], days: number): PropertyRevenue[] {
+  const roomsById = new Map(propertyRooms.map((p) => [p.id, p.rooms]));
+  const withRevenue = new Set(rows.map((r) => r.key));
+  const empty = propertyRooms
+    .filter((p) => !withRevenue.has(p.id))
+    .map((p): RevenueBreakdown => ({ key: p.id, label: p.name, revenue: 0, roomNights: 0 }));
+  return rows.concat(empty).map((r) => {
+    const roomNightsAvailable = (roomsById.get(r.key) ?? 0) * days;
+    return {
+      ...r,
+      roomNightsAvailable,
+      occupancy: roomNightsAvailable ? r.roomNights / roomNightsAvailable : 0,
+      adr: r.roomNights ? Math.round(r.revenue / r.roomNights) : 0,
+    };
+  });
+}
+
+/** Số liệu hôm nay của từng tòa đang hoạt động. */
+export function propertyToday(
+  propertyRooms: PropertyRooms[],
+  data: {
+    date: string;
+    arrivals: { propertyId: string }[];
+    departures: { propertyId: string }[];
+    stays: { propertyId: string; propertyActive: boolean; roomActive: boolean; checkIn: string }[];
+    due: { propertyId: string; bookingId: string; date: string }[];
+  },
+): PropertyToday[] {
+  const tally = (items: { propertyId: string }[]) => {
+    const counts = new Map<string, number>();
+    for (const item of items) counts.set(item.propertyId, (counts.get(item.propertyId) ?? 0) + 1);
+    return counts;
+  };
+  const arrivals = tally(data.arrivals);
+  const departures = tally(data.departures);
+  const inHouse = tally(data.stays.filter((s) => s.propertyActive && s.roomActive && s.checkIn <= data.date));
+  // Một hợp đồng có thể nợ nhiều kỳ: đếm theo hợp đồng.
+  const leasesDue = new Map<string, Set<string>>();
+  for (const item of data.due) {
+    if (item.date > data.date) continue;
+    const ids = leasesDue.get(item.propertyId) ?? new Set<string>();
+    leasesDue.set(item.propertyId, ids.add(item.bookingId));
+  }
+  return propertyRooms.map((p) => ({
+    propertyId: p.id,
+    propertyName: p.name,
+    activeRoomCount: p.rooms,
+    inHouseCount: inHouse.get(p.id) ?? 0,
+    arrivals: arrivals.get(p.id) ?? 0,
+    departures: departures.get(p.id) ?? 0,
+    leasesDue: leasesDue.get(p.id)?.size ?? 0,
+  }));
+}
 
 @Injectable()
 export class ReportsService {
@@ -107,21 +176,12 @@ export class ReportsService {
         group by p.id, p.name order by revenue desc`),
     ]);
 
-    const [roomCount] = await this.db
-      .select({ value: count() })
-      .from(rooms)
-      .innerJoin(properties, and(eq(properties.id, rooms.propertyId), eq(properties.tenantId, user.tenantId), eq(properties.isActive, true)))
-      .where(
-        and(
-          eq(rooms.tenantId, user.tenantId),
-          eq(rooms.isActive, true),
-          this.access.propertyCondition(rooms.propertyId, filter),
-        ),
-      );
+    const propertyRooms = await this.propertyRooms(user, filter);
+    const dayCount = diffDays(q.from, q.to) + 1;
 
     const totalRevenue = days.reduce((s, d) => s + Number(d.revenue), 0);
     const roomNightsSold = days.reduce((s, d) => s + Number(d.room_nights), 0);
-    const roomNightsAvailable = (roomCount?.value ?? 0) * (diffDays(q.from, q.to) + 1);
+    const roomNightsAvailable = propertyRooms.reduce((s, p) => s + p.rooms, 0) * dayCount;
 
     return {
       from: q.from,
@@ -139,13 +199,27 @@ export class ReportsService {
         revenue: Number(r.revenue),
         roomNights: Number(r.room_nights),
       })),
-      byProperty: byProperty.map((r) => ({
-        key: r.key,
-        label: r.label,
-        revenue: Number(r.revenue),
-        roomNights: Number(r.room_nights),
-      })),
+      byProperty: propertyRevenue(
+        byProperty.map((r) => ({ key: r.key, label: r.label, revenue: Number(r.revenue), roomNights: Number(r.room_nights) })),
+        propertyRooms,
+        dayCount,
+      ),
     };
+  }
+
+  /** Tòa đang hoạt động trong phạm vi lọc, theo thứ tự hiển thị, kèm số phòng đang dùng. */
+  private propertyRooms(user: TenantUser, filter: string[] | null): Promise<PropertyRooms[]> {
+    return this.db
+      .select({ id: properties.id, name: properties.name, rooms: count(rooms.id) })
+      .from(properties)
+      .leftJoin(rooms, and(eq(rooms.propertyId, properties.id), eq(rooms.tenantId, user.tenantId), eq(rooms.isActive, true)))
+      .where(and(
+        eq(properties.tenantId, user.tenantId),
+        eq(properties.isActive, true),
+        this.access.propertyCondition(properties.id, filter),
+      ))
+      .groupBy(properties.id)
+      .orderBy(asc(properties.sortOrder), asc(properties.name));
   }
 
   /**
@@ -167,17 +241,7 @@ export class ReportsService {
     ]);
 
     const { scope: filter, readOnly } = await this.access.propertyAccess(user, propertyId);
-    const [roomCount] = await this.db
-      .select({ value: count() })
-      .from(rooms)
-      .innerJoin(properties, and(eq(properties.id, rooms.propertyId), eq(properties.tenantId, user.tenantId), eq(properties.isActive, true)))
-      .where(
-        and(
-          eq(rooms.tenantId, user.tenantId),
-          eq(rooms.isActive, true),
-          this.access.propertyCondition(rooms.propertyId, filter),
-        ),
-      );
+    const propertyRooms = await this.propertyRooms(user, filter);
     const location = { propertyName: properties.name, roomName: rooms.name, guestName: bookings.guestName };
     const roomJoin = and(eq(rooms.id, bookings.roomId), eq(rooms.tenantId, user.tenantId));
     const propertyJoin = and(eq(properties.id, bookings.propertyId), eq(properties.tenantId, user.tenantId));
@@ -193,7 +257,7 @@ export class ReportsService {
     const reminders = stays.flatMap((stay) =>
       stayReminders(date, stay, readOnly.has(stay.propertyId) ? [] : stay.residents));
     const due = await this.db
-      .select({ ...location, bookingId: bookings.id, date: sql<string>`(${dueDate})::text`,
+      .select({ ...location, bookingId: bookings.id, propertyId: leasePeriods.propertyId, date: sql<string>`(${dueDate})::text`,
         total: leasePeriods.total, installments: leasePeriods.installments,
         credit: leasePeriods.credit, depositUsed: leasePeriods.depositUsed })
       .from(leasePeriods)
@@ -206,7 +270,7 @@ export class ReportsService {
         eq(leasePeriods.tenantId, user.tenantId), this.access.propertyCondition(leasePeriods.propertyId, filter),
         isNull(leasePeriods.paidAt), sql`${dueDate} <= ${addDays(date, PAYMENT_NOTICE_DAYS)}`,
       ));
-    const payments = due.map(({ guestName, total, installments, credit, depositUsed, ...room }): StayReminder => ({
+    const payments = due.map(({ guestName, total, installments, credit, depositUsed, propertyId: _, ...room }): StayReminder => ({
       amountDue: total === null ? null : total - availableCredit({ credit, depositUsed }) - installmentTotal({ installments }),
       ...room, kind: 'payment', name: guestName ?? '',
     }));
@@ -231,8 +295,9 @@ export class ReportsService {
       departures: departures.map(toBooking),
       inHouseCount: stays.filter((stay) => stay.propertyActive && stay.roomActive && stay.checkIn <= date).length,
       pendingClosures: pendingClosures.map(toBooking),
-      activeRoomCount: roomCount?.value ?? 0,
+      activeRoomCount: propertyRooms.reduce((s, p) => s + p.rooms, 0),
       openConflicts: conflicts?.value ?? 0,
+      byProperty: propertyToday(propertyRooms, { date, arrivals, departures, stays, due }),
     };
   }
 }

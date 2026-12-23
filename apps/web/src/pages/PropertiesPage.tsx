@@ -1,6 +1,6 @@
 import { useListView } from '@/components/common/list-view';
 import { useTableSort } from '@/components/common/table-sort';
-import type { PropertyInput } from '@mestay/shared';
+import { endOfMonth, startOfMonth, type PropertyInput, type PropertySummary } from '@mestay/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Building2, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -13,7 +13,9 @@ import { ActionButton } from '@/components/common/action-button';
 import { Button } from '@/components/ui/button';
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
-import { keys, useProperties } from '@/lib/queries';
+import { formatVND } from '@/lib/format';
+import { keys, useProperties, useRevenue, useToday } from '@/lib/queries';
+import { useTodayIso } from '@/lib/sync';
 import { useActionMutation } from '@/lib/use-action-mutation';
 
 export function PropertiesPage() {
@@ -21,9 +23,40 @@ export function PropertiesPage() {
   const user = useUser();
   const { data = [], isLoading, error } = useProperties();
   const [open, setOpen] = useState(false);
+  const today = useTodayIso();
+  const { data: summary } = useToday(today);
+  const { data: month } = useRevenue(startOfMonth(today), endOfMonth(today));
+  const todayBy = new Map(summary?.byProperty.map((r) => [r.propertyId, r]));
+  const revenueBy = new Map(month?.byProperty.map((r) => [r.key, r]));
   const sort = useTableSort(data, {
     'Tên tòa': (p) => p.name, 'Số phòng': (p) => p.roomCount, 'Trạng thái': (p) => p.isActive,
+    'Có khách': (p) => todayBy.get(p.id)?.inHouseCount, 'Doanh thu tháng': (p) => revenueBy.get(p.id)?.revenue,
   });
+  // Số liệu nhanh: phòng có khách hôm nay (tòa đang hoạt động) và doanh thu tháng này.
+  function stats(p: PropertySummary) {
+    const now = todayBy.get(p.id);
+    const revenue = revenueBy.get(p.id)?.revenue;
+    if (view.grid) {
+      return (
+        <dl className="grid gap-x-3 gap-y-1 border-t pt-2 text-xs text-muted-foreground sm:grid-cols-2">
+          <div>
+            <dt>Có khách</dt>
+            <dd className="text-sm font-semibold text-foreground tabular-nums">{now ? `${now.inHouseCount} / ${now.activeRoomCount}` : `— / ${p.roomCount}`}</dd>
+          </div>
+          <div>
+            <dt>Doanh thu tháng</dt>
+            <dd className="text-sm font-semibold text-foreground tabular-nums">{revenue === undefined ? '—' : formatVND(revenue)}</dd>
+          </div>
+        </dl>
+      );
+    }
+    return (
+      <div className="shrink-0 text-right text-sm tabular-nums">
+        <p className="text-primary">{now ? <><b>{now.inHouseCount}</b> / {now.activeRoomCount} có khách</> : <><b>{p.roomCount}</b> phòng</>}</p>
+        {revenue !== undefined && <p className="text-xs text-muted-foreground">{formatVND(revenue)}</p>}
+      </div>
+    );
+  }
   const totalRooms = data.reduce((sum, property) => sum + (property.isActive ? property.roomCount : 0), 0);
 
   return (
@@ -71,7 +104,7 @@ export function PropertiesPage() {
                   {p.purpose && <p className="mt-1 text-sm wrap-anywhere">{p.purpose}</p>}
                   <p className="mt-0.5 text-sm text-muted-foreground wrap-anywhere">{[p.address, p.city].filter(Boolean).join(', ')}</p>
                 </div>
-                <p className="shrink-0 text-sm text-primary"><b>{p.roomCount}</b> phòng</p>
+                {stats(p)}
               </Link>
             </li>
           ))}

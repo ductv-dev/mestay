@@ -1,10 +1,12 @@
 import { useIsMobile } from '@/lib/use-mobile';
 import { useListView } from '@/components/common/list-view';
 import { useTableSort } from '@/components/common/table-sort';
-import { propertyUpdateSchema, type Room } from '@mestay/shared';
+import { endOfMonth, propertyUpdateSchema, startOfMonth, type Room } from '@mestay/shared';
 import type { ExtraInfoItem, PropertyDetail, PropertyUpdate, RoomInput } from '@mestay/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Ellipsis, Eye, Layers, Pause, Pencil, Play, Plus, Trash2, Users, Wifi } from 'lucide-react';
+import {
+  BarChart3, BookUser, CalendarDays, ChevronLeft, Ellipsis, Eye, House, Layers, ListChecks, Pause, Pencil, Play, Plus, Trash2, Users, Wifi,
+} from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -15,7 +17,7 @@ import { cleanExtraInfo, ExtraInfoEditor } from '@/components/ExtraInfoEditor';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { AppDialog } from '@/components/common/app-dialog';
-import { DataTable, EmptyState, ErrorBlock, InfoList, LoadingBlock, PageHeader, Panel, PanelHeader, Pill } from '@/components/common/page';
+import { DataTable, EmptyState, ErrorBlock, InfoList, LoadingBlock, PageHeader, Panel, PanelHeader, Pill, StatCard } from '@/components/common/page';
 import { FormError, FormField } from '@/components/common/form';
 import { ActionButton } from '@/components/common/action-button';
 import { useConfirm } from '@/components/common/confirm';
@@ -24,9 +26,59 @@ import { Button } from '@/components/ui/button';
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
 import { useFormChanged } from '@/lib/form-changes';
-import { formatVND } from '@/lib/format';
-import { keys, useProperty } from '@/lib/queries';
+import { formatPercent, formatVND } from '@/lib/format';
+import { usePropertyFilter } from '@/lib/property-filter';
+import { keys, useProperty, useRevenue, useToday } from '@/lib/queries';
+import { useTodayIso } from '@/lib/sync';
 import { useActionMutation } from '@/lib/use-action-mutation';
+
+const shortcuts = [
+  { to: '/calendar', label: 'Lịch phòng', Icon: CalendarDays },
+  { to: '/bookings', label: 'Booking', Icon: ListChecks },
+  { to: '/leases', label: 'Thuê tháng', Icon: House },
+  { to: '/guests', label: 'Khách lưu trú', Icon: BookUser },
+  { to: '/reports', label: 'Báo cáo', Icon: BarChart3 },
+];
+
+/** Số liệu nhanh của tòa và lối tắt sang các trang khác, đã lọc sẵn theo tòa này. */
+function PropertyStats({ propertyId }: { propertyId: string }) {
+  const today = useTodayIso();
+  const { data: now } = useToday(today, propertyId);
+  const { data: month } = useRevenue(startOfMonth(today), endOfMonth(today), propertyId);
+  const [, setPropertyFilter] = usePropertyFilter();
+  const select = () => setPropertyFilter(propertyId);
+  return (
+    <section aria-label="Số liệu tòa" className="space-y-3">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatCard
+          label="Phòng có khách"
+          value={now ? `${now.inHouseCount} / ${now.activeRoomCount}` : '—'}
+          hint={now && `Đến ${now.arrivals.length} · Đi ${now.departures.length} hôm nay`}
+        />
+        <StatCard
+          label="Doanh thu tháng này"
+          value={month ? formatVND(month.totalRevenue) : '—'}
+          hint={month && `${month.roomNightsSold} đêm phòng đã bán`}
+        />
+        <StatCard
+          label="Công suất tháng này"
+          value={month?.roomNightsAvailable ? formatPercent(month.occupancy) : '—'}
+          hint={month?.roomNightsSold ? `Giá TB ${formatVND(month.adr)} / đêm` : undefined}
+        />
+        <Link to="/leases?due=1" onClick={select} className="rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&>*]:h-full [&>*]:transition-shadow hover:[&>*]:shadow-md">
+          <StatCard label="Hợp đồng cần thu" value={now ? now.leasesDue : '—'} hint="Xem danh sách thuê tháng" />
+        </Link>
+      </div>
+      <nav aria-label="Xem theo tòa này" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        {shortcuts.map(({ to, label, Icon }) => (
+          <Button key={to} asChild variant="outline" className="max-sm:h-11 max-sm:last:col-span-2">
+            <Link to={to} onClick={select}><Icon /> {label}</Link>
+          </Button>
+        ))}
+      </nav>
+    </section>
+  );
+}
 
 export function PropertyDetailPage() {
   const view = useListView('rooms');
@@ -167,6 +219,7 @@ export function PropertyDetailPage() {
       <div className="space-y-6">
         {changeProperty.error && <ErrorBlock error={changeProperty.error} />}
         {!data.isActive && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Tòa đang tạm dừng. Các phòng chưa thể nhận khách mới hoặc gia hạn.</p>}
+        <PropertyStats propertyId={id} />
         <Panel>
           <PanelHeader title="Thông tin tòa" description="Dùng để điền tin nhắn hướng dẫn nhận phòng cho khách." />
           <InfoList

@@ -15,6 +15,8 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useUser } from '@/lib/auth';
 import { formatBillingPeriod, formatDate, formatVND } from '@/lib/format';
+import { PropertySelect } from '@/components/common/property-select';
+import { usePropertyFilter } from '@/lib/property-filter';
 import { useLeases, useProperties, useRoomOptions } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
 
@@ -30,7 +32,7 @@ export function LeasesPage() {
   const options = useRoomOptions();
   const today = useTodayIso();
   const [params] = useSearchParams();
-  const [propertyId, setPropertyId] = useState('');
+  const [propertyId, setPropertyId] = usePropertyFilter();
   const [filter, setFilter] = useState(params.has('due') ? 'due' : 'current');
   const [search, setSearch] = useState('');
   const [dialog, setDialog] = useState<string | null>(null);
@@ -76,10 +78,7 @@ export function LeasesPage() {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-            <NativeSelect className="w-full min-w-0 sm:w-auto" aria-label="Tòa" value={propertyId} onChange={(event) => setPropertyId(event.target.value)}>
-              <NativeSelectOption value="">Tất cả tòa</NativeSelectOption>
-              {properties.data?.map((property) => <NativeSelectOption key={property.id} value={property.id}>{property.name}</NativeSelectOption>)}
-            </NativeSelect>
+            <PropertySelect className="w-full min-w-0 sm:w-auto" value={propertyId} onChange={setPropertyId} properties={properties.data ?? []} />
             <NativeSelect className="w-full sm:w-auto" aria-label="Lọc hợp đồng" value={filter} onChange={(event) => setFilter(event.target.value)}>
               <NativeSelectOption value="current">Đang theo dõi</NativeSelectOption>
               <NativeSelectOption value="late">Quá hạn từ 7 ngày ({overdue.length})</NativeSelectOption>

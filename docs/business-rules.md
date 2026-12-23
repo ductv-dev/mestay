@@ -264,12 +264,13 @@ Ba lớp:
 - **Doanh thu tính theo đêm**: `totalAmount` của mỗi booking chia đều cho số đêm; mỗi đêm cộng vào ngày của đêm đó. Booking 30/1 → 2/2 được chia vào cả tháng 1 và tháng 2.
 - Công suất tính cả `reservation` và `monthly` chưa xóa. Thuê tháng có dòng riêng trong báo cáo theo kênh. Chỉ tiền phòng trên hóa đơn đã thu đóng góp doanh thu, tính sau giảm giá (tối thiểu 0), chia đều theo đêm của kỳ mà khoản tiền phòng đó trả cho. Hợp đồng thu trước ghi tiền phòng của kỳ trên hóa đơn nhận phòng hoặc hóa đơn kỳ trước. Tiền cọc và phụ phí không tính vào doanh thu. Điện, nước và dịch vụ chỉ nằm trong tổng thu ở màn hình Thuê tháng.
 - Doanh thu theo kênh dùng tên và màu kênh trong `sales_channels`.
-- **Đêm phòng sẵn có** = số phòng đang hoạt động (trong phạm vi) × số ngày của khoảng.
+- **Đêm phòng sẵn có** = số phòng đang hoạt động (trong phạm vi) × số ngày của khoảng. Bảng **Theo tòa** tính riêng cho từng tòa: tòa tạm dừng không có đêm sẵn có nên không hiện công suất, tòa đang hoạt động chưa có doanh thu vẫn hiện với doanh thu 0.
 - **Công suất (occupancy)** = đêm đã bán / đêm sẵn có.
 - Hàng **Kín phòng** ở đáy **Lịch phòng** hiển thị tỷ lệ và số phòng có khách trên tổng số phòng đang hoạt động trong các tòa đang xem, theo từng ngày. Tính từ ngày nhận đến trước ngày trả, gồm cả thuê ngày và thuê tháng. Phòng khóa vẫn nằm trong tổng số phòng nhưng không tính là có khách.
 - **ADR** = doanh thu / đêm đã bán (làm tròn).
 - Booking OTA nhập tay phải nhập số tiền chủ thực nhận thì mới được tính. Chưa tự trừ hoa hồng OTA (`tenant_channels.commission_rate` để dành).
 - Tổng quan hôm nay tính khách đến (`checkIn = hôm nay`) và khách đi (`checkOut = hôm nay`) cho cả lượt thuê ngày và tháng chưa xóa. Chỉ số phòng có khách (`checkIn ≤ hôm nay < checkOut`) chỉ tính phòng và tòa đang hoạt động. Hiển thị thêm nhắc hạn, hợp đồng cần thu và booking chưa khóa lịch trên kênh khác.
+- **Xem theo tòa**: khi xem tất cả và có từ hai tòa trở lên, Tổng quan có bảng **Theo tòa** (phòng có khách, khách đến/đi hôm nay, doanh thu và công suất tháng này, hợp đồng cần thu). Trang Tòa & phòng hiện phòng có khách và doanh thu tháng của từng tòa; trang chi tiết tòa có số liệu nhanh và lối tắt sang Lịch, Booking, Thuê tháng, Khách lưu trú, Báo cáo của tòa đó.
 
 ## Đăng nhập và bảo mật
 

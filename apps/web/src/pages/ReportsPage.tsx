@@ -1,13 +1,14 @@
 import { useTableSort } from '@/components/common/table-sort';
-import { endOfMonth, startOfMonth, type ChannelRef, type RevenueBreakdown } from '@mestay/shared';
+import { endOfMonth, startOfMonth, type ChannelRef, type PropertyRevenue, type RevenueBreakdown } from '@mestay/shared';
 import { useState } from 'react';
 import { ChannelIcon } from '@/components/common/channel-icon';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Spinner, StatCard } from '@/components/common/page';
-import { Card, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatNumber, formatPercent, formatShortDate, formatVND, isWeekend } from '@/lib/format';
+import { PropertySelect } from '@/components/common/property-select';
+import { usePropertyFilter } from '@/lib/property-filter';
 import { useChannels, useProperties, useRevenue } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
 
@@ -15,7 +16,7 @@ export function ReportsPage() {
   const [selectedMonth, setMonth] = useState('');
   const today = useTodayIso();
   const month = selectedMonth || today.slice(0, 7);
-  const [propertyId, setPropertyId] = useState('');
+  const [propertyId, setPropertyId] = usePropertyFilter();
   const from = startOfMonth(`${month}-01`);
   const to = endOfMonth(from);
   const { data, isLoading, isFetching, error } = useRevenue(from, to, propertyId || undefined);
@@ -30,14 +31,7 @@ export function ReportsPage() {
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Input type="month" className="w-auto" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} aria-label="Tháng" />
-        <NativeSelect className="min-w-0 flex-1 sm:flex-none" value={propertyId} onChange={(e) => setPropertyId(e.target.value)} aria-label="Tòa">
-          <NativeSelectOption value="">Tất cả tòa</NativeSelectOption>
-          {properties.map((p) => (
-            <NativeSelectOption key={p.id} value={p.id}>
-              {p.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+        <PropertySelect className="min-w-0 flex-1 sm:flex-none" value={propertyId} onChange={setPropertyId} properties={properties} />
         {isFetching && <Spinner />}
       </div>
 
@@ -61,10 +55,10 @@ export function ReportsPage() {
             <DailyChart days={data.days} from={data.from} to={data.to} />
           </Card>
 
-          <div className="grid gap-4 sm:gap-6 xl:grid-cols-2">
-            <Breakdown title="Theo kênh" rows={data.byChannel} total={data.totalRevenue} channels={channels} />
-            <Breakdown title="Theo tòa" rows={data.byProperty} total={data.totalRevenue} />
-          </div>
+          <Breakdown title="Theo kênh" rows={data.byChannel} total={data.totalRevenue} channels={channels} />
+          {!propertyId && data.byProperty.length > 0 && (
+            <PropertyBreakdown rows={data.byProperty} total={data.totalRevenue} onSelect={setPropertyId} />
+          )}
         </div>
       )}
     </>
@@ -130,7 +124,7 @@ function Breakdown({ title, rows, total, channels }: {
         <Table>
           <TableHeader>
             <TableRow>
-              {sort.header('Tên', 'pl-4')}
+              {sort.header('Tên', 'pl-4 text-left')}
               {sort.header('Đêm', 'text-right')}
               {sort.header('Doanh thu', 'text-right')}
               {sort.header('Tỷ trọng', 'hidden w-40 pr-4 sm:table-cell')}
@@ -166,6 +160,75 @@ function Breakdown({ title, rows, total, channels }: {
           </TableBody>
         </Table>
       )}
+    </Card>
+  );
+}
+
+/** Doanh thu từng tòa kèm công suất và giá trung bình, để so sánh các tòa với nhau. */
+function PropertyBreakdown({ rows, total, onSelect }: {
+  rows: PropertyRevenue[];
+  total: number;
+  onSelect: (propertyId: string) => void;
+}) {
+  const sort = useTableSort(rows, {
+    'Tòa': (r) => r.label,
+    'Đêm': (r) => r.roomNights,
+    'Công suất': (r) => (r.roomNightsAvailable ? r.occupancy : null),
+    'Giá TB/đêm': (r) => (r.roomNights ? r.adr : null),
+    'Doanh thu': (r) => r.revenue,
+    'Tỷ trọng': (r) => r.revenue,
+  });
+  const share = (r: PropertyRevenue) => formatPercent(total ? r.revenue / total : 0);
+  return (
+    <Card className="gap-0 py-0">
+      <CardHeader className="border-b py-3">
+        <CardTitle>Theo tòa</CardTitle>
+        <CardDescription>Công suất tính trên số phòng đang dùng của từng tòa. Bấm tên tòa để xem riêng tòa đó.</CardDescription>
+      </CardHeader>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            {sort.header('Tòa', 'pl-4 text-left')}
+            {sort.header('Đêm', 'hidden text-right sm:table-cell')}
+            {sort.header('Công suất', 'text-right')}
+            {sort.header('Giá TB/đêm', 'hidden text-right sm:table-cell')}
+            {sort.header('Doanh thu', 'pr-4 text-right lg:pr-2')}
+            {sort.header('Tỷ trọng', 'hidden w-40 pr-4 lg:table-cell')}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {sort.rows.map((r) => (
+            <TableRow key={r.key}>
+              <TableCell className="pl-4 whitespace-normal">
+                <button type="button" className="text-left font-medium wrap-anywhere hover:text-primary hover:underline" onClick={() => onSelect(r.key)}>
+                  {r.label}
+                </button>
+                <div className="text-xs text-muted-foreground sm:hidden">
+                  {formatNumber(r.roomNights)} đêm{r.roomNights > 0 && ` · TB ${formatVND(r.adr)}`}
+                </div>
+                <div className="text-xs text-muted-foreground lg:hidden max-sm:hidden">{share(r)} doanh thu</div>
+              </TableCell>
+              <TableCell className="hidden text-right tabular-nums sm:table-cell">{formatNumber(r.roomNights)}</TableCell>
+              <TableCell className="text-right tabular-nums">
+                {r.roomNightsAvailable ? formatPercent(r.occupancy) : <span className="text-muted-foreground" title="Tòa không còn phòng đang dùng">—</span>}
+              </TableCell>
+              <TableCell className="hidden text-right tabular-nums sm:table-cell">{r.roomNights ? formatVND(r.adr) : '—'}</TableCell>
+              <TableCell className="pr-4 text-right tabular-nums lg:pr-2">
+                {formatVND(r.revenue)}
+                <div className="text-xs text-muted-foreground sm:hidden">{share(r)}</div>
+              </TableCell>
+              <TableCell className="hidden pr-4 lg:table-cell">
+                <div className="flex items-center gap-2">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full rounded-full bg-primary" style={{ width: `${total ? (r.revenue / total) * 100 : 0}%` }} />
+                  </div>
+                  <span className="w-12 text-right text-xs text-muted-foreground tabular-nums">{share(r)}</span>
+                </div>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </Card>
   );
 }

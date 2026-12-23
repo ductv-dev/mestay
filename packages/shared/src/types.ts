@@ -415,6 +415,16 @@ export interface RevenueBreakdown {
   roomNights: number;
 }
 
+/** Doanh thu một tòa kèm công suất và giá trung bình của riêng tòa đó. */
+export interface PropertyRevenue extends RevenueBreakdown {
+  /** Số đêm phòng có thể bán: phòng đang dùng × số ngày (0 nếu tòa tạm dừng). */
+  roomNightsAvailable: number;
+  /** Công suất phòng, 0..1 */
+  occupancy: number;
+  /** Giá trung bình mỗi đêm đã bán (ADR). */
+  adr: number;
+}
+
 export interface RevenueReport {
   from: string;
   to: string;
@@ -427,7 +437,8 @@ export interface RevenueReport {
   adr: number;
   days: RevenueDay[];
   byChannel: RevenueBreakdown[];
-  byProperty: RevenueBreakdown[];
+  /** Mỗi tòa có doanh thu, cùng các tòa đang hoạt động chưa có doanh thu. */
+  byProperty: PropertyRevenue[];
 }
 
 export interface StayReminder {
@@ -438,6 +449,18 @@ export interface StayReminder {
   name: string;
   kind: 'lease' | 'payment' | 'visa' | 'registration' | 'temporaryResidence';
   date: string;
+}
+
+/** Số liệu hôm nay của một tòa (trang Tổng quan, Tòa & phòng). */
+export interface PropertyToday {
+  propertyId: string;
+  propertyName: string;
+  activeRoomCount: number;
+  inHouseCount: number;
+  arrivals: number;
+  departures: number;
+  /** Số hợp đồng thuê tháng đã tới hạn mà chưa thu. */
+  leasesDue: number;
 }
 
 export interface TodaySummary {
@@ -451,6 +474,8 @@ export interface TodaySummary {
   openConflicts: number;
   /** Booking còn kênh chưa khóa lịch (sắp tới hoặc đang ở). */
   pendingClosures: Booking[];
+  /** Từng tòa đang hoạt động trong phạm vi, theo thứ tự hiển thị. */
+  byProperty: PropertyToday[];
 }
 
 export interface SyncConflict {

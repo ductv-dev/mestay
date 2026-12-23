@@ -12,6 +12,8 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { formatVND } from '@/lib/format';
+import { PropertySelect } from '@/components/common/property-select';
+import { usePropertyFilter } from '@/lib/property-filter';
 import { useBookings, useChannels, useProperties } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
 
@@ -20,7 +22,7 @@ export function BookingsPage() {
   const [selectedMonth, setMonth] = useState('');
   const today = useTodayIso();
   const month = selectedMonth || today.slice(0, 7);
-  const [propertyId, setPropertyId] = useState('');
+  const [propertyId, setPropertyId] = usePropertyFilter();
   const [channelId, setChannelId] = useState('');
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
@@ -66,14 +68,7 @@ export function BookingsPage() {
           onChange={(e) => e.target.value && setMonth(e.target.value)}
           aria-label="Tháng"
         />
-        <NativeSelect className="w-full sm:w-auto" value={propertyId} onChange={(e) => setPropertyId(e.target.value)} aria-label="Tòa">
-          <NativeSelectOption value="">Tất cả tòa</NativeSelectOption>
-          {properties.map((p) => (
-            <NativeSelectOption key={p.id} value={p.id}>
-              {p.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+        <PropertySelect className="w-full sm:w-auto" value={propertyId} onChange={setPropertyId} properties={properties} />
         <div className="relative min-w-0">
           {selectedChannel && <ChannelIcon channel={selectedChannel} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2" />}
           <NativeSelect

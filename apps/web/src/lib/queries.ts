@@ -255,10 +255,10 @@ export const useRevenue = (from: string, to: string, propertyId?: string) =>
     queryFn: () => api<RevenueReport>('/reports/revenue', { query: { from, to, propertyId } }),
   });
 
-export function useToday(today: string) {
+export function useToday(today: string, propertyId?: string) {
   return useQuery({
-    queryKey: [...keys.today, today],
-    queryFn: () => api<TodaySummary>('/reports/today'),
+    queryKey: [...keys.today, today, propertyId ?? ''],
+    queryFn: () => api<TodaySummary>('/reports/today', { query: { propertyId } }),
     ...bookingSync,
     staleTime: BOOKING_INTERVAL,
   });
