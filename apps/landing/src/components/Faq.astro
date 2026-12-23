@@ -1,4 +1,6 @@
 ---
+import { plans } from '../plans';
+
 const faqs = [
   {
     q: 'Một phòng có thể cho thuê cả ngày lẫn tháng không?',
@@ -28,11 +30,17 @@ const faqs = [
     q: 'Dữ liệu của tôi có được tách biệt không?',
     a: 'Có. Mỗi chủ đầu tư có một không gian dữ liệu riêng, truy cập qua kết nối mã hóa (HTTPS) và phân quyền theo vai trò.',
   },
-  {
-    q: 'Chi phí sử dụng thế nào?',
-    a: 'Chi phí phụ thuộc vào số tòa và tổng số phòng bạn quản lý.',
-    link: { href: '/bang-gia/', label: 'Xem cách nhận báo giá' },
-  },
+  plans.length
+    ? {
+        q: 'Chi phí sử dụng thế nào?',
+        a: 'MeStay có các gói tính theo tháng, khác nhau ở số tòa, số phòng đang bán và số tài khoản. Mọi gói dùng đủ tính năng.',
+        link: { href: '/bang-gia/', label: 'Xem bảng giá' },
+      }
+    : {
+        q: 'Chi phí sử dụng thế nào?',
+        a: 'Chi phí phụ thuộc vào số tòa và tổng số phòng bạn quản lý.',
+        link: { href: '/bang-gia/', label: 'Xem cách nhận báo giá' },
+      },
 ];
 ---
 

@@ -1,4 +1,4 @@
-import type { Plan, PlanInput } from '@mestay/shared';
+import { onLanding, type Plan, type PlanInput } from '@mestay/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { api, errorMessage } from '@/lib/api';
 import { formatNumber, formatVND } from '@/lib/format';
-import { keys, usePlans } from '@/lib/queries';
+import { keys, useLandingStatus, usePlans } from '@/lib/queries';
 import { useActionMutation } from '@/lib/use-action-mutation';
 
 /** "Không giới hạn" khi giới hạn là null. */
@@ -65,6 +65,7 @@ export function AdminPlansPage() {
                     <div className="flex flex-wrap items-center gap-2 font-medium">
                       <span className="wrap-anywhere">{plan.name}</span>
                       {!plan.isActive && <Pill className="sm:hidden">Ngừng bán</Pill>}
+                      {onLanding(plan) && <Pill tone="blue">Trên landing</Pill>}
                     </div>
                     {plan.description && <div className="mt-0.5 text-xs text-muted-foreground wrap-anywhere">{plan.description}</div>}
                     <div className="mt-1 text-xs text-muted-foreground sm:hidden">
@@ -102,6 +103,7 @@ interface PlanForm {
   maxRooms: string;
   maxUsers: string;
   isActive: boolean;
+  showOnLanding: boolean;
 }
 
 const limitInput = (max: number | null | undefined) => (max == null ? '' : String(max));
@@ -110,6 +112,7 @@ const limitValue = (text: string) => (text.trim() ? Number(text) : null);
 function PlanDialog({ plan, onClose }: { plan: Plan | 'create' | null; onClose: () => void }) {
   const qc = useQueryClient();
   const current = plan === 'create' ? null : plan;
+  const landing = useLandingStatus();
   const [form, setForm] = useState<PlanForm>(() => ({
     name: current?.name ?? '',
     description: current?.description ?? '',
@@ -118,6 +121,7 @@ function PlanDialog({ plan, onClose }: { plan: Plan | 'create' | null; onClose: 
     maxRooms: limitInput(current?.maxRooms),
     maxUsers: limitInput(current?.maxUsers),
     isActive: current?.isActive ?? true,
+    showOnLanding: current?.showOnLanding ?? false,
   }));
   const save = useActionMutation({
     mutationFn: (body: PlanInput) => current
@@ -146,6 +150,7 @@ function PlanDialog({ plan, onClose }: { plan: Plan | 'create' | null; onClose: 
       maxRooms: limitValue(form.maxRooms),
       maxUsers: limitValue(form.maxUsers),
       isActive: form.isActive,
+      showOnLanding: form.isActive && form.showOnLanding,
     });
   }
 
@@ -192,9 +197,22 @@ function PlanDialog({ plan, onClose }: { plan: Plan | 'create' | null; onClose: 
           {limitField('maxUsers', 'Số tài khoản')}
         </div>
         <label className="flex min-h-11 items-center gap-2 text-sm">
-          <Checkbox checked={form.isActive} onCheckedChange={(v) => setForm({ ...form, isActive: v === true })} />
+          <Checkbox checked={form.isActive}
+            onCheckedChange={(v) => setForm({ ...form, isActive: v === true, showOnLanding: v === true && form.showOnLanding })} />
           Đang bán (ngừng bán thì không chọn được cho khách mới, khách đang dùng vẫn giữ)
         </label>
+        <div>
+          <label className="flex min-h-11 items-center gap-2 text-sm has-disabled:text-muted-foreground">
+            <Checkbox checked={form.isActive && form.showOnLanding} disabled={!form.isActive}
+              onCheckedChange={(v) => setForm({ ...form, showOnLanding: v === true })} />
+            Hiện trên trang Báo giá của mestay.io.vn
+          </label>
+          <p className="text-xs text-muted-foreground">
+            {!form.isActive ? 'Gói ngừng bán không hiện trên landing.'
+              : landing.data?.autoRebuild ? 'Trang Báo giá tự cập nhật vài phút sau khi lưu.'
+                : 'Trang Báo giá cập nhật ở lần deploy landing tiếp theo.'}
+          </p>
+        </div>
       </form>
     </AppDialog>
   );

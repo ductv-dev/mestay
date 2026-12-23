@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { planLimitMessage, renewalPeriod, subscriptionState } from './plans';
-import { tenantActiveSchema, tenantAdjustmentSchema, tenantInputSchema } from './schemas';
+import { onLanding, planLimitMessage, renewalPeriod, subscriptionState } from './plans';
+import { planInputSchema, tenantActiveSchema, tenantAdjustmentSchema, tenantInputSchema } from './schemas';
 
 describe('Gói dịch vụ', () => {
   it('không hết hạn thì luôn dùng được', () => {
@@ -50,5 +50,15 @@ describe('Gói dịch vụ', () => {
     expect(tenantAdjustmentSchema.safeParse({ planId: base.planId, expiresOn: null, isTrial: false, note: '' }).success).toBe(false);
     expect(tenantActiveSchema.safeParse({ isActive: false }).success).toBe(false);
     expect(tenantActiveSchema.safeParse({ isActive: true }).success).toBe(true);
+  });
+});
+
+describe('Gói trên landing', () => {
+  it('mặc định không hiện, chỉ hiện khi bật và gói còn đang bán', () => {
+    const plan = planInputSchema.parse({ name: 'Basic', priceMonthly: 0, maxProperties: 1, maxRooms: 10, maxUsers: 3 });
+    expect(plan.showOnLanding).toBe(false);
+    expect(onLanding(plan)).toBe(false);
+    expect(onLanding({ isActive: true, showOnLanding: true })).toBe(true);
+    expect(onLanding({ isActive: false, showOnLanding: true })).toBe(false);
   });
 });

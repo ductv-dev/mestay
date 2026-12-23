@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { AuthController } from '../auth/auth.controller';
 import type { AuthService } from '../auth/auth.service';
 import { JwtAuthGuard, READ_ONLY_MESSAGE } from '../auth/guards';
-import { ROLES_KEY } from '../common/decorators';
+import { IS_PUBLIC, ROLES_KEY } from '../common/decorators';
+import type { Env } from '../config/env';
 import { exceedsLimit, PlanLimits } from '../common/plan-limits.service';
 import type { TenantUser } from '../common/request-user';
 import { BookingsController } from '../bookings/bookings.controller';
@@ -12,7 +13,8 @@ import { HomeController } from '../home/home.controller';
 import { UsersController } from '../users/users.controller';
 import { AdminController } from './admin.controller';
 import { OverviewController } from './overview.controller';
-import { PlansController } from './plans.controller';
+import { affectsLanding, LANDING_REBUILD_DELAY_MS, LandingPublisher } from './landing-publisher.service';
+import { PlansController, PublicPlansController } from './plans.controller';
 
 const owner: TenantUser = { id: 'owner', tenantId: 'tenant', role: 'owner', fullName: 'Chủ', ip: null, userAgent: null };
 
@@ -89,5 +91,53 @@ describe('Quản trị gói', () => {
     expect(Reflect.getMetadata(ROLES_KEY, PlansController)).toEqual(['super_admin']);
     expect(Reflect.getMetadata(ROLES_KEY, AdminController)).toEqual(['super_admin']);
     expect(Reflect.getMetadata(ROLES_KEY, OverviewController)).toEqual(['super_admin']);
+  });
+});
+
+describe('Gói trên landing', () => {
+  const shown = { isActive: true, showOnLanding: true };
+  const hidden = { isActive: true, showOnLanding: false };
+  const stopped = { isActive: false, showOnLanding: true };
+
+  it('chỉ build lại landing khi gói đang hiện hoặc sắp hiện thay đổi', () => {
+    expect(affectsLanding(null, shown, true)).toBe(true);
+    expect(affectsLanding(null, hidden, true)).toBe(false);
+    expect(affectsLanding(shown, shown, true)).toBe(true);
+    // Ẩn đi hoặc ngừng bán cũng phải gỡ khỏi landing.
+    expect(affectsLanding(shown, hidden, true)).toBe(true);
+    expect(affectsLanding(shown, stopped, true)).toBe(true);
+    expect(affectsLanding(hidden, hidden, true)).toBe(false);
+    expect(affectsLanding(stopped, stopped, true)).toBe(false);
+    expect(affectsLanding(shown, shown, false)).toBe(false);
+  });
+
+  it('gộp nhiều lần lưu liền nhau thành một lần gọi deploy hook', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 200 }));
+    try {
+      const publisher = new LandingPublisher({ LANDING_DEPLOY_HOOK_URL: 'https://hook.example/build' } as Env);
+      publisher.schedule();
+      await vi.advanceTimersByTimeAsync(LANDING_REBUILD_DELAY_MS - 1);
+      publisher.schedule();
+      await vi.advanceTimersByTimeAsync(LANDING_REBUILD_DELAY_MS - 1);
+      expect(fetch).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(fetch).toHaveBeenCalledWith('https://hook.example/build', expect.objectContaining({ method: 'POST' }));
+
+      // Chưa cấu hình deploy hook thì không gọi gì.
+      new LandingPublisher({} as Env).schedule();
+      await vi.advanceTimersByTimeAsync(LANDING_REBUILD_DELAY_MS);
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      fetch.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('bảng giá công khai không cần đăng nhập, trạng thái build chỉ dành cho quản trị hệ thống', () => {
+    expect(Reflect.getMetadata(IS_PUBLIC, PublicPlansController.prototype.list)).toBe(true);
+    expect(Reflect.getMetadata(ROLES_KEY, PublicPlansController)).toBeUndefined();
+    expect(Reflect.getMetadata(IS_PUBLIC, PlansController.prototype.landingStatus)).toBeUndefined();
   });
 });

@@ -21,6 +21,12 @@ const envSchema = z.object({
   R2_ACCESS_KEY_ID: z.string().trim().optional(),
   R2_SECRET_ACCESS_KEY: z.string().trim().optional(),
   LOCAL_IMAGE_DIR: z.string().optional(),
+  // Deploy hook của project Cloudflare Pages landing: gọi khi gói trên trang Báo giá thay đổi. Để trống thì bỏ qua.
+  LANDING_DEPLOY_HOOK_URL: z
+    .string()
+    .trim()
+    .refine((value) => !value || /^https:\/\/\S+$/.test(value), 'LANDING_DEPLOY_HOOK_URL phải là URL https')
+    .optional(),
 }).refine((env) => {
   const values = [env.R2_ACCOUNT_ID, env.R2_BUCKET, env.R2_ACCESS_KEY_ID, env.R2_SECRET_ACCESS_KEY];
   return !values.some(Boolean) || values.every(Boolean);

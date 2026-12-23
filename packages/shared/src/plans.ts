@@ -49,3 +49,8 @@ export function renewalPeriod(expiresOn: string | null, months: number, today: s
 export function planLimitMessage(planName: string, limit: PlanLimit, max: number) {
   return `Gói ${planName} cho phép tối đa ${max} ${PLAN_LIMIT_LABELS[limit]}. Liên hệ MeStay để nâng gói.`;
 }
+
+/** Gói hiện trên landing: bật hiện và còn đang bán. */
+export function onLanding(plan: { isActive: boolean; showOnLanding: boolean }) {
+  return plan.isActive && plan.showOnLanding;
+}

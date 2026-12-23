@@ -10,6 +10,7 @@ import type {
   DeletedBooking,
   GuestQuery,
   GuestStay,
+  LandingStatus,
   LeaseChange,
   LeaseDetail,
   LeaseInput,
@@ -63,6 +64,7 @@ export const keys = {
   tenants: ['admin', 'tenants'] as const,
   tenant: (id: string) => ['admin', 'tenants', id] as const,
   plans: ['admin', 'plans'] as const,
+  plansLanding: ['admin', 'plans', 'landing'] as const,
   adminOverview: ['admin', 'overview'] as const,
   homeSubscription: ['home', 'subscription'] as const,
   adminUsers: (tenantId: string) => ['admin', 'users', tenantId] as const,
@@ -81,6 +83,10 @@ export const useRoom = (id: string) =>
 /** Gói dịch vụ (quản trị hệ thống), sắp theo giá. */
 export const usePlans = () =>
   useQuery({ staleTime: catalogTime, queryKey: keys.plans, queryFn: () => api<Plan[]>('/admin/plans') });
+
+/** Landing có tự build lại khi gói trên trang Báo giá đổi không. */
+export const useLandingStatus = () =>
+  useQuery({ staleTime: catalogTime, queryKey: keys.plansLanding, queryFn: () => api<LandingStatus>('/admin/plans/landing') });
 
 export const useTenant = (id: string) =>
   useQuery({ queryKey: keys.tenant(id), queryFn: ({ signal }) => api<TenantDetail>(`/admin/tenants/${id}`, { signal }) });

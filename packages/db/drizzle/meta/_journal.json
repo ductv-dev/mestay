@@ -134,6 +134,13 @@
       "when": 1798021880655,
       "tag": "0018_support_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798039269428,
+      "tag": "0019_plan_show_on_landing",
+      "breakpoints": true
     }
   ]
 }

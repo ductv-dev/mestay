@@ -530,10 +530,27 @@ export interface Plan {
   maxUsers: number | null;
   /** Ngừng bán thì không chọn được cho khách hàng mới hoặc khi đổi gói; khách đang dùng vẫn giữ. */
   isActive: boolean;
+  /** Bật hiện trên landing. Chỉ hiện thật khi gói còn đang bán (`onLanding`). */
+  showOnLanding: boolean;
   /** Số khách hàng đang dùng gói. */
   tenantCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Landing có tự build lại khi gói trên trang Báo giá đổi không (`GET /admin/plans/landing`). */
+export interface LandingStatus {
+  autoRebuild: boolean;
+}
+
+/** Gói hiện trên trang Báo giá của landing (`GET /public/plans`), sắp theo giá. Không có dữ liệu khách hàng. */
+export interface PublicPlan {
+  name: string;
+  description: string | null;
+  priceMonthly: number;
+  maxProperties: number | null;
+  maxRooms: number | null;
+  maxUsers: number | null;
 }
 
 /** Mức đang dùng, đếm như khi kiểm tra giới hạn: tòa chưa xóa, phòng đang bán trong tòa đang hoạt động, tài khoản đang hoạt động. */

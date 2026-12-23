@@ -30,7 +30,7 @@ Mọi bảng nghiệp vụ có `tenant_id` (xóa tenant thì xóa dây chuyền)
 `id, name, slug (unique), home_pending, phone, email, address, logo_id, is_active, suspended_reason, plan_id, expires_on, is_trial, settings (jsonb)`. Tenant bị khóa (`is_active=false`) thì không ai trong tenant đăng nhập được và iCal xuất bị tắt; `suspended_reason` ghi lý do. `plan_id` (bắt buộc) là gói đang dùng. `expires_on` (`date`, chuỗi `YYYY-MM-DD`) là ngày cuối được dùng, null là không hết hạn. CHECK: đang dùng thử thì phải có `expires_on`.
 
 ### `plans`: gói dịch vụ (dùng chung)
-`id, name, description, price_monthly, max_properties, max_rooms, max_users, is_active, created_at, updated_at`. Giới hạn null là không giới hạn. Tên duy nhất không phân biệt hoa thường. Gói ngừng bán (`is_active=false`) không chọn được cho khách mới hoặc khi đổi gói, khách đang dùng vẫn giữ. Không xóa gói. Migration `0016_plans` tạo sẵn Basic, Plus, Pro.
+`id, name, description, price_monthly, max_properties, max_rooms, max_users, is_active, show_on_landing, created_at, updated_at`. Giới hạn null là không giới hạn. `show_on_landing` (mặc định false, migration `0019`) bật hiện trên trang Báo giá; gói ngừng bán không hiện dù bật. Tên duy nhất không phân biệt hoa thường. Gói ngừng bán (`is_active=false`) không chọn được cho khách mới hoặc khi đổi gói, khách đang dùng vẫn giữ. Không xóa gói. Migration `0016_plans` tạo sẵn Basic, Plus, Pro.
 
 ### `tenant_subscriptions`: lịch sử gói và thanh toán
 `id, tenant_id, plan_id, kind, starts_on, ends_on, months, amount, method, paid_on, note, created_by_id, created_by_name, created_at, voided_at, voided_by_name, void_reason`. Mỗi lần tạo khách, gia hạn hoặc điều chỉnh thêm một dòng; `ends_on` là ngày hết hạn sau lần đó.

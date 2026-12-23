@@ -4,6 +4,8 @@
 
 ```
 Khách tiềm năng ──► apps/landing  ── Astro, HTML tĩnh, Cloudflare Pages (mestay.io.vn)
+                        │  lúc build lấy bảng giá từ GET /public/plans (khi đặt MESTAY_API_URL);
+                        │  API gọi deploy hook để build lại khi gói trên landing đổi
                         │  nút "Đăng nhập" (khi đặt PUBLIC_APP_URL)
                         ▼
 Trình duyệt (lễ tân, chủ đầu tư)

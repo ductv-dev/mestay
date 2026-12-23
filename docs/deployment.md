@@ -27,6 +27,7 @@ Kiểm tra lúc khởi động trong [`apps/api/src/config/env.ts`](../apps/api/
 | `ICAL_SYNC_ENABLED` | | `false` | Đang nhập tay |
 | `ICAL_SYNC_INTERVAL_MINUTES` | | 5 | |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | | | Cảnh báo trùng phòng |
+| `LANDING_DEPLOY_HOOK_URL` | | | Deploy hook của project Pages `mestay-landing` (xem mục landing). Có thì sửa gói trên landing sẽ tự build lại trang Báo giá |
 | `SEED_*` | Chỉ khi seed | | Không đặt trên production. `SEED_SAMPLE_DATA` (true/false) ép tạo hoặc bỏ tòa mẫu; không đặt thì chỉ tạo khi database ở localhost |
 
 ## Kho ảnh riêng tư
@@ -102,7 +103,8 @@ Project Pages thứ hai, độc lập với app; deploy được ngay cả khi a
 - Project name: `mestay-landing`
 - Build command: `npx pnpm@11 install --frozen-lockfile && npx pnpm@11 --filter @mestay/landing build`
 - Output directory: `apps/landing/dist`
-- Biến: `NODE_VERSION=24`, `SKIP_DEPENDENCY_INSTALL=true`, `PUBLIC_APP_URL` (để trống khi app chưa mở; khi có thì đặt `https://app.mestay.io.vn` để hiện nút "Đăng nhập")
+- Biến: `NODE_VERSION=24`, `SKIP_DEPENDENCY_INSTALL=true`, `PUBLIC_APP_URL` (để trống khi app chưa mở; khi có thì đặt `https://app.mestay.io.vn` để hiện nút "Đăng nhập"), `MESTAY_API_URL` (đặt `https://api.mestay.io.vn/api` để hiện bảng giá; để trống thì trang Báo giá chỉ có phần liên hệ)
+- **Bảng giá**: landing gọi `GET /public/plans` lúc build. Đã đặt `MESTAY_API_URL` mà API không trả lời thì build lỗi, Cloudflare giữ bản đang chạy (không lặng lẽ mất bảng giá); chạy lại build khi API đã lên. Để bảng giá tự cập nhật khi Super Admin sửa gói: trong project Pages vào **Settings → Builds → Deploy hooks**, tạo hook cho nhánh `main`, chép URL vào biến `LANDING_DEPLOY_HOOK_URL` của API trên Railway. Giữ URL này bí mật: ai có nó đều kích hoạt build được.
 - Tên miền chính là `mestay.io.vn`. Để chuyển `www` về tên miền chính, cấu hình DNS và chuyển hướng 301 trên Cloudflare theo [hướng dẫn cho Pages](https://developers.cloudflare.com/pages/how-to/www-redirect/). Giữ nguyên đường dẫn và tham số truy vấn. Kiểm tra bằng `curl -I 'https://www.mestay.io.vn/blog/?ref=test'`.
 - Astro tạo `/sitemap.xml` từ [sitemap.xml.ts](../apps/landing/src/pages/sitemap.xml.ts) và [danh sách trang theo nhu cầu](../apps/landing/src/solutions.ts). Khi thêm trang tĩnh độc lập, thêm đường dẫn vào sitemap. Chỉ liệt kê trang công khai có nội dung, bỏ qua trang 404 và tệp xác minh.
 - Giữ tệp Google trong `apps/landing/public/` sau khi xác minh. Sau khi phát hành, kiểm tra `/googlefc4fa1c78de44f8d.html` trả về nguyên văn tệp Google, xác minh quyền sở hữu trong Search Console và gửi `https://mestay.io.vn/sitemap.xml`.

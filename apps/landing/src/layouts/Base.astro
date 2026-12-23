@@ -5,6 +5,7 @@ import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/700.css';
 import '../styles/global.css';
 import { site } from '../config';
+import { plans } from '../plans';
 
 interface Props {
   title?: string;
@@ -46,6 +47,15 @@ const jsonLd = {
       screenshot: new URL('/lich-phong.png', home).href,
       inLanguage: 'vi',
       publisher,
+      ...(plans.length && {
+        offers: plans.map((plan) => ({
+          '@type': 'Offer',
+          name: plan.name,
+          price: plan.priceMonthly,
+          priceCurrency: 'VND',
+          url: new URL('/bang-gia/', home).href,
+        })),
+      }),
     },
   ],
 };

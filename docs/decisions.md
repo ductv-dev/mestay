@@ -81,3 +81,10 @@ API chính thức (Booking Connectivity Partner, Agoda YCS, Airbnb) cần đăng
 - Chữ M ghép từ ba thanh bo tròn nghiêng như thanh booking trên lịch phòng, thanh cuối ngắn và nhạt hơn như booking mới được gom vào. Thay logo cũ (tờ lịch, ngôi nhà, ổ khóa) vì ở 16px trên tab trình duyệt logo cũ nhòe thành một khối.
 - Màu: navy `#153b68` (trùng màu chủ đạo của app), kem `#f6efd8`, xanh xám cho thanh cuối. Landing dùng thêm nền kem (màu `cream-*`, `dusty-*` trong `global.css`).
 - Nguồn là `favicon.svg` (giống nhau ở `apps/web/public` và `apps/landing/public`). Trên landing, logo không nền là `components/Mark.astro`, dùng cả làm họa tiết. Các PNG (`apple-touch-icon`, `icon-192`, `icon-512`, `icon-maskable`, `mestay-logo`, `mestay-share`) và ảnh chụp `lich-phong.png` vẽ từ cùng hình này: đổi logo thì làm lại cả bộ.
+
+### 2026-12-23: Bảng giá trên landing lấy từ API lúc build, tự build lại bằng deploy hook
+- Super Admin chọn gói nào hiện trên landing (`plans.show_on_landing`, mặc định ẩn) thay vì viết giá cứng trong landing, để giá trên web luôn khớp giá trong app.
+- Landing vẫn là HTML tĩnh không JS: lấy gói qua `GET /public/plans` lúc build, giá nằm sẵn trong HTML cho Google (kèm `offers` trong JSON-LD). Không gọi API từ trình duyệt vì sẽ phải thêm JS, mở CORS cho landing và trang chậm hơn.
+- Gói trên landing đổi thì API gọi deploy hook của Cloudflare Pages, chờ 30 giây để gộp nhiều lần lưu. Đánh đổi: bảng giá cập nhật sau vài phút chứ không tức thì.
+- API không trả lời lúc build thì build lỗi để giữ bản đang chạy, thay vì xuất trang thiếu bảng giá.
+

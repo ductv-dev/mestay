@@ -551,6 +551,8 @@ export const planInputSchema = z.strictObject({
   maxRooms: planLimit,
   maxUsers: planLimit,
   isActive: z.boolean().default(true),
+  /** Hiện trên trang Báo giá của landing; gói ngừng bán thì không hiện dù bật. */
+  showOnLanding: z.boolean().default(false),
 });
 export type PlanInput = z.input<typeof planInputSchema>;
 

@@ -93,6 +93,8 @@ export const plans = pgTable(
     maxUsers: integer('max_users'),
     /** false: ngừng bán, khách đang dùng vẫn giữ. */
     isActive: boolean('is_active').notNull().default(true),
+    /** Hiện trên trang Báo giá của landing. Chỉ có tác dụng khi gói đang bán. */
+    showOnLanding: boolean('show_on_landing').notNull().default(false),
     ...timestamps,
   },
   (t) => [
