@@ -1,5 +1,5 @@
 ---
-import { plans } from '../plans';
+import { hasYearly, plans } from '../plans';
 import PlanCards from './PlanCards.astro';
 ---
 
@@ -9,10 +9,12 @@ import PlanCards from './PlanCards.astro';
       <div class="mx-auto max-w-2xl text-center">
         <p class="text-sm font-semibold text-brand-700">Bảng giá</p>
         <h2 class="mt-2 text-3xl font-bold tracking-tight text-balance">Chọn gói theo quy mô của bạn</h2>
-        <p class="mt-3 text-lg text-slate-600">Giá tính theo tháng. Đổi gói khi số tòa hoặc số phòng thay đổi.</p>
+        <p class="mt-3 text-lg text-slate-600">
+          {hasYearly ? 'Trả theo tháng, hoặc trả theo năm để được giá tốt hơn.' : 'Giá tính theo tháng.'} Đổi gói khi số tòa hoặc số phòng thay đổi.
+        </p>
       </div>
       <div class="mt-10 sm:mt-12">
-        <PlanCards plans={plans} cta="#lien-he" />
+        <PlanCards />
       </div>
     </div>
   </section>

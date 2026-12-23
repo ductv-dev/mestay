@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { onLanding, planLimitMessage, renewalPeriod, subscriptionState } from './plans';
+import { onLanding, planLimitMessage, renewalAmount, renewalPeriod, subscriptionState } from './plans';
 import { planInputSchema, tenantActiveSchema, tenantAdjustmentSchema, tenantInputSchema } from './schemas';
 
 describe('Gói dịch vụ', () => {
@@ -60,5 +60,23 @@ describe('Gói trên landing', () => {
     expect(onLanding(plan)).toBe(false);
     expect(onLanding({ isActive: true, showOnLanding: true })).toBe(true);
     expect(onLanding({ isActive: false, showOnLanding: true })).toBe(false);
+  });
+
+  it('giá năm tùy chọn, không cao hơn giá tháng; gói đề xuất mặc định tắt', () => {
+    const base = { name: 'Plus', priceMonthly: 699_000, maxProperties: 3, maxRooms: 40, maxUsers: 10 };
+    expect(planInputSchema.parse(base)).toMatchObject({ priceYearlyMonthly: null, isFeatured: false });
+    expect(planInputSchema.safeParse({ ...base, priceYearlyMonthly: 559_000 }).success).toBe(true);
+    expect(planInputSchema.safeParse({ ...base, priceYearlyMonthly: 699_000 }).success).toBe(true);
+    const tooHigh = planInputSchema.safeParse({ ...base, priceYearlyMonthly: 700_000 });
+    expect(tooHigh.success).toBe(false);
+    expect(tooHigh.error?.issues[0]?.path).toEqual(['priceYearlyMonthly']);
+  });
+
+  it('gia hạn đủ năm thì gợi ý theo giá năm', () => {
+    const plan = { priceMonthly: 699_000, priceYearlyMonthly: 559_000 };
+    expect(renewalAmount(plan, 12)).toBe(6_708_000);
+    expect(renewalAmount(plan, 24)).toBe(13_416_000);
+    expect(renewalAmount(plan, 6)).toBe(4_194_000);
+    expect(renewalAmount({ priceMonthly: 699_000, priceYearlyMonthly: null }, 12)).toBe(8_388_000);
   });
 });

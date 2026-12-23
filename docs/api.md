@@ -9,7 +9,7 @@
 | Method | Đường dẫn | Quyền | Schema / ghi chú |
 |---|---|---|---|
 | GET | `/health` | Công khai | `{ ok: true }`; kiểm tra kết nối DB |
-| GET | `/public/plans` | Công khai | `PublicPlan[]`: gói đang bán và bật hiện trên landing, sắp theo giá; không kèm số khách hàng. `Cache-Control: public, max-age=300`. Landing gọi lúc build. |
+| GET | `/public/plans` | Công khai | `PublicPlan[]`: gói đang bán và bật hiện trên landing, sắp theo giá; gồm `id`, tên, mô tả, `priceMonthly`, `priceYearlyMonthly`, `isFeatured` và giới hạn, không kèm số khách hàng. `Cache-Control: public, max-age=300`. Landing gọi lúc build. |
 | POST | `/auth/login` | Công khai | `loginSchema` → `LoginResponse`; 401 sai thông tin, 429 khi bị khóa tạm |
 | POST | `/auth/logout` | Đã đăng nhập | Thu hồi phiên hiện tại, trả 204. |
 | GET | `/auth/me` | Đã đăng nhập | `AuthUser` kèm `propertyAccess` giống lúc đăng nhập. Quản lý và lễ tân nhận ánh xạ ID tòa sang `edit` hoặc `view`. Chủ đầu tư và quản trị hệ thống nhận `null`. |
@@ -78,7 +78,7 @@
 | POST | `/admin/tenants/:id/support-sessions` | super_admin | `supportSessionSchema` gồm `reason` (bắt buộc) và `userId?` (mặc định chủ đầu tư đang hoạt động đầu tiên). Trả `LoginResponse` của tài khoản đó, phiên hết hạn sau 60 phút. Khách đang tạm ngưng trả 400. |
 | GET | `/admin/plans` | super_admin | `Plan[]` sắp theo giá, kèm số khách hàng đang dùng. |
 | GET | `/admin/plans/landing` | super_admin | `LandingStatus` `{ autoRebuild }`: đã cấu hình `LANDING_DEPLOY_HOOK_URL` chưa. |
-| POST | `/admin/plans` | super_admin | `planInputSchema` gồm `name`, `description`, `priceMonthly`, `maxProperties`, `maxRooms`, `maxUsers` (null là không giới hạn), `isActive`, `showOnLanding`. Trùng tên (không phân biệt hoa thường) trả 409. Lưu gói đang hoặc sắp hiện trên landing thì hẹn build lại landing. |
+| POST | `/admin/plans` | super_admin | `planInputSchema` gồm `name`, `description`, `priceMonthly`, `priceYearlyMonthly` (giá mỗi tháng khi trả theo năm, null là chỉ bán theo tháng, không cao hơn `priceMonthly`), `maxProperties`, `maxRooms`, `maxUsers` (null là không giới hạn), `isActive`, `showOnLanding`, `isFeatured`. `isFeatured` chỉ giữ khi gói đang hiện trên landing; chọn gói đề xuất mới thì gói cũ tự thôi đề xuất (ghi nhật ký). Trùng tên (không phân biệt hoa thường) trả 409. Lưu gói đang hoặc sắp hiện trên landing thì hẹn build lại landing. |
 | PATCH | `/admin/plans/:id` | super_admin | Cùng `planInputSchema`, gửi đủ các trường. Giới hạn mới áp dụng ngay cho khách đang dùng gói. |
 | GET | `/admin/tenants/:tenantId/users` | super_admin | `AdminUserDirectory` gồm danh sách tài khoản chưa xóa và danh sách tòa chỉ có ID, tên. Thời điểm khóa tạm `lockedUntil` có thể null. |
 | GET | `/admin/tenants/:tenantId/users/:id/sessions` | super_admin | Xem phiên trong Home đã chọn, cùng cấu trúc với API của chủ. |

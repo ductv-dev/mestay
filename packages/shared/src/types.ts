@@ -525,6 +525,8 @@ export interface Plan {
   name: string;
   description: string | null;
   priceMonthly: number;
+  /** Giá mỗi tháng khi trả trước 12 tháng; null là chỉ bán theo tháng. */
+  priceYearlyMonthly: number | null;
   maxProperties: number | null;
   maxRooms: number | null;
   maxUsers: number | null;
@@ -532,6 +534,8 @@ export interface Plan {
   isActive: boolean;
   /** Bật hiện trên landing. Chỉ hiện thật khi gói còn đang bán (`onLanding`). */
   showOnLanding: boolean;
+  /** Gói đề xuất, làm nổi bật trên landing. Nhiều nhất một gói. */
+  isFeatured: boolean;
   /** Số khách hàng đang dùng gói. */
   tenantCount: number;
   createdAt: string;
@@ -545,9 +549,12 @@ export interface LandingStatus {
 
 /** Gói hiện trên trang Báo giá của landing (`GET /public/plans`), sắp theo giá. Không có dữ liệu khách hàng. */
 export interface PublicPlan {
+  id: string;
   name: string;
   description: string | null;
   priceMonthly: number;
+  priceYearlyMonthly: number | null;
+  isFeatured: boolean;
   maxProperties: number | null;
   maxRooms: number | null;
   maxUsers: number | null;

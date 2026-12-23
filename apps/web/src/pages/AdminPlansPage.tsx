@@ -66,6 +66,7 @@ export function AdminPlansPage() {
                       <span className="wrap-anywhere">{plan.name}</span>
                       {!plan.isActive && <Pill className="sm:hidden">Ngừng bán</Pill>}
                       {onLanding(plan) && <Pill tone="blue">Trên landing</Pill>}
+                      {plan.isFeatured && <Pill tone="amber">Đề xuất</Pill>}
                     </div>
                     {plan.description && <div className="mt-0.5 text-xs text-muted-foreground wrap-anywhere">{plan.description}</div>}
                     <div className="mt-1 text-xs text-muted-foreground sm:hidden">
@@ -73,7 +74,12 @@ export function AdminPlansPage() {
                       · {plan.tenantCount} khách hàng
                     </div>
                   </td>
-                  <td className="text-right tabular-nums">{formatVND(plan.priceMonthly)}</td>
+                  <td className="text-right tabular-nums">
+                    {formatVND(plan.priceMonthly)}
+                    {plan.priceYearlyMonthly !== null && (
+                      <div className="text-xs whitespace-nowrap text-muted-foreground">Trả theo năm {formatVND(plan.priceYearlyMonthly)}</div>
+                    )}
+                  </td>
                   <td className="text-right tabular-nums max-sm:hidden">{limitText(plan.maxProperties)}</td>
                   <td className="text-right tabular-nums max-sm:hidden">{limitText(plan.maxRooms)}</td>
                   <td className="text-right tabular-nums max-sm:hidden">{limitText(plan.maxUsers)}</td>
@@ -99,11 +105,13 @@ interface PlanForm {
   name: string;
   description: string;
   price: string;
+  yearlyPrice: string;
   maxProperties: string;
   maxRooms: string;
   maxUsers: string;
   isActive: boolean;
   showOnLanding: boolean;
+  isFeatured: boolean;
 }
 
 const limitInput = (max: number | null | undefined) => (max == null ? '' : String(max));
@@ -113,16 +121,24 @@ function PlanDialog({ plan, onClose }: { plan: Plan | 'create' | null; onClose: 
   const qc = useQueryClient();
   const current = plan === 'create' ? null : plan;
   const landing = useLandingStatus();
+  const { data: allPlans = [] } = usePlans();
   const [form, setForm] = useState<PlanForm>(() => ({
     name: current?.name ?? '',
     description: current?.description ?? '',
     price: moneyText(current?.priceMonthly),
+    yearlyPrice: moneyText(current?.priceYearlyMonthly),
     maxProperties: limitInput(current?.maxProperties),
     maxRooms: limitInput(current?.maxRooms),
     maxUsers: limitInput(current?.maxUsers),
     isActive: current?.isActive ?? true,
     showOnLanding: current?.showOnLanding ?? false,
+    isFeatured: current?.isFeatured ?? false,
   }));
+  const shown = form.isActive && form.showOnLanding;
+  const monthly = moneyValue(form.price) ?? 0;
+  const yearly = moneyValue(form.yearlyPrice);
+  const saving = yearly !== null && monthly > 0 && yearly < monthly ? Math.floor((1 - yearly / monthly) * 100) : 0;
+  const featuredOther = allPlans.find((p) => p.isFeatured && p.id !== current?.id);
   const save = useActionMutation({
     mutationFn: (body: PlanInput) => current
       ? api<Plan>(`/admin/plans/${current.id}`, { method: 'PATCH', body })
@@ -145,12 +161,14 @@ function PlanDialog({ plan, onClose }: { plan: Plan | 'create' | null; onClose: 
     save.mutate({
       name: form.name,
       description: form.description,
-      priceMonthly: moneyValue(form.price) ?? 0,
+      priceMonthly: monthly,
+      priceYearlyMonthly: yearly,
       maxProperties: limitValue(form.maxProperties),
       maxRooms: limitValue(form.maxRooms),
       maxUsers: limitValue(form.maxUsers),
       isActive: form.isActive,
-      showOnLanding: form.isActive && form.showOnLanding,
+      showOnLanding: shown,
+      isFeatured: shown && form.isFeatured,
     });
   }
 
@@ -179,12 +197,19 @@ function PlanDialog({ plan, onClose }: { plan: Plan | 'create' | null; onClose: 
     >
       <form id="plan-form" onSubmit={onSubmit} className="space-y-4">
         <FormError message={save.error ? errorMessage(save.error) : null} />
+        <FormField label="Tên gói">
+          <Input value={form.name} maxLength={60} required onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        </FormField>
         <div className="grid gap-4 sm:grid-cols-2">
-          <FormField label="Tên gói">
-            <Input value={form.name} maxLength={60} required onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          </FormField>
           <FormField label="Giá mỗi tháng">
             <MoneyInput value={form.price} onChange={(price) => setForm({ ...form, price })} />
+          </FormField>
+          <FormField
+            label="Giá mỗi tháng khi trả theo năm"
+            hint={yearly === null ? 'Để trống nếu chỉ bán theo tháng'
+              : `Cả năm ${formatVND(yearly * 12)}${saving > 0 ? ` · rẻ hơn ${saving}%` : ''}`}
+          >
+            <MoneyInput value={form.yearlyPrice} onChange={(yearlyPrice) => setForm({ ...form, yearlyPrice })} />
           </FormField>
         </div>
         <FormField label="Mô tả">
@@ -198,19 +223,31 @@ function PlanDialog({ plan, onClose }: { plan: Plan | 'create' | null; onClose: 
         </div>
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <Checkbox checked={form.isActive}
-            onCheckedChange={(v) => setForm({ ...form, isActive: v === true, showOnLanding: v === true && form.showOnLanding })} />
+            onCheckedChange={(v) => setForm({ ...form, isActive: v === true, showOnLanding: v === true && form.showOnLanding, isFeatured: v === true && form.isFeatured })} />
           Đang bán (ngừng bán thì không chọn được cho khách mới, khách đang dùng vẫn giữ)
         </label>
         <div>
           <label className="flex min-h-11 items-center gap-2 text-sm has-disabled:text-muted-foreground">
-            <Checkbox checked={form.isActive && form.showOnLanding} disabled={!form.isActive}
-              onCheckedChange={(v) => setForm({ ...form, showOnLanding: v === true })} />
+            <Checkbox checked={shown} disabled={!form.isActive}
+              onCheckedChange={(v) => setForm({ ...form, showOnLanding: v === true, isFeatured: v === true && form.isFeatured })} />
             Hiện trên trang Báo giá của mestay.io.vn
           </label>
           <p className="text-xs text-muted-foreground">
             {!form.isActive ? 'Gói ngừng bán không hiện trên landing.'
               : landing.data?.autoRebuild ? 'Trang Báo giá tự cập nhật vài phút sau khi lưu.'
                 : 'Trang Báo giá cập nhật ở lần deploy landing tiếp theo.'}
+          </p>
+        </div>
+        <div>
+          <label className="flex min-h-11 items-center gap-2 text-sm has-disabled:text-muted-foreground">
+            <Checkbox checked={shown && form.isFeatured} disabled={!shown}
+              onCheckedChange={(v) => setForm({ ...form, isFeatured: v === true })} />
+            Gói đề xuất (làm nổi bật trên trang Báo giá)
+          </label>
+          <p className="text-xs text-muted-foreground">
+            {!shown ? 'Chỉ gói hiện trên landing mới làm gói đề xuất được.'
+              : featuredOther ? `Đang đề xuất gói ${featuredOther.name}. Chọn gói này thì gói ${featuredOther.name} thôi đề xuất.`
+                : 'Mỗi lúc chỉ một gói đề xuất.'}
           </p>
         </div>
       </form>

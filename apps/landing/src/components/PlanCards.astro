@@ -1,38 +1,11 @@
 ---
-import { limitText, priceText, type LandingPlan } from '../plans';
-
-interface Props {
-  plans: LandingPlan[];
-  /** Nút trên mỗi gói dẫn tới đâu. */
-  cta: string;
-}
-const { plans, cta } = Astro.props;
-const columns = plans.length >= 3 ? 'md:grid-cols-2 lg:grid-cols-3' : plans.length === 2 ? 'md:grid-cols-2 max-w-4xl' : 'max-w-md';
+import { PricingPlanTilt } from '@/components/ui/pricing-plan-tilt';
+import { site } from '../config';
+import { featuredPlanId, tiltPlans } from '../plans';
 ---
 
-<div class:list={['mx-auto grid gap-4 sm:gap-5', columns]}>
-  {plans.map((plan) => (
-    <article class="flex flex-col rounded-2xl border border-cream-200/80 bg-white p-6 shadow-sm shadow-cream-200/40 sm:p-7">
-      <h3 class="text-lg font-semibold text-brand-900">{plan.name}</h3>
-      {plan.description && <p class="mt-1.5 text-sm leading-relaxed text-slate-600">{plan.description}</p>}
-      <p class="mt-5 flex flex-wrap items-baseline gap-x-1.5">
-        <span class="text-3xl font-bold tracking-tight text-brand-900">{priceText(plan.priceMonthly)}</span>
-        {plan.priceMonthly > 0 && <span class="text-sm text-slate-500">/ tháng</span>}
-      </p>
-      <ul class="mt-5 flex-1 space-y-2.5 text-sm text-slate-700">
-        {[limitText(plan.maxProperties, 'tòa'), limitText(plan.maxRooms, 'phòng đang bán'), limitText(plan.maxUsers, 'tài khoản'), 'Đủ mọi tính năng'].map((line) => (
-          <li class="flex gap-2.5">
-            <svg viewBox="0 0 20 20" class="mt-0.5 size-4 shrink-0 text-dusty-500" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" /></svg>
-            {line}
-          </li>
-        ))}
-      </ul>
-      <a href={cta} class="mt-7 rounded-md bg-brand-700 px-5 py-3 text-center text-sm font-semibold text-white hover:bg-brand-800">
-        Nhận tư vấn gói {plan.name}
-      </a>
-    </article>
-  ))}
-</div>
-<p class="mx-auto mt-6 max-w-2xl text-center text-sm text-slate-500">
+<!-- Đảo React: HTML có sẵn lúc build, JS chỉ tải khi cuộn tới bảng giá. -->
+<PricingPlanTilt client:visible plans={tiltPlans} email={site.contact.email} defaultPlanId={featuredPlanId} className="mx-auto max-w-5xl" />
+<p class="mx-auto mt-8 max-w-2xl text-center text-sm text-slate-500">
   Mọi gói dùng đủ tính năng, chỉ khác số tòa, phòng đang bán và tài khoản đăng nhập. Cần nhiều hơn? Liên hệ để nhận báo giá riêng.
 </p>

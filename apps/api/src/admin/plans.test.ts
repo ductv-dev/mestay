@@ -15,6 +15,7 @@ import { AdminController } from './admin.controller';
 import { OverviewController } from './overview.controller';
 import { affectsLanding, LANDING_REBUILD_DELAY_MS, LandingPublisher } from './landing-publisher.service';
 import { PlansController, PublicPlansController } from './plans.controller';
+import { normalized } from './plans.service';
 
 const owner: TenantUser = { id: 'owner', tenantId: 'tenant', role: 'owner', fullName: 'Chủ', ip: null, userAgent: null };
 
@@ -91,6 +92,13 @@ describe('Quản trị gói', () => {
     expect(Reflect.getMetadata(ROLES_KEY, PlansController)).toEqual(['super_admin']);
     expect(Reflect.getMetadata(ROLES_KEY, AdminController)).toEqual(['super_admin']);
     expect(Reflect.getMetadata(ROLES_KEY, OverviewController)).toEqual(['super_admin']);
+  });
+
+  it('chỉ gói đang hiện trên landing mới là gói đề xuất', () => {
+    const plan = { name: 'Plus', description: null, priceMonthly: 699_000, priceYearlyMonthly: 559_000, maxProperties: 3, maxRooms: 40, maxUsers: 10 };
+    expect(normalized({ ...plan, isActive: true, showOnLanding: true, isFeatured: true }).isFeatured).toBe(true);
+    expect(normalized({ ...plan, isActive: true, showOnLanding: false, isFeatured: true }).isFeatured).toBe(false);
+    expect(normalized({ ...plan, isActive: false, showOnLanding: true, isFeatured: true }).isFeatured).toBe(false);
   });
 });
 

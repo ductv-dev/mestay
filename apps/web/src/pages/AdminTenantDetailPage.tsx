@@ -5,6 +5,7 @@ import {
   PAYMENT_METHODS,
   PLAN_LIMIT_LABELS,
   SUBSCRIPTION_KIND_LABELS,
+  renewalAmount,
   renewalPeriod,
   subscriptionState,
   todayIso,
@@ -325,7 +326,7 @@ function RenewDialog({ tenant, onClose, onSaved }: { tenant: TenantDetail; onClo
   const plan = plans.data?.find((item) => item.id === planId) ?? (planId === tenant.planId ? tenant.plan : undefined);
   const count = Number(months);
   const validMonths = Number.isInteger(count) && count >= 1 && count <= 36;
-  const suggested = plan && validMonths ? plan.priceMonthly * count : 0;
+  const suggested = plan && validMonths ? renewalAmount(plan, count) : 0;
   const amountText = amount ?? moneyText(suggested);
   const next = validMonths ? renewalPeriod(tenant.expiresOn, count) : null;
   const restarts = subscriptionState(tenant).status === 'read_only';

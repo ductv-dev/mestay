@@ -1,5 +1,5 @@
 ---
-import { plans } from '../plans';
+import { hasYearly, plans } from '../plans';
 
 const faqs = [
   {
@@ -33,7 +33,7 @@ const faqs = [
   plans.length
     ? {
         q: 'Chi phí sử dụng thế nào?',
-        a: 'MeStay có các gói tính theo tháng, khác nhau ở số tòa, số phòng đang bán và số tài khoản. Mọi gói dùng đủ tính năng.',
+        a: `MeStay có các gói ${hasYearly ? 'trả theo tháng hoặc theo năm (rẻ hơn)' : 'tính theo tháng'}, khác nhau ở số tòa, số phòng đang bán và số tài khoản. Mọi gói dùng đủ tính năng.`,
         link: { href: '/bang-gia/', label: 'Xem bảng giá' },
       }
     : {

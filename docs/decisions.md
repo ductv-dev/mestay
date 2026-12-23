@@ -34,7 +34,7 @@ Bản mới nhất lúc đó là NestJS 12 (chuyển sang ESM), TypeScript 7, Vi
 API chính thức (Booking Connectivity Partner, Agoda YCS, Airbnb) cần đăng ký làm đối tác, xét duyệt lâu. iCal làm được ngay nhưng có độ trễ và không có giá/tên khách.
 
 ### 2026-12-17: Landing page riêng ở `mestay.io.vn`, viết bằng Astro
-- Trang giới thiệu tách khỏi app: app là SPA cần đăng nhập, không hợp SEO; Astro xuất HTML tĩnh, tải nhanh, không JS phía client.
+- Trang giới thiệu tách khỏi app: app là SPA cần đăng nhập, không hợp SEO; Astro xuất HTML tĩnh, tải nhanh, không JS phía client (trừ đảo bảng giá, xem quyết định 2026-12-23 bên dưới).
 - Deploy độc lập trên Cloudflare Pages nên có thể mở trước khi app sẵn sàng. Nút "Đăng nhập" chỉ hiện khi đặt `PUBLIC_APP_URL`.
 - Dùng Astro 5 (không phải 7, bản mới nhất lúc đó), cùng lý do giữ phiên bản ổn định như các app khác.
 
@@ -84,7 +84,12 @@ API chính thức (Booking Connectivity Partner, Agoda YCS, Airbnb) cần đăng
 
 ### 2026-12-23: Bảng giá trên landing lấy từ API lúc build, tự build lại bằng deploy hook
 - Super Admin chọn gói nào hiện trên landing (`plans.show_on_landing`, mặc định ẩn) thay vì viết giá cứng trong landing, để giá trên web luôn khớp giá trong app.
-- Landing vẫn là HTML tĩnh không JS: lấy gói qua `GET /public/plans` lúc build, giá nằm sẵn trong HTML cho Google (kèm `offers` trong JSON-LD). Không gọi API từ trình duyệt vì sẽ phải thêm JS, mở CORS cho landing và trang chậm hơn.
+- Landing vẫn là HTML tĩnh: lấy gói qua `GET /public/plans` lúc build, giá nằm sẵn trong HTML cho Google (kèm `offers` trong JSON-LD). Không gọi API từ trình duyệt vì sẽ phải thêm JS, mở CORS cho landing và trang chậm hơn.
 - Gói trên landing đổi thì API gọi deploy hook của Cloudflare Pages, chờ 30 giây để gộp nhiều lần lưu. Đánh đổi: bảng giá cập nhật sau vài phút chứ không tức thì.
 - API không trả lời lúc build thì build lỗi để giữ bản đang chạy, thay vì xuất trang thiếu bảng giá.
 
+### 2026-12-23: Bảng giá landing là đảo React (Pricing Plan Tilt), có giá năm và gói đề xuất
+- Bảng giá dùng nguyên component Pricing Plan Tilt (21st.dev) để giữ hiệu ứng: thẻ nghiêng 3D theo con trỏ, viền sáng chạy quanh gói đề xuất, số lăn khi đổi tháng/năm. Viết lại bằng Astro thuần sẽ mất các hiệu ứng này.
+- Chỉ bảng giá là React (`client:visible`): HTML và giá vẫn có sẵn lúc build cho Google, JS (React + framer-motion, khoảng 140 KB gzip) chỉ tải khi cuộn tới bảng giá. Phần còn lại của landing vẫn không JS.
+- Component nằm ở `apps/landing/src/components/ui/` theo quy ước shadcn/ui, dùng `cn` ở `src/lib/utils.ts` và token màu (`--primary` là xanh navy của logo) trong `global.css`. Giữ màu cam của component làm điểm nhấn đi cùng navy.
+- Giá năm và gói đề xuất do Super Admin nhập ở gói (`price_yearly_monthly`, `is_featured`) để landing và số tiền gia hạn gợi ý trong app dùng cùng một giá. Thanh toán vẫn ghi nhận tay.

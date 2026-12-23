@@ -88,6 +88,8 @@ export const plans = pgTable(
     name: text('name').notNull(),
     description: text('description'),
     priceMonthly: money('price_monthly').notNull().default(0),
+    /** Giá mỗi tháng khi trả trước 12 tháng; null là chỉ bán theo tháng. */
+    priceYearlyMonthly: money('price_yearly_monthly'),
     maxProperties: integer('max_properties'),
     maxRooms: integer('max_rooms'),
     maxUsers: integer('max_users'),
@@ -95,11 +97,15 @@ export const plans = pgTable(
     isActive: boolean('is_active').notNull().default(true),
     /** Hiện trên trang Báo giá của landing. Chỉ có tác dụng khi gói đang bán. */
     showOnLanding: boolean('show_on_landing').notNull().default(false),
+    /** Gói đề xuất, làm nổi bật trên landing. Nhiều nhất một gói (index duy nhất có điều kiện). */
+    isFeatured: boolean('is_featured').notNull().default(false),
     ...timestamps,
   },
   (t) => [
     uniqueIndex('plans_name_unique').on(sql`lower(${t.name})`),
     check('plans_price_check', sql`${t.priceMonthly} >= 0`),
+    check('plans_yearly_price_check', sql`${t.priceYearlyMonthly} is null or ${t.priceYearlyMonthly} between 0 and ${t.priceMonthly}`),
+    uniqueIndex('plans_featured_unique').on(t.isFeatured).where(sql`${t.isFeatured}`),
     check('plans_limits_check', sql`coalesce(${t.maxProperties}, 1) > 0 and coalesce(${t.maxRooms}, 1) > 0 and coalesce(${t.maxUsers}, 1) > 0`),
   ],
 );

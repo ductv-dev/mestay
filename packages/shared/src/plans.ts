@@ -54,3 +54,9 @@ export function planLimitMessage(planName: string, limit: PlanLimit, max: number
 export function onLanding(plan: { isActive: boolean; showOnLanding: boolean }) {
   return plan.isActive && plan.showOnLanding;
 }
+
+/** Tiền gia hạn gợi ý: trả đủ từng năm (12, 24, 36 tháng) thì dùng giá năm nếu gói có, còn lại theo giá tháng. */
+export function renewalAmount(plan: { priceMonthly: number; priceYearlyMonthly: number | null }, months: number) {
+  const yearly = months % 12 === 0 && plan.priceYearlyMonthly !== null;
+  return (yearly ? plan.priceYearlyMonthly! : plan.priceMonthly) * months;
+}

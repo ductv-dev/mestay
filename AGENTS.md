@@ -21,7 +21,7 @@ File này là **điểm vào chung** cho mọi công cụ AI (Claude Code, Curso
 | Database (`packages/db`) | PostgreSQL 17, Drizzle ORM 0.45 + drizzle-kit, driver `postgres` (postgres.js) |
 | Dùng chung (`packages/shared`) | zod 4 schema, hằng số, kiểu dữ liệu API, hàm xử lý ngày |
 | Web (`apps/web`) | React 19, Vite 7, React Router 7, TanStack Query 5, Tailwind CSS 4, shadcn/ui (Radix), lucide-react, sonner |
-| Landing (`apps/landing`) | Astro 5 (HTML tĩnh, không JS phía client), Tailwind CSS 4 |
+| Landing (`apps/landing`) | Astro 5 (HTML tĩnh), Tailwind CSS 4; riêng bảng giá là đảo React 19 + framer-motion (`client:visible`) |
 | Test | Vitest 3 |
 | Hạ tầng | API + Postgres trên Railway (Singapore), web trên Cloudflare Pages, DNS Cloudflare |
 
@@ -34,7 +34,8 @@ apps/api/src/        Module NestJS theo nghiệp vụ: auth, channels, propertie
                      calendar, reports, users, admin, ical, notifications; common/ (guard, pipe, phân quyền, nhật ký)
 apps/web/src/        pages/ (mỗi màn hình một file), components/ (ui/ là bộ component cơ bản),
                      lib/ (api client, auth, query hooks, format, feature flag)
-apps/landing/src/    Trang giới thiệu mestay.io.vn: pages/, components/ (mỗi section một file), config.ts (liên hệ, link app)
+apps/landing/src/    Trang giới thiệu mestay.io.vn: pages/, components/ (mỗi section một file; ui/ là component React kiểu shadcn),
+                     config.ts (liên hệ, link app), plans.ts (bảng giá lấy từ API lúc build)
 packages/shared/src/ constants.ts, schemas.ts (zod), types.ts (kiểu response), dates.ts
 packages/db/src/     schema.ts (Drizzle), client.ts, migrate.ts, seed.ts
 packages/db/drizzle/ Migration SQL (sinh tự động + viết tay)

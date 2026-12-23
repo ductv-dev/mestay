@@ -18,6 +18,27 @@
   --color-dusty-500: #6f86ab;
 }
 
+/* Token màu theo quy ước shadcn/ui cho component React trong components/ui. */
+:root {
+  --background: #ffffff;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --primary: #153b68;
+  --muted-foreground: #475569;
+  --border: #ebdfba;
+  --ring: #2461a3;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-primary: var(--primary);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+}
+
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 5rem;

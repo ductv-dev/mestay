@@ -141,6 +141,13 @@
       "when": 1798039269428,
       "tag": "0019_plan_show_on_landing",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798041788284,
+      "tag": "0020_plan_yearly_price_featured",
+      "breakpoints": true
     }
   ]
 }

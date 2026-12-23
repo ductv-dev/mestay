@@ -546,6 +546,8 @@ export const planInputSchema = z.strictObject({
   name: z.string().trim().min(1, 'Nhập tên gói').max(60),
   description: z.string().trim().max(500).default('').transform((value) => value || null),
   priceMonthly: money.max(999_999_999, 'Giá quá lớn'),
+  /** Giá mỗi tháng khi trả trước 12 tháng; null là chỉ bán theo tháng. */
+  priceYearlyMonthly: money.max(999_999_999, 'Giá quá lớn').nullable().default(null),
   /** null là không giới hạn. */
   maxProperties: planLimit,
   maxRooms: planLimit,
@@ -553,6 +555,11 @@ export const planInputSchema = z.strictObject({
   isActive: z.boolean().default(true),
   /** Hiện trên trang Báo giá của landing; gói ngừng bán thì không hiện dù bật. */
   showOnLanding: z.boolean().default(false),
+  /** Gói đề xuất, làm nổi bật trên landing. Mỗi lúc chỉ một gói; chọn gói mới thì bỏ gói cũ. */
+  isFeatured: z.boolean().default(false),
+}).refine((plan) => plan.priceYearlyMonthly === null || plan.priceYearlyMonthly <= plan.priceMonthly, {
+  path: ['priceYearlyMonthly'],
+  message: 'Giá khi trả theo năm không được cao hơn giá tháng',
 });
 export type PlanInput = z.input<typeof planInputSchema>;
 

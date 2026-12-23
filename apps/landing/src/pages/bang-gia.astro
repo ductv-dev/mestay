@@ -3,7 +3,7 @@ import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
 import PlanCards from '../components/PlanCards.astro';
 import { site } from '../config';
-import { plans } from '../plans';
+import { hasYearly, plans } from '../plans';
 import Base from '../layouts/Base.astro';
 
 const subject = encodeURIComponent('Đề nghị báo giá MeStay');
@@ -17,7 +17,7 @@ const body = encodeURIComponent([
 <Base
   title={plans.length ? 'Bảng giá phần mềm quản lý phòng' : 'Báo giá phần mềm quản lý phòng'}
   description={plans.length
-    ? 'Bảng giá MeStay theo tháng. Các gói chỉ khác nhau ở số tòa, số phòng và số tài khoản, mọi gói dùng đủ tính năng quản lý đặt phòng và thuê tháng.'
+    ? `Bảng giá MeStay ${hasYearly ? 'theo tháng và theo năm' : 'theo tháng'}. Các gói chỉ khác nhau ở số tòa, số phòng và số tài khoản, mọi gói dùng đủ tính năng quản lý đặt phòng và thuê tháng.`
     : 'Nhận báo giá MeStay theo số tòa và số phòng. Chuẩn bị thông tin về mô hình cho thuê và chọn nghiệp vụ muốn xem trong buổi demo.'}
 >
   <Header />
@@ -27,7 +27,9 @@ const body = encodeURIComponent([
       {plans.length ? (
         <>
           <h1 class="mt-5 text-4xl leading-tight font-bold tracking-tight text-brand-900">Bảng giá MeStay</h1>
-          <p class="mt-5 text-lg leading-8 text-slate-700">Các gói tính theo tháng, chỉ khác nhau ở số tòa, số phòng đang bán và số tài khoản. Mọi gói dùng đủ tính năng.</p>
+          <p class="mt-5 text-lg leading-8 text-slate-700">
+            {hasYearly ? 'Trả theo tháng hoặc theo năm.' : 'Các gói tính theo tháng.'} Các gói chỉ khác nhau ở số tòa, số phòng đang bán và số tài khoản, mọi gói dùng đủ tính năng.
+          </p>
         </>
       ) : (
         <>
@@ -38,7 +40,7 @@ const body = encodeURIComponent([
     </div>
     {plans.length > 0 && (
       <div class="mx-auto mt-10 max-w-6xl">
-        <PlanCards plans={plans} cta="#bao-gia" />
+        <PlanCards />
       </div>
     )}
     <div class="mx-auto max-w-2xl">
