@@ -11,6 +11,7 @@ import { BookingsController } from '../bookings/bookings.controller';
 import { HomeController } from '../home/home.controller';
 import { UsersController } from '../users/users.controller';
 import { AdminController } from './admin.controller';
+import { OverviewController } from './overview.controller';
 import { PlansController } from './plans.controller';
 
 const owner: TenantUser = { id: 'owner', tenantId: 'tenant', role: 'owner', fullName: 'Chủ', ip: null, userAgent: null };
@@ -87,5 +88,6 @@ describe('Quản trị gói', () => {
   it('chỉ quản trị hệ thống quản lý gói và khách hàng', () => {
     expect(Reflect.getMetadata(ROLES_KEY, PlansController)).toEqual(['super_admin']);
     expect(Reflect.getMetadata(ROLES_KEY, AdminController)).toEqual(['super_admin']);
+    expect(Reflect.getMetadata(ROLES_KEY, OverviewController)).toEqual(['super_admin']);
   });
 });

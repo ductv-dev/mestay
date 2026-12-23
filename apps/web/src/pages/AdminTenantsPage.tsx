@@ -114,7 +114,11 @@ function CreateTenantDialog({ open, onClose }: { open: boolean; onClose: () => v
   const create = useActionMutation({
     mutationFn: (body: TenantInput) => api<{ id: string }>('/admin/tenants', { method: 'POST', body }),
     onSuccess: async (tenant) => {
-      await Promise.all([qc.invalidateQueries({ queryKey: keys.tenants }), qc.invalidateQueries({ queryKey: keys.plans })]);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: keys.tenants }),
+        qc.invalidateQueries({ queryKey: keys.plans }),
+        qc.invalidateQueries({ queryKey: keys.adminOverview }),
+      ]);
       setForm(empty());
       onClose();
       navigate(`/admin/tenants/${tenant.id}`);

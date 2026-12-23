@@ -19,7 +19,7 @@ export function LoginPage() {
   const [pending, setPending] = useState(false);
 
   if (loading) return <LoadingBlock />;
-  if (user) return <Navigate to={user.role === 'super_admin' ? '/admin/tenants' : '/'} replace />;
+  if (user) return <Navigate to={user.role === 'super_admin' ? '/admin' : '/'} replace />;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -29,7 +29,7 @@ export function LoginPage() {
     setError(null);
     try {
       const u = await login({ email, password });
-      navigate(u.role === 'super_admin' ? '/admin/tenants' : '/', { replace: true });
+      navigate(u.role === 'super_admin' ? '/admin' : '/', { replace: true });
     } catch (err) {
       setError(errorMessage(err));
     } finally {

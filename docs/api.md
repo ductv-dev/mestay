@@ -66,6 +66,7 @@
 | POST | `/users` | owner | `userInputSchema` |
 | PATCH | `/users/:id` | owner | `userUpdateSchema` yêu cầu `fullName`, `email`, `role` (`manager` hoặc `staff`), `propertyIds` và `viewPropertyIds`. Thay toàn bộ phân công tòa. Thành công trả 204, trùng email trả 409. |
 | PATCH | `/users/:id/active` | owner | `{ isActive: boolean }` |
+| GET | `/admin/overview` | super_admin | `AdminOverview`: số khách theo trạng thái gói, khách cần nhắc gia hạn, khách theo gói, tiền thu từ gia hạn 12 tháng gần nhất (theo ngày thu, không tính lần đã hủy), ước tính mỗi tháng và 8 lần thu gần nhất. |
 | GET | `/admin/tenants` | super_admin | `TenantSummary[]` kèm gói, ngày hết hạn, dùng thử và số tài khoản. |
 | POST | `/admin/tenants` | super_admin | `tenantInputSchema` gồm `slug`, `owner`, `name?`, `planId`, `expiresOn` (null là không hết hạn), `isTrial`. Tạo Home có `homePending=true` kèm chủ, bật sẵn kênh mặc định và ghi dòng đầu tiên vào lịch sử gói. Trả `{ id }`. Gói đã ngừng bán trả 400. |
 | GET | `/admin/tenants/:id` | super_admin | `TenantDetail`: liên hệ, lý do tạm ngưng, gói, mức dùng (`PlanUsage`) và lịch sử gói mới nhất trước. |

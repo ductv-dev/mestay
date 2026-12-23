@@ -69,7 +69,7 @@ Chỉ có **một service API** (không tách worker). Job đồng bộ iCal ch�
 | Calendar | `calendar/` | Dữ liệu cho lịch timeline (phòng × ngày) |
 | Reports | `reports/` | Doanh thu theo đêm, tổng quan hôm nay |
 | Users | `users/` | Chủ đầu tư quản lý nhân viên. Super Admin dùng controller riêng để quản lý tài khoản theo tenant, phân quyền, đặt lại mật khẩu và xóa mềm |
-| Admin | `admin/` | Chỉ super_admin: khách hàng (`TenantsService`: tạo, chi tiết, tạm ngưng, gia hạn, điều chỉnh, hủy gia hạn) và gói dịch vụ (`PlansService`) |
+| Admin | `admin/` | Chỉ super_admin: khách hàng (`TenantsService`: tạo, chi tiết, tạm ngưng, gia hạn, điều chỉnh, hủy gia hạn), gói dịch vụ (`PlansService`) và tổng quan (`OverviewService`) |
 | Ical | `ical/` | Parser/generator iCal, đồng bộ định kỳ, xuất lịch, cảnh báo trùng |
 | Notifications | `notifications/` | Gửi Telegram |
 
@@ -79,7 +79,7 @@ Chỉ có **một service API** (không tách worker). Job đồng bộ iCal ch�
 - **Đồng bộ** khi app ở tiền cảnh. Kiểm tra `/auth/me` mỗi 20 giây, lịch, danh sách và chi tiết booking, tổng quan hôm nay mỗi 30 giây nếu đang mở. Khi quay lại app hoặc có mạng, kiểm tra ngay các dữ liệu này và lần lưu đang chờ xác minh. Các truy vấn danh mục chỉ tự tải lại khi dữ liệu đã cũ. Khi vai trò hoặc quyền tòa thay đổi, xóa dữ liệu cũ trong bộ nhớ và khởi tạo lại màn hình được bảo vệ.
 - **Lưu booking** có giới hạn chờ 15 giây như các yêu cầu API khác. Mỗi lần lưu dùng một UUID. Nếu mất phản hồi, chỉ gửi yêu cầu đọc để đối chiếu nhật ký. Khi người dùng thử lưu lại cùng dữ liệu, dùng lại mã lần lưu để tránh ghi hai lần. Khi phiên bản trên máy chủ thay đổi, giữ bản nháp và chờ người dùng xác nhận trước khi nạp bản mới.
 - **Cập nhật ứng dụng** so sánh tên tệp JavaScript đang chạy với `/version.json` do Vite tạo mỗi lần build. Kiểm tra khi mở app, khi quay lại và mỗi 5 phút ở tiền cảnh. Người dùng chọn thời điểm tải lại. Nếu JavaScript không tải được, HTML vẫn có nút thử lại.
-- **Định tuyến** (`main.tsx`) gồm `/login`, nhóm route tenant (`/`, `/calendar`, `/bookings`, `/bookings/deleted`, `/leases`, `/properties`, `/properties/:id`, `/rooms/:id`, `/reports`, `/users`, `/channels`) và nhóm `/admin/tenants`, `/admin/tenants/:id`, `/admin/plans`, `/admin/users`, `/admin/channels` cho super_admin. `RequireAuth` chuyển hướng theo vai trò.
+- **Định tuyến** (`main.tsx`) gồm `/login`, nhóm route tenant (`/`, `/calendar`, `/bookings`, `/bookings/deleted`, `/leases`, `/properties`, `/properties/:id`, `/rooms/:id`, `/reports`, `/users`, `/channels`) và nhóm `/admin` (tổng quan), `/admin/tenants`, `/admin/tenants/:id`, `/admin/plans`, `/admin/users`, `/admin/channels` cho super_admin. `RequireAuth` chuyển hướng theo vai trò.
 - **Gọi API**: `lib/api.ts`. Token lưu `localStorage` (`mestay.token`); gặp 401 của phiên hiện tại thì xóa token và phát sự kiện `mestay:unauthorized` để `AuthProvider` đăng xuất.
 - **Cache trong bộ nhớ** được quản lý ở `lib/queries.ts` và `lib/query-client.ts`. Thời gian dữ liệu còn mới là 15 giây cho chi tiết booking, 20 giây cho lịch, 30 giây cho danh sách booking và tổng quan hôm nay, 2 phút cho doanh thu, 5 phút cho tòa, phòng và nhân viên, 30 phút cho kênh bán. Hết khoảng này không tự phát sinh yêu cầu nếu chưa có sự kiện tải lại. Chi tiết booking được dọn sau 15 giây không sử dụng.
 - **Chọn phòng** dùng lại danh sách từ lịch tất cả tòa. Khi cần tải riêng, biểu mẫu gọi `GET /calendar/rooms`. Tìm kiếm booking chờ 400 ms sau lần nhập cuối. Khi đổi bộ lọc, hủy yêu cầu đọc cũ không còn ai sử dụng.

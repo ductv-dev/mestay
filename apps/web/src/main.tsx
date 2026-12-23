@@ -9,6 +9,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { accessScope, AuthProvider, useAuth } from '@/lib/auth';
 import { createQueryClient } from '@/lib/query-client';
+import { AdminOverviewPage } from '@/pages/AdminOverviewPage';
 import { AdminPlansPage } from '@/pages/AdminPlansPage';
 import { AdminTenantDetailPage } from '@/pages/AdminTenantDetailPage';
 import { AdminTenantsPage } from '@/pages/AdminTenantsPage';
@@ -51,7 +52,7 @@ function RequireAuth({ children, superAdmin = false }: { children: ReactNode; su
   if (loading) return <LoadingBlock />;
   if (!user) return <Navigate to="/login" replace />;
   const isSuper = user.role === 'super_admin';
-  if (superAdmin !== isSuper) return <Navigate to={isSuper ? '/admin/tenants' : '/'} replace />;
+  if (superAdmin !== isSuper) return <Navigate to={isSuper ? '/admin' : '/'} replace />;
   if (user.homePending) return <HomePage setup />;
   return <Fragment key={accessScope(user)}>{children}</Fragment>;
 }
@@ -96,6 +97,7 @@ function App() {
           </RequireAuth>
         }
       >
+        <Route index element={<AdminOverviewPage />} />
         <Route path="tenants" element={<AdminTenantsPage />} />
         <Route path="tenants/:id" element={<AdminTenantDetailPage />} />
         <Route path="plans" element={<AdminPlansPage />} />

@@ -63,6 +63,7 @@ export const keys = {
   tenants: ['admin', 'tenants'] as const,
   tenant: (id: string) => ['admin', 'tenants', id] as const,
   plans: ['admin', 'plans'] as const,
+  adminOverview: ['admin', 'overview'] as const,
   homeSubscription: ['home', 'subscription'] as const,
   adminUsers: (tenantId: string) => ['admin', 'users', tenantId] as const,
   adminChannels: ['admin', 'channels'] as const,

@@ -11,6 +11,7 @@ import type {
   RentalMode,
   Role,
   SubscriptionKind,
+  SubscriptionStatus,
 } from './constants';
 
 /** Kiểu dữ liệu API trả về, dùng chung cho backend và frontend. */
@@ -583,6 +584,46 @@ export interface TenantDetail extends TenantSummary {
   plan: Plan;
   usage: PlanUsage;
   subscriptions: TenantSubscription[];
+}
+
+export interface MonthlyRevenue {
+  /** 'YYYY-MM' theo ngày thu. */
+  month: string;
+  amount: number;
+  count: number;
+}
+
+export interface RecentRenewal {
+  id: string;
+  tenantId: string;
+  tenantName: string;
+  planName: string;
+  months: number;
+  amount: number;
+  method: PaymentMethod;
+  paidOn: string;
+}
+
+/** Tổng quan quản trị hệ thống. */
+export interface AdminOverview {
+  tenantCount: number;
+  /** Khách đang tạm ngưng, không tính vào statusCounts. */
+  suspendedCount: number;
+  /** Khách chưa thiết lập Home (vẫn tính trong statusCounts). */
+  pendingCount: number;
+  /** Khách không tạm ngưng, đếm theo trạng thái gói. */
+  statusCounts: Record<SubscriptionStatus, number>;
+  /** Mọi gói (kể cả không có khách), sắp theo giá. */
+  plans: { planId: string; planName: string; tenantCount: number }[];
+  /** Khách cần nhắc gia hạn: sắp hết hạn, quá hạn, chỉ xem, dùng thử còn dưới 14 ngày. Hết hạn sớm nhất trước. */
+  attention: TenantSummary[];
+  /** 12 tháng gần nhất, cũ đến mới, kể cả tháng không thu. Chỉ tính lần gia hạn chưa hủy. */
+  revenue: MonthlyRevenue[];
+  /** Tổng giá gói mỗi tháng của khách trả phí: có ngày hết hạn, không dùng thử, chưa chỉ xem, không tạm ngưng. */
+  monthlyEstimate: number;
+  /** Khách không hết hạn (không tính vào monthlyEstimate). */
+  noExpiryCount: number;
+  recentRenewals: RecentRenewal[];
 }
 
 /** Gói của Home đang đăng nhập, hiện cho chủ đầu tư và để nhắc gia hạn. */

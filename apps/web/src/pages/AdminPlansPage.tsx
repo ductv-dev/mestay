@@ -125,7 +125,11 @@ function PlanDialog({ plan, onClose }: { plan: Plan | 'create' | null; onClose: 
       : api<Plan>('/admin/plans', { method: 'POST', body }),
     onSuccess: async () => {
       // Danh sách khách hàng hiện tên gói nên cũng phải tải lại.
-      await Promise.all([qc.invalidateQueries({ queryKey: keys.plans }), qc.invalidateQueries({ queryKey: keys.tenants })]);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: keys.plans }),
+        qc.invalidateQueries({ queryKey: keys.tenants }),
+        qc.invalidateQueries({ queryKey: keys.adminOverview }),
+      ]);
       toast.success(current ? 'Đã lưu gói' : 'Đã tạo gói');
       onClose();
     },

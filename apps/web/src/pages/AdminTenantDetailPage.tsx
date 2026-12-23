@@ -84,7 +84,11 @@ export function AdminTenantDetailPage() {
 
   const refresh = async (data: TenantDetail) => {
     qc.setQueryData(keys.tenant(id), data);
-    await Promise.all([qc.invalidateQueries({ queryKey: keys.tenants, exact: true }), qc.invalidateQueries({ queryKey: keys.plans })]);
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: keys.tenants, exact: true }),
+      qc.invalidateQueries({ queryKey: keys.plans }),
+      qc.invalidateQueries({ queryKey: keys.adminOverview }),
+    ]);
   };
   const setActive = useActionMutation({
     mutationFn: (body: { isActive: boolean; reason: string }) =>

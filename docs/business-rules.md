@@ -57,6 +57,7 @@ Super Admin quản lý ở **Quản trị hệ thống → Gói dịch vụ** v�
 - **Hủy lần gia hạn** ghi nhầm cần lý do; khoản đó không tính doanh thu nhưng ngày hết hạn không tự lùi, dùng điều chỉnh nếu cần.
 - **Tạm ngưng** khách hàng bắt buộc ghi lý do, hiện trên trang chi tiết. Mọi tài khoản của khách bị chặn ở request kế tiếp.
 - Mọi lần tạo khách, gia hạn, điều chỉnh, hủy và sửa gói ghi vào `tenant_subscriptions` và nhật ký (`entityType` `subscription` hoặc `plan`).
+- **Tổng quan** (trang đầu của Super Admin): số khách theo trạng thái gói (khách tạm ngưng đếm riêng), danh sách cần nhắc gia hạn (sắp hết hạn, quá hạn, chỉ xem, dùng thử còn dưới 14 ngày), khách theo gói, tiền thu từ gia hạn 12 tháng gần nhất theo ngày thu (không tính lần đã hủy) và các lần thu gần đây. *Ước tính mỗi tháng* là tổng giá gói của khách trả phí: có ngày hết hạn, không dùng thử, chưa chỉ xem, không tạm ngưng; khách không hết hạn không tính.
 
 ## Hồ sơ Home
 

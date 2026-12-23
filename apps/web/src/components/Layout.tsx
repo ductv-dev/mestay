@@ -49,10 +49,11 @@ export function Layout() {
   const nav: NavItem[] =
     user.role === 'super_admin'
       ? [
+          { to: '/admin', label: 'Tổng quan', icon: LayoutDashboard, end: true, mobileTab: true },
           { to: '/admin/tenants', label: 'Khách hàng', icon: ShieldCheck, mobileTab: true },
           { to: '/admin/plans', label: 'Gói dịch vụ', icon: Package, mobileTab: true },
           { to: '/admin/users', label: 'Người dùng', icon: Users, mobileTab: true },
-          { to: '/admin/channels', label: 'Kênh bán', icon: Radio, mobileTab: true },
+          { to: '/admin/channels', label: 'Kênh bán', icon: Radio },
         ]
       : [
           { to: '/', label: 'Tổng quan', icon: LayoutDashboard, end: true, mobileTab: true },
