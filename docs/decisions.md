@@ -57,3 +57,8 @@ API chính thức (Booking Connectivity Partner, Agoda YCS, Airbnb) cần đăng
 - **Ô tiền chỉ nhận chữ số** (tự thêm dấu chấm hàng nghìn), bỏ cách gõ tắt `2tr5`/`850k` vì dễ nhầm.
 - **Giao diện chuyển sang shadcn/ui** và thiết kế lại cho điện thoại: lễ tân thao tác chủ yếu trên điện thoại.
 
+
+### 2026-12-23: Bottom sheet tự làm trên shadcn, không dùng thư viện ngoài như Astryx
+- `AppDialog` trên điện thoại vẫn là `Sheet` của shadcn. Cử chỉ kéo, các mức dừng và hiệu ứng nằm trong `use-bottom-sheet.ts` và `index.css`.
+- Không dùng BottomSheet của `@astryxdesign/core`: nó mở bằng `<dialog>` native (`showModal()`) nên phần ngoài bảng bị khóa. Hộp xác nhận `useConfirm` (Radix, render ra `body`) sẽ nằm sau bảng và không bấm được; toast của sonner, kể cả lỗi 409 trùng lịch, bị lớp mờ che. Thư viện còn kéo theo StyleX và khoảng 54 KB CSS (gzip), gần gấp 3 toàn bộ CSS của app.
+- **Xem lại** nếu chuyển cả app sang một bộ giao diện dùng top layer, khi đó hộp xác nhận và toast cũng đổi theo.
