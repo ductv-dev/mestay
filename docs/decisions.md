@@ -76,3 +76,8 @@ API chính thức (Booking Connectivity Partner, Agoda YCS, Airbnb) cần đăng
 - Phiên nằm trong `auth_sessions` của chính người dùng nên dùng lại toàn bộ kiểm tra quyền, chỉ xem và thu hồi phiên; khách thấy và đăng xuất được phiên này.
 - Nhật ký ghi tên người dùng kèm tên quản trị viên để phân biệt thao tác hỗ trợ với thao tác của khách.
 - Web cất token quản trị trong `localStorage` (`mestay.supportReturn`) và tải lại trang khi vào hoặc thoát hỗ trợ để không lẫn dữ liệu giữa hai tài khoản.
+
+### 2026-12-23: Logo mới là ba viên nghiêng như thanh booking trên lịch
+- Chữ M ghép từ ba thanh bo tròn nghiêng như thanh booking trên lịch phòng, thanh cuối ngắn và nhạt hơn như booking mới được gom vào. Thay logo cũ (tờ lịch, ngôi nhà, ổ khóa) vì ở 16px trên tab trình duyệt logo cũ nhòe thành một khối.
+- Màu: navy `#153b68` (trùng màu chủ đạo của app), kem `#f6efd8`, xanh xám cho thanh cuối. Landing dùng thêm nền kem (màu `cream-*`, `dusty-*` trong `global.css`).
+- Nguồn là `favicon.svg` (giống nhau ở `apps/web/public` và `apps/landing/public`). Trên landing, logo không nền là `components/Mark.astro`, dùng cả làm họa tiết. Các PNG (`apple-touch-icon`, `icon-192`, `icon-512`, `icon-maskable`, `mestay-logo`, `mestay-share`) và ảnh chụp `lich-phong.png` vẽ từ cùng hình này: đổi logo thì làm lại cả bộ.

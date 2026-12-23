@@ -1,4 +1,6 @@
 ---
+import Mark from './Mark.astro';
+
 const steps = [
   {
     title: 'Khai báo tòa và phòng',
@@ -15,16 +17,17 @@ const steps = [
 ];
 ---
 
-<section id="cach-hoat-dong" class="bg-brand-900 py-16 sm:py-20 text-white">
-  <div class="mx-auto max-w-6xl px-4 sm:px-6">
+<section id="cach-hoat-dong" class="relative overflow-hidden bg-brand-900 py-16 text-white sm:py-20">
+  <Mark class="pointer-events-none absolute -top-10 -right-12 h-36 w-auto text-white/[0.04] sm:h-52" />
+  <div class="relative mx-auto max-w-6xl px-4 sm:px-6">
     <div class="max-w-2xl">
-      <p class="text-sm font-semibold text-brand-200">Cách hoạt động</p>
+      <p class="text-sm font-semibold text-dusty-300">Cách hoạt động</p>
       <h2 class="mt-2 text-3xl font-bold tracking-tight text-balance">Thiết lập MeStay cho đội ngũ của bạn</h2>
     </div>
     <ol class="mt-12 grid gap-8 md:grid-cols-3">
       {steps.map((s, i) => (
         <li class="relative rounded-xl border border-white/10 bg-white/5 p-6">
-          <span class="flex size-9 items-center justify-center rounded-full bg-brand-500 text-sm font-bold text-slate-900">{i + 1}</span>
+          <span class="flex size-9 items-center justify-center rounded-full bg-cream-100 text-sm font-bold text-brand-900">{i + 1}</span>
           <h3 class="mt-4 font-semibold">{s.title}</h3>
           <p class="mt-2 text-sm leading-relaxed text-slate-300">{s.body}</p>
         </li>

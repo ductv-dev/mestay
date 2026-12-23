@@ -1,17 +1,20 @@
 ---
 import { site } from '../config';
+import Mark from './Mark.astro';
 
 const { email, phone, zalo } = site.contact;
 const subject = encodeURIComponent('Đăng ký demo MeStay');
 ---
 
 <section id="lien-he" class="px-4 pb-24 sm:px-6">
-  <div class="mx-auto max-w-6xl overflow-hidden rounded-lg bg-brand-700 px-6 py-14 text-center text-white sm:px-12">
-    <h2 class="text-3xl font-bold tracking-tight text-balance">Xem MeStay chạy với dữ liệu tòa của bạn</h2>
-    <p class="mx-auto mt-4 max-w-xl text-brand-100">
+  <div class="relative mx-auto max-w-6xl overflow-hidden rounded-2xl bg-brand-700 px-6 py-14 text-center text-white sm:px-12">
+    <Mark class="pointer-events-none absolute -bottom-10 -left-12 h-40 w-auto text-white/[0.05] sm:h-56" />
+    <Mark class="pointer-events-none absolute -top-8 -right-10 hidden h-44 w-auto -scale-x-100 text-dusty-300/10 sm:block" />
+    <h2 class="relative text-3xl font-bold tracking-tight text-balance">Xem MeStay chạy với dữ liệu tòa của bạn</h2>
+    <p class="relative mx-auto mt-4 max-w-xl text-brand-100">
       Liên hệ để được demo trực tiếp và tư vấn cách chuyển từ Excel, Zalo sang một lịch chung cho cả đội.
     </p>
-    <div class="mt-8 flex flex-wrap justify-center gap-3">
+    <div class="relative mt-8 flex flex-wrap justify-center gap-3">
       {
         zalo && (
           <a href={`https://zalo.me/${zalo}`} target="_blank" rel="noopener" class="inline-flex items-center rounded-md bg-white px-5 py-3 text-sm font-semibold text-brand-800 shadow-sm hover:bg-brand-50">

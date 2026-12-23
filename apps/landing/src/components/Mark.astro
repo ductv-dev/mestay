@@ -1,0 +1,17 @@
+---
+/**
+ * Hình logo MeStay: ba viên nghiêng như ba booking trên lịch, viên cuối là booking mới được gom vào.
+ * Hai viên đầu theo màu chữ (currentColor), viên cuối nhạt hơn. Dùng làm logo hoặc họa tiết trang trí.
+ */
+interface Props {
+  class?: string;
+  /** Màu viên cuối; mặc định là màu chữ, nhạt đi một nửa. */
+  accent?: string;
+}
+const { class: className = '', accent } = Astro.props;
+---
+
+<svg class={className} viewBox="10 24 89 58" fill="none" stroke-linecap="round" stroke-width="22" aria-hidden="true">
+  <path stroke="currentColor" d="M21 71 39 35M51 71 69 35" />
+  <path stroke={accent ?? 'currentColor'} stroke-opacity={accent ? undefined : 0.5} d="M81 71 88 57" />
+</svg>

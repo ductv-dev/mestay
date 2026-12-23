@@ -10,6 +10,12 @@
   --color-brand-700: #153b68;
   --color-brand-800: #0e2e55;
   --color-brand-900: #091e39;
+  /* Màu kem và xanh xám của logo */
+  --color-cream-50: #fcf9f0;
+  --color-cream-100: #f6efd8;
+  --color-cream-200: #ebdfba;
+  --color-dusty-300: #9fb3d4;
+  --color-dusty-500: #6f86ab;
 }
 
 html {
