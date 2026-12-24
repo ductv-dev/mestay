@@ -11,7 +11,7 @@ import { AppDialog } from '@/components/common/app-dialog';
 import { FormField } from '@/components/common/form';
 import { ErrorBlock, Spinner } from '@/components/common/page';
 import { Button } from '@/components/ui/button';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { formatBillingPeriod } from '@/lib/format';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -93,20 +93,16 @@ export function InvoiceDialog({ lease, period, onClose }: InvoiceProps) {
       ) : (
         <div className="space-y-3">
           <FormField label="Ngôn ngữ hóa đơn">
-            <NativeSelect className="w-full" value={language} onChange={(event) => setLanguage(event.target.value as InvoiceLanguage)}>
-              {INVOICE_LANGUAGES.map((code) => (
-                <NativeSelectOption key={code} value={code}>{languageNames[code]}</NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <AppSelect className="w-full" value={language} onValueChange={(code) => setLanguage(code as InvoiceLanguage)}
+              options={INVOICE_LANGUAGES.map((code) => ({ value: code, label: languageNames[code] }))} />
           </FormField>
           {accounts.length > 0 && (
             <FormField label="Tài khoản nhận trên hóa đơn">
-              <NativeSelect className="w-full" value={account ? optionId : ''} onChange={(event) => setOptionId(event.target.value)}>
-                <NativeSelectOption value="">Không hiển thị</NativeSelectOption>
-                {accounts.map((option) => <NativeSelectOption key={option.id} value={option.id}>
-                  {option.label} · {option.account!.number}
-                </NativeSelectOption>)}
-              </NativeSelect>
+              <AppSelect className="w-full" value={account ? optionId : ''} onValueChange={setOptionId} searchPlaceholder="Tìm tài khoản…"
+                options={[
+                  { value: '', label: 'Không hiển thị' },
+                  ...accounts.map((option) => ({ value: option.id, label: `${option.label} · ${option.account!.number}` })),
+                ]} />
             </FormField>
           )}
           {url ? <div className="flex flex-wrap gap-2">

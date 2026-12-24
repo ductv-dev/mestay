@@ -8,7 +8,7 @@ import { FormField } from '@/components/common/form';
 import { ImageField } from '@/components/common/image-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { formatDate } from '@/lib/format';
 import { currentVisa, hasVisa } from '@/lib/residents';
 import { VisaFields } from './VisaFields';
@@ -75,10 +75,8 @@ export function ResidentFields({ residents, names, onChange, propertyId, checkOu
               <Input required value={name} maxLength={120} onChange={(event) => update({ ...person, name: event.target.value })} />
             </FormField>
             <FormField label="Quốc tịch">
-              <NativeSelect className="w-full" value={person.type} onChange={(event) => void changeType(event.target.value)}>
-                <NativeSelectOption value="vietnamese">Việt Nam</NativeSelectOption>
-                <NativeSelectOption value="foreign">Nước ngoài</NativeSelectOption>
-              </NativeSelect>
+              <AppSelect className="w-full" value={person.type} onValueChange={(value) => void changeType(value)}
+                options={[{ value: 'vietnamese', label: 'Việt Nam' }, { value: 'foreign', label: 'Nước ngoài' }]} />
             </FormField>
             {registration && <>
               <FormField label={foreign ? 'Ngày đăng ký lưu trú' : 'Ngày đăng ký tạm trú'}>

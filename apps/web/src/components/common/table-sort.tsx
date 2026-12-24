@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { useState } from 'react';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { cn } from '@/lib/utils';
 
 type Value = string | number | boolean | null | undefined;
@@ -31,12 +31,14 @@ export function useTableSort<T, K extends string>(items: T[], fields: Record<K, 
   }
   function picker(className?: string) {
     return (
-      <NativeSelect aria-label="Sắp xếp" className={className} value={order ? (order.desc ? '-' : '+') + order.key : ''}
-        onChange={({ target: { value } }) => setOrder(value ? { key: value.slice(1) as K, desc: value.startsWith('-') } : null)}>
-        <NativeSelectOption value="">Sắp xếp mặc định</NativeSelectOption>
-        {Object.keys(fields).flatMap((key) => ['+', '-'].map((dir) =>
-          <NativeSelectOption key={dir + key} value={dir + key}>{key} {dir === '+' ? '↑ tăng dần' : '↓ giảm dần'}</NativeSelectOption>))}
-      </NativeSelect>
+      <AppSelect aria-label="Sắp xếp" className={className} value={order ? (order.desc ? '-' : '+') + order.key : ''}
+        onValueChange={(value) => setOrder(value ? { key: value.slice(1) as K, desc: value.startsWith('-') } : null)}
+        searchPlaceholder="Tìm cột…"
+        options={[
+          { value: '', label: 'Sắp xếp mặc định' },
+          ...Object.keys(fields).flatMap((key) => ['+', '-'].map((dir) =>
+            ({ value: dir + key, label: `${key} ${dir === '+' ? '↑ tăng dần' : '↓ giảm dần'}` }))),
+        ]} />
     );
   }
   return { rows, header, picker };

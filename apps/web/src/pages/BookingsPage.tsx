@@ -10,7 +10,7 @@ import { SyncStatus } from '@/components/common/sync-status';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { formatVND } from '@/lib/format';
 import { PropertySelect } from '@/components/common/property-select';
 import { usePropertyFilter } from '@/lib/property-filter';
@@ -69,22 +69,18 @@ export function BookingsPage() {
           aria-label="Tháng"
         />
         <PropertySelect className="w-full sm:w-auto" value={propertyId} onChange={setPropertyId} properties={properties} />
-        <div className="relative min-w-0">
-          {selectedChannel && <ChannelIcon channel={selectedChannel} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2" />}
-          <NativeSelect
-            className={selectedChannel ? 'w-full sm:w-auto [&>select]:pl-9' : 'w-full sm:w-auto'}
-            value={channelId}
-            onChange={(e) => setChannelId(e.target.value)}
-            aria-label="Kênh"
-          >
-            <NativeSelectOption value="">Mọi kênh</NativeSelectOption>
-            {channels.filter((c) => c.enabled).map((c) => (
-              <NativeSelectOption key={c.id} value={c.id}>
-                {c.name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
+        <AppSelect
+          className="w-full sm:w-auto sm:min-w-40"
+          triggerClassName={selectedChannel && 'border-primary/60 bg-primary/5 font-medium text-primary'}
+          value={channelId}
+          onValueChange={setChannelId}
+          aria-label="Kênh"
+          searchPlaceholder="Tìm kênh…"
+          options={[
+            { value: '', label: 'Mọi kênh' },
+            ...channels.filter((c) => c.enabled).map((c) => ({ value: c.id, label: c.name, icon: <ChannelIcon channel={c} size={16} /> })),
+          ]}
+        />
         <div className="col-span-2 flex min-w-0 gap-2 sm:flex-[1_1_19rem]">
           <div className="relative min-w-0 flex-1 sm:max-w-72">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />

@@ -15,7 +15,7 @@ import { FormError, FormField } from '@/components/common/form';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Panel, Pill } from '@/components/common/page';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { api, errorMessage } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { keys } from '@/lib/queries';
@@ -38,13 +38,9 @@ export function AdminUsersPage() {
           action={<Button asChild><Link to="/admin/tenants">Khách hàng</Link></Button>} />
       ) : <>
         <FormField label="Khách hàng">
-          <NativeSelect className="w-full sm:max-w-md" value={tenant?.id ?? ''}
-            onChange={(event) => setParams({ tenantId: event.target.value })}>
-            {!tenant && <NativeSelectOption value="">Chọn khách hàng</NativeSelectOption>}
-            {tenants.data.map((item) => (
-              <NativeSelectOption key={item.id} value={item.id}>{item.name} · {item.slug}</NativeSelectOption>
-            ))}
-          </NativeSelect>
+          <AppSelect className="w-full sm:max-w-md" value={tenant?.id ?? ''} placeholder="Chọn khách hàng" searchPlaceholder="Tìm khách hàng…"
+            onValueChange={(tenantId) => setParams({ tenantId })}
+            options={tenants.data.map((item) => ({ value: item.id, label: `${item.name} · ${item.slug}` }))} />
         </FormField>
         {tenant && <Directory key={tenant.id} tenant={tenant} />}
       </>}

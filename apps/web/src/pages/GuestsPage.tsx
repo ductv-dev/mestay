@@ -9,7 +9,7 @@ import { SyncStatus } from '@/components/common/sync-status';
 import { useTableSort } from '@/components/common/table-sort';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { PropertySelect } from '@/components/common/property-select';
 import { formatDate } from '@/lib/format';
 import { usePropertyFilter } from '@/lib/property-filter';
@@ -88,24 +88,22 @@ export function GuestsPage() {
         </div>
         <PropertySelect className="w-full min-w-0 md:w-auto md:max-w-56" value={property} properties={properties}
           onChange={(id) => { setProperty(id); setRoom(''); }} />
-        <NativeSelect className="w-full min-w-0 md:w-auto md:max-w-60" aria-label="Phòng" value={room} onChange={(e) => setRoom(e.target.value)}>
-          <NativeSelectOption value="">Tất cả phòng</NativeSelectOption>
-          {[...rooms].map(([id, name]) => <NativeSelectOption key={id} value={id}>{name}</NativeSelectOption>)}
-        </NativeSelect>
-        <NativeSelect className="w-full min-w-0 md:w-auto" aria-label="Trạng thái" value={status}
-          onChange={(e) => { setStatus(e.target.value as GuestQuery['status']); setRoom(''); }}>
-          <NativeSelectOption value="current">Đang ở</NativeSelectOption>
-          <NativeSelectOption value="upcoming">Sắp đến</NativeSelectOption>
-          <NativeSelectOption value="past">Đã trả phòng</NativeSelectOption>
-          <NativeSelectOption value="all">Mọi lượt ở</NativeSelectOption>
-        </NativeSelect>
-        <NativeSelect className="w-full min-w-0 md:w-auto" aria-label="Hạn giấy tờ" value={filter} onChange={(e) => setFilter(e.target.value)}>
-          <NativeSelectOption value="">Mọi giấy tờ</NativeSelectOption>
-          <NativeSelectOption value="visa">Visa đến hạn</NativeSelectOption>
-          <NativeSelectOption value="registration">Đăng ký đến hạn</NativeSelectOption>
-          <NativeSelectOption value="expired">Đã hết hạn</NativeSelectOption>
-          <NativeSelectOption value="missing">Thiếu thông tin</NativeSelectOption>
-        </NativeSelect>
+        <AppSelect className="w-full md:w-auto md:min-w-40 md:max-w-60" aria-label="Phòng" value={room} onValueChange={setRoom}
+          searchPlaceholder="Tìm phòng…" triggerClassName={room && 'border-primary/60 bg-primary/5 font-medium text-primary'}
+          options={[{ value: '', label: 'Tất cả phòng' }, ...[...rooms].map(([id, name]) => ({ value: id, label: name }))]} />
+        <AppSelect className="w-full md:w-auto md:min-w-36" aria-label="Trạng thái" value={status}
+          onValueChange={(value) => { setStatus(value as GuestQuery['status']); setRoom(''); }}
+          options={[
+            { value: 'current', label: 'Đang ở' }, { value: 'upcoming', label: 'Sắp đến' },
+            { value: 'past', label: 'Đã trả phòng' }, { value: 'all', label: 'Mọi lượt ở' },
+          ]} />
+        <AppSelect className="w-full md:w-auto md:min-w-40" aria-label="Hạn giấy tờ" value={filter} onValueChange={setFilter}
+          triggerClassName={filter && 'border-primary/60 bg-primary/5 font-medium text-primary'}
+          options={[
+            { value: '', label: 'Mọi giấy tờ' }, { value: 'visa', label: 'Visa đến hạn' },
+            { value: 'registration', label: 'Đăng ký đến hạn' }, { value: 'expired', label: 'Đã hết hạn' },
+            { value: 'missing', label: 'Thiếu thông tin' },
+          ]} />
         <div className="col-span-2 flex min-w-0 gap-2 md:ml-auto">
           {sort.picker('min-w-0 flex-1 md:flex-none')}
           {view.toggle}

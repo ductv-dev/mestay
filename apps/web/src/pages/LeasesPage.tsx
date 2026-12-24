@@ -12,7 +12,7 @@ import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Panel, Pill, StatCard
 import { SyncStatus } from '@/components/common/sync-status';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { useUser } from '@/lib/auth';
 import { formatBillingPeriod, formatDate, formatVND } from '@/lib/format';
 import { PropertySelect } from '@/components/common/property-select';
@@ -79,14 +79,15 @@ export function LeasesPage() {
           </div>
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             <PropertySelect className="w-full min-w-0 sm:w-auto" value={propertyId} onChange={setPropertyId} properties={properties.data ?? []} />
-            <NativeSelect className="w-full sm:w-auto" aria-label="Lọc hợp đồng" value={filter} onChange={(event) => setFilter(event.target.value)}>
-              <NativeSelectOption value="current">Đang theo dõi</NativeSelectOption>
-              <NativeSelectOption value="late">Quá hạn từ 7 ngày ({overdue.length})</NativeSelectOption>
-              <NativeSelectOption value="due">Cần thu ({due.length})</NativeSelectOption>
-              <NativeSelectOption value="upcoming">Sắp đến kỳ ({upcoming.length})</NativeSelectOption>
-              <NativeSelectOption value="expiring">Sắp hết hạn ({expiring.length})</NativeSelectOption>
-              <NativeSelectOption value="all">Tất cả hợp đồng</NativeSelectOption>
-            </NativeSelect>
+            <AppSelect className="w-full sm:w-auto sm:min-w-48" aria-label="Lọc hợp đồng" value={filter} onValueChange={setFilter}
+              options={[
+                { value: 'current', label: 'Đang theo dõi' },
+                { value: 'late', label: `Quá hạn từ 7 ngày (${overdue.length})` },
+                { value: 'due', label: `Cần thu (${due.length})` },
+                { value: 'upcoming', label: `Sắp đến kỳ (${upcoming.length})` },
+                { value: 'expiring', label: `Sắp hết hạn (${expiring.length})` },
+                { value: 'all', label: 'Tất cả hợp đồng' },
+              ]} />
             <div className="relative col-span-2 sm:w-72">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input type="search" className="pl-8" placeholder="Phòng, tên người thuê, SĐT…" value={search} onChange={(event) => setSearch(event.target.value)} />

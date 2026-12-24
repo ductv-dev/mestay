@@ -43,7 +43,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { Textarea } from '@/components/ui/textarea';
 import { api, errorMessage } from '@/lib/api';
 import { formatDate, formatDateTime, formatVND } from '@/lib/format';
@@ -387,9 +387,8 @@ function RenewDialog({ tenant, onClose, onSaved }: { tenant: TenantDetail; onClo
             <MoneyInput value={amountText} onChange={setAmount} />
           </FormField>
           <FormField label="Hình thức">
-            <NativeSelect className="w-full" value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
-              {PAYMENT_METHODS.map((key) => <NativeSelectOption key={key} value={key}>{PAYMENT_LABELS[key]}</NativeSelectOption>)}
-            </NativeSelect>
+            <AppSelect className="w-full" value={method} onValueChange={(value) => setMethod(value as PaymentMethod)}
+              options={PAYMENT_METHODS.map((key) => ({ value: key, label: PAYMENT_LABELS[key] }))} />
           </FormField>
           <FormField label="Ngày thu">
             <Input type="date" required max={todayIso()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
@@ -511,12 +510,9 @@ function SupportDialog({ tenant, onClose }: { tenant: TenantDetail; onClose: () 
           </AlertDescription>
         </Alert>
         <FormField label="Tài khoản">
-          <NativeSelect className="w-full" required value={selected} disabled={!accounts.length} onChange={(e) => setUserId(e.target.value)}>
-            {!accounts.length && <NativeSelectOption value="">{directory.isLoading ? 'Đang tải…' : 'Không có tài khoản đang hoạt động'}</NativeSelectOption>}
-            {accounts.map((user) => (
-              <NativeSelectOption key={user.id} value={user.id}>{user.fullName} · {ROLE_LABELS[user.role]} · {user.email}</NativeSelectOption>
-            ))}
-          </NativeSelect>
+          <AppSelect className="w-full" required value={selected} disabled={!accounts.length} onValueChange={setUserId}
+            placeholder={directory.isLoading ? 'Đang tải…' : 'Không có tài khoản đang hoạt động'} searchPlaceholder="Tìm tên, email…"
+            options={accounts.map((user) => ({ value: user.id, label: `${user.fullName} · ${ROLE_LABELS[user.role]} · ${user.email}` }))} />
         </FormField>
         <FormField label="Lý do hỗ trợ">
           <Textarea rows={2} maxLength={500} required placeholder="Ví dụ: khách nhờ kiểm tra lịch phòng tòa A" value={reason}

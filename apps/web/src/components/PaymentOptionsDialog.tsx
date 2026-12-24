@@ -11,7 +11,7 @@ import { FormError, FormField } from '@/components/common/form';
 import { ErrorBlock, LoadingBlock } from '@/components/common/page';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { usePaymentOptions, useProperties, useSavePaymentOption } from '@/lib/queries';
 
 export function PaymentOptionsDialog({ propertyId, onClose }: { propertyId: string; onClose: () => void }) {
@@ -53,12 +53,9 @@ export function PaymentOptionsDialog({ propertyId, onClose }: { propertyId: stri
       </>}>
       {element}
       <FormField label="Tòa áp dụng">
-        <NativeSelect className="w-full" disabled={adding} value={current}
-          onChange={(event) => { setSelection(event.target.value); save.reset(); }}>
-          {properties.data?.map((property) => (
-            <NativeSelectOption key={property.id} value={property.id}>{property.name}</NativeSelectOption>
-          ))}
-        </NativeSelect>
+        <AppSelect className="w-full" disabled={adding} value={current} placeholder="Chọn tòa" searchPlaceholder="Tìm tòa…"
+          onValueChange={(value) => { setSelection(value); save.reset(); }}
+          options={(properties.data ?? []).map((property) => ({ value: property.id, label: property.name }))} />
       </FormField>
       {adding ? (
         <form id="payment-option" className="mt-4 space-y-4" onSubmit={(event) => {
@@ -75,9 +72,8 @@ export function PaymentOptionsDialog({ propertyId, onClose }: { propertyId: stri
           save.mutate(parsed.data, { onSuccess: () => { toggle(false); toast.success('Đã lưu phương thức thu tiền'); } });
         }}>
           <FormField label="Loại thanh toán">
-            <NativeSelect className="w-full" value={method} onChange={(event) => setMethod(event.target.value as PaymentMethod)}>
-              {PAYMENT_METHODS.map((key) => <NativeSelectOption key={key} value={key}>{PAYMENT_LABELS[key]}</NativeSelectOption>)}
-            </NativeSelect>
+            <AppSelect className="w-full" value={method} onValueChange={(value) => setMethod(value as PaymentMethod)}
+              options={PAYMENT_METHODS.map((key) => ({ value: key, label: PAYMENT_LABELS[key] }))} />
           </FormField>
           <FormField label="Tên hiển thị">
             <Input required name="label" placeholder={method === 'transfer' ? 'Ví dụ Vietcombank chủ nhà' : 'Tên để nhân viên chọn'} maxLength={60} />

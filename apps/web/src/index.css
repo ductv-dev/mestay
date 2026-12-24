@@ -182,12 +182,12 @@ body,
 }
 
 /* Chặn kích thước mặc định của fieldset và ô ngày giờ đẩy rộng cột trên điện thoại. */
-fieldset, [data-slot="field"], [data-slot="native-select-wrapper"] {
+fieldset, [data-slot="field"], [data-slot="app-select-wrapper"] {
   min-width: 0;
 }
 
 @media (max-width: 767px) {
-  [data-slot="input"], [data-slot="native-select"], [data-slot="textarea"] {
+  [data-slot="input"], [data-slot="app-select"], [data-slot="textarea"] {
     max-width: 100%;
     min-height: 46px;
     border-radius: 0.75rem;

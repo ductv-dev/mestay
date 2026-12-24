@@ -1,7 +1,7 @@
 import type { Booking, CalendarProperty } from '@mestay/shared';
 import { useState } from 'react';
 import { FormField } from '@/components/common/form';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 
 type CurrentRoom = Pick<Booking, 'propertyId' | 'propertyName' | 'roomId' | 'roomName'>;
 
@@ -39,27 +39,29 @@ export function RoomPicker({ picker, disabled, error, onChange }: {
   return (
     <div className="col-span-full grid min-w-0 grid-cols-1 gap-x-3 gap-y-4 min-[360px]:grid-cols-2">
       <FormField label="Tòa">
-        <NativeSelect className="w-full min-w-0" required value={propertyId} disabled={disabled || !available.length}
-          onChange={(event) => {
-            setPreferredId(event.target.value);
+        <AppSelect className="w-full" required value={propertyId} disabled={disabled || !available.length}
+          placeholder="Chọn tòa" searchPlaceholder="Tìm tòa…"
+          onValueChange={(value) => {
+            setPreferredId(value);
             onChange('');
-          }}>
-          <NativeSelectOption value="" disabled>Chọn tòa</NativeSelectOption>
-          {showCurrent && <NativeSelectOption value={propertyId} disabled>{property?.name ?? inactive?.propertyName}</NativeSelectOption>}
-          {available.map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.name}</NativeSelectOption>)}
-        </NativeSelect>
+          }}
+          options={[
+            ...(showCurrent ? [{ value: propertyId, label: property?.name ?? inactive?.propertyName ?? '', disabled: true }] : []),
+            ...available.map((p) => ({ value: p.id, label: p.name })),
+          ]} />
       </FormField>
       <FormField label="Phòng" error={error}>
-        <NativeSelect className="w-full min-w-0" required value={roomId}
+        <AppSelect className="w-full" required value={roomId}
           disabled={disabled || !property?.rooms.length || property.readOnly}
-          onChange={(event) => {
+          placeholder="Chọn phòng" searchPlaceholder="Tìm phòng…" aria-invalid={!!error || undefined}
+          onValueChange={(value) => {
             setPreferredId(propertyId);
-            onChange(event.target.value);
-          }}>
-          <NativeSelectOption value="">Chọn phòng</NativeSelectOption>
-          {inactive && <NativeSelectOption value={inactive.roomId} disabled>{inactive.roomName} (đã ngừng hoặc xóa)</NativeSelectOption>}
-          {property?.rooms.map((room) => <NativeSelectOption key={room.id} value={room.id}>{room.name}</NativeSelectOption>)}
-        </NativeSelect>
+            onChange(value);
+          }}
+          options={[
+            ...(inactive ? [{ value: inactive.roomId, label: `${inactive.roomName} (đã ngừng hoặc xóa)`, disabled: true }] : []),
+            ...(property?.rooms.map((room) => ({ value: room.id, label: room.name })) ?? []),
+          ]} />
       </FormField>
     </div>
   );

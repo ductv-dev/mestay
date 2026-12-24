@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { bookingPhase, calendarRange, dailyOccupancy, leaseNotice, type LeaseNotice } from '@/lib/calendar';
 import { formatDate, formatPercent, formatShortDate, isWeekend, weekday } from '@/lib/format';
 import { PropertySelect } from '@/components/common/property-select';
@@ -133,22 +133,20 @@ export function CalendarPage() {
           </Button>
         </div>
         <PropertySelect
-          className="flex-1 md:max-w-72 [&>select]:bg-card [&>select]:h-11"
+          className="flex-1 md:max-w-72"
+          triggerClassName="h-11 bg-card"
           value={propertyId}
           onChange={setPropertyId}
           properties={properties.filter((property) => property.isActive)}
         />
-        <NativeSelect
-          className="shrink-0 [&>select]:bg-card [&>select]:h-11"
-          value={days}
-          onChange={(e) => setDays(Number(e.target.value))}
+        <AppSelect
+          className="shrink-0"
+          triggerClassName="h-11 bg-card"
+          value={String(days)}
+          onValueChange={(value) => setDays(Number(value))}
           aria-label="Số ngày"
-        >
-          <NativeSelectOption value={7}>7 ngày</NativeSelectOption>
-          <NativeSelectOption value={14}>14 ngày</NativeSelectOption>
-          <NativeSelectOption value={21}>21 ngày</NativeSelectOption>
-          <NativeSelectOption value={31}>31 ngày</NativeSelectOption>
-        </NativeSelect>
+          options={[7, 14, 21, 31].map((n) => ({ value: String(n), label: `${n} ngày` }))}
+        />
       </div>
 
       {!error && notices.size > 0 && (

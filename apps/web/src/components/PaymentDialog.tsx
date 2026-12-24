@@ -12,7 +12,7 @@ import { ErrorBlock } from '@/components/common/page';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { formatBillingPeriod, formatDateTime, formatVND } from '@/lib/format';
 import { usePaymentOptions, useSaveLease } from '@/lib/queries';
 
@@ -149,11 +149,9 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
         )}
         {refundDue && <div className="space-y-3 rounded-xl border p-3">
           <FormField label="Hoàn bằng">
-            <NativeSelect className="w-full" value={refund.method}
-              onChange={(event) => setRefund({ ...refund, method: event.target.value as LeaseRefund['method'] })}>
-              <NativeSelectOption value="cash">{PAYMENT_LABELS.cash}</NativeSelectOption>
-              <NativeSelectOption value="transfer">{PAYMENT_LABELS.transfer}</NativeSelectOption>
-            </NativeSelect>
+            <AppSelect className="w-full" value={refund.method}
+              onValueChange={(value) => setRefund({ ...refund, method: value as LeaseRefund['method'] })}
+              options={[{ value: 'cash', label: PAYMENT_LABELS.cash }, { value: 'transfer', label: PAYMENT_LABELS.transfer }]} />
           </FormField>
           <FormField label={refund.method === 'transfer' ? 'Mã giao dịch chuyển khoản' : 'Ghi chú'}
             hint="Dùng để đối soát, chỉ hiển thị nội bộ.">
@@ -172,15 +170,12 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
                   onClick={() => { setLines(lines.filter((_, position) => position !== index)); setAction(undefined); }}><Trash2 /></Button>}
               </div>
               <FormField label="Phương thức thanh toán">
-                <NativeSelect className="w-full" required value={line.choice}
-                  onChange={(event) => update(index, { choice: event.target.value })}>
-                  <NativeSelectOption value="">Chọn phương thức</NativeSelectOption>
-                  {PAYMENT_METHODS.filter((key) => key !== 'transfer').map((key) =>
-                    <NativeSelectOption key={key} value={key}>{PAYMENT_LABELS[key]}</NativeSelectOption>)}
-                  {active.map((item) => <NativeSelectOption key={item.id} value={item.id}>
-                    {PAYMENT_LABELS[item.method]} · {item.label}
-                  </NativeSelectOption>)}
-                </NativeSelect>
+                <AppSelect className="w-full" required value={line.choice} placeholder="Chọn phương thức" searchPlaceholder="Tìm phương thức…"
+                  onValueChange={(choice) => update(index, { choice })}
+                  options={[
+                    ...PAYMENT_METHODS.filter((key) => key !== 'transfer').map((key) => ({ value: key, label: PAYMENT_LABELS[key] })),
+                    ...active.map((item) => ({ value: item.id, label: `${PAYMENT_LABELS[item.method]} · ${item.label}` })),
+                  ]} />
               </FormField>
               {option?.account && <p className="wrap-anywhere rounded-lg bg-muted p-2 text-sm">
                 {option.account.bank} · <b>{option.account.number}</b><br />{option.account.beneficiary}
@@ -221,12 +216,13 @@ export function PaymentDialog({ lease, period, onClose, onSaved }: {
           {advance && difference > 0 && <FormError message="Vượt tiền phòng còn lại của kỳ này" />}
           {!advance && difference > 0 && <>
             <FormField label={`Dư ${formatVND(difference)}`}>
-              <NativeSelect className="w-full" value={surplus ?? ''} onChange={(event) => setAction(event.target.value as SurplusAction)}>
-                <NativeSelectOption value="" disabled>Chọn cách xử lý tiền dư</NativeSelectOption>
-                {difference <= MAX_RETAINED && <NativeSelectOption value="accept">Chấp nhận chênh lệch</NativeSelectOption>}
-                <NativeSelectOption value="return">Trả lại bằng tiền mặt</NativeSelectOption>
-                {canForward && <NativeSelectOption value="carry">Trừ vào kỳ sau</NativeSelectOption>}
-              </NativeSelect>
+              <AppSelect className="w-full" value={surplus ?? ''} placeholder="Chọn cách xử lý tiền dư"
+                onValueChange={(value) => setAction(value as SurplusAction)}
+                options={[
+                  ...(difference <= MAX_RETAINED ? [{ value: 'accept', label: 'Chấp nhận chênh lệch' }] : []),
+                  { value: 'return', label: 'Trả lại bằng tiền mặt' },
+                  ...(canForward ? [{ value: 'carry', label: 'Trừ vào kỳ sau' }] : []),
+                ]} />
             </FormField>
             {!canForward && <p>{base.next ? 'Kỳ sau đã thu tiền.' : 'Cần gia hạn để có kỳ tiếp theo.'}</p>}
             {surplus === 'carry' && base.next && <p>

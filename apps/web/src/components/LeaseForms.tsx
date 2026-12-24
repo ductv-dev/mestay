@@ -14,7 +14,7 @@ import { FormError, FormField, MoneyInput, moneyText, moneyValue } from '@/compo
 import { RoomPicker, useRoomPicker } from '@/components/common/room-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { Textarea } from '@/components/ui/textarea';
 import { errorMessage } from '@/lib/api';
 import { useFormChanged } from '@/lib/form-changes';
@@ -102,11 +102,9 @@ function PriceFields({ prices, onChange, monthly = false, period }: {
       {field('electricityRate', 'Giá điện / kWh')}
       {field('waterRate', prices.waterPerPerson ? 'Nước / người' : 'Nước / phòng')}
       <FormField label="Cách tính nước">
-        <NativeSelect className="w-full" value={prices.waterPerPerson ? 'person' : 'room'}
-          onChange={(event) => onChange({ ...prices, waterPerPerson: event.target.value === 'person' })}>
-          <NativeSelectOption value="room">Theo phòng</NativeSelectOption>
-          <NativeSelectOption value="person">Theo người</NativeSelectOption>
-        </NativeSelect>
+        <AppSelect className="w-full" value={prices.waterPerPerson ? 'person' : 'room'}
+          onValueChange={(value) => onChange({ ...prices, waterPerPerson: value === 'person' })}
+          options={[{ value: 'room', label: 'Theo phòng' }, { value: 'person', label: 'Theo người' }]} />
       </FormField>
       {field('serviceFee', 'Phí dịch vụ')}
       </>}
@@ -379,12 +377,8 @@ export function AdvanceEditor({ lease, onClose }: { lease: LeaseDetail; onClose:
       disabled={!from || !deposit} body={{ action: 'advance', version: base.version, from, deposit: moneyValue(deposit) ?? 0 }}>
       <p className="text-sm">Dùng cho hợp đồng cũ đã nhận tiền bên ngoài MeStay. Các hóa đơn đã lập được giữ nguyên.</p>
       <FormField label="Kỳ đã thu tiền phòng bên ngoài">
-        <NativeSelect className="w-full" required value={from} onChange={(event) => setFrom(event.target.value)}>
-          <NativeSelectOption value="">Chọn kỳ</NativeSelectOption>
-          {eligible.map((period) => <NativeSelectOption key={period.start} value={period.start}>
-            {formatBillingPeriod(period.start, period.end)}
-          </NativeSelectOption>)}
-        </NativeSelect>
+        <AppSelect className="w-full" required value={from} onValueChange={setFrom} placeholder="Chọn kỳ" searchPlaceholder="Tìm kỳ…"
+          options={eligible.map((period) => ({ value: period.start, label: formatBillingPeriod(period.start, period.end) }))} />
       </FormField>
       <FormField label="Tiền cọc đang giữ">
         <MoneyInput required value={deposit} onChange={setDeposit} />
@@ -420,11 +414,9 @@ export function EarlyCheckoutEditor({ lease, onClose, onBill }: {
   const canBill = valid && leaseDueDate({ start: period.start, end }) <= today && period.startMeter !== null;
   const option = (field: keyof CheckoutFees, label: string, amount: number) => (
     <FormField label={label} hint={formatVND(amount)}>
-      <NativeSelect className="w-full" value={fees[field]}
-        onChange={(event) => setFees({ ...fees, [field]: event.target.value })}>
-        <NativeSelectOption value="daily">Theo ngày ({days}/30)</NativeSelectOption>
-        <NativeSelectOption value="full">Đủ tháng</NativeSelectOption>
-      </NativeSelect>
+      <AppSelect className="w-full" value={fees[field]}
+        onValueChange={(value) => setFees({ ...fees, [field]: value as CheckoutFees[typeof field] })}
+        options={[{ value: 'daily', label: `Theo ngày (${days}/30)` }, { value: 'full', label: 'Đủ tháng' }]} />
     </FormField>
   );
   return (
@@ -433,11 +425,8 @@ export function EarlyCheckoutEditor({ lease, onClose, onBill }: {
       onSaved={canBill ? () => onBill(period.start) : undefined}
       body={{ action: 'shorten', version: base.version, checkOut: end, fees: partial ? fees : undefined }}>
       <FormField label="Kỳ trả phòng">
-        <NativeSelect className="w-full" value={start} onChange={(event) => { setStart(event.target.value); setDays(''); }}>
-          {eligible.map((item) => <NativeSelectOption key={item.start} value={item.start}>
-            {formatBillingPeriod(item.start, item.end)}
-          </NativeSelectOption>)}
-        </NativeSelect>
+        <AppSelect className="w-full" value={start ?? ''} onValueChange={(value) => { setStart(value); setDays(''); }} searchPlaceholder="Tìm kỳ…"
+          options={eligible.map((item) => ({ value: item.start, label: formatBillingPeriod(item.start, item.end) }))} />
       </FormField>
       <div className="grid gap-3 sm:grid-cols-2">
         <FormField label="Số ngày ở trong kỳ" hint={`Từ 1 đến ${max} ngày, không tính ngày trả phòng.`}>

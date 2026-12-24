@@ -59,7 +59,7 @@ Service worker chỉ đăng ký trong bản build. Chạy `pnpm turbo run build 
 - Form tự quản lý state bằng `useState` (chưa dùng thư viện form). Lỗi trả về từ API có `issues[].path` để hiện dưới từng ô.
 - Với thao tác ghi, `useActionMutation` chặn bấm lặp trong cùng một thao tác. Truyền `isPending` vào `ActionButton.loading` và `AppDialog.busy` để khóa nút và biểu mẫu khi gửi. Biểu mẫu sửa dùng `useFormChanged` hoặc so sánh `formSnapshot` với phiên bản gốc khi có đồng bộ nền.
 - Tiền hiển thị bằng `formatVND`, nhập bằng `MoneyInput` (`moneyValue`/`moneyText` để đổi qua lại số). Ngày hiển thị bằng `formatDate` (`dd/MM/yyyy`).
-- Chọn từ danh sách dùng `NativeSelect` (menu chọn gốc của điện thoại dễ bấm hơn). Hỏi xác nhận dùng `useConfirm`, không dùng `window.confirm/prompt`.
+- Chọn từ danh sách dùng `AppSelect` (`components/common/app-select.tsx`, Radix Select). Danh sách từ 9 mục trở lên tự có ô tìm kiếm không dấu (`matchesSearch` trong `lib/search.ts`, phím ↑/↓/Enter); chọn tòa dùng `PropertySelect`. Không dùng thẻ `<select>` gốc. Hỏi xác nhận dùng `useConfirm`, không dùng `window.confirm/prompt`.
 - Mọi màn hình phải dùng được trên điện thoại (khoảng 375px): kiểm tra bằng chế độ mobile của trình duyệt trước khi báo xong.
 - Import theo alias `@/` (trỏ tới `apps/web/src`).
 - Style bằng Tailwind và biến màu của shadcn (`bg-primary`, `text-muted-foreground`…); gộp class bằng `cn()` trong `@/lib/utils`.

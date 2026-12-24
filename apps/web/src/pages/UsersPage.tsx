@@ -14,7 +14,7 @@ import { ErrorBlock, LoadingBlock, PageHeader, Panel, Pill } from '@/components/
 import { ActionButton } from '@/components/common/action-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
 import { useFormChanged } from '@/lib/form-changes';
@@ -201,11 +201,8 @@ export function UserDialog({ employee, onClose, properties, tenant, lastOwner }:
           </FormField>
         )}
         <FormField label="Vai trò">
-          <NativeSelect value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as TenantRole })}>
-            {TENANT_ROLES.filter((r) => tenant || !employee || r !== 'owner').map((r) => (
-              <NativeSelectOption key={r} value={r}>{ROLE_LABELS[r]}</NativeSelectOption>
-            ))}
-          </NativeSelect>
+          <AppSelect className="w-full sm:w-60" value={form.role} onValueChange={(role) => setForm({ ...form, role: role as TenantRole })}
+            options={TENANT_ROLES.filter((r) => tenant || !employee || r !== 'owner').map((r) => ({ value: r, label: ROLE_LABELS[r] }))} />
         </FormField>
         {form.role === 'owner' && <p className="text-sm text-muted-foreground">Chủ đầu tư có toàn quyền trên mọi tòa của khách hàng này.</p>}
         {lastOwner && form.role !== 'owner' && (
@@ -224,16 +221,14 @@ export function UserDialog({ employee, onClose, properties, tenant, lastOwner }:
               {properties.map((p) => (
                 <div key={p.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                   <label htmlFor={`grant-${p.id}`} className="min-w-0 wrap-anywhere">{p.name}</label>
-                  <NativeSelect
+                  <AppSelect
                     id={`grant-${p.id}`}
                     className="w-36 shrink-0"
+                    triggerClassName="w-36"
                     value={form.propertyIds.includes(p.id) ? 'edit' : form.viewPropertyIds.includes(p.id) ? 'view' : ''}
-                    onChange={(e) => setAccess(p.id, e.target.value as '' | PropertyAccess)}
-                  >
-                    <NativeSelectOption value="">Không</NativeSelectOption>
-                    <NativeSelectOption value="edit">Vận hành</NativeSelectOption>
-                    <NativeSelectOption value="view">Chỉ xem</NativeSelectOption>
-                  </NativeSelect>
+                    onValueChange={(value) => setAccess(p.id, value as '' | PropertyAccess)}
+                    options={[{ value: '', label: 'Không' }, { value: 'edit', label: 'Vận hành' }, { value: 'view', label: 'Chỉ xem' }]}
+                  />
                 </div>
               ))}
             </div>

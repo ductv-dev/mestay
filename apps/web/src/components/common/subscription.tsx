@@ -9,7 +9,7 @@ import { useId } from 'react';
 import { FormField } from '@/components/common/form';
 import { Pill } from '@/components/common/page';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { useUser } from '@/lib/auth';
 import { formatDate, formatNumber, formatVND } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -154,15 +154,12 @@ export function PlanSelect({ plans, value, currentPlanId, onChange }: {
   const selected = plans.find((plan) => plan.id === value);
   return (
     <FormField label="Gói dịch vụ" hint={selected ? planLimitsText(selected) : undefined}>
-      <NativeSelect className="w-full" required value={value}
-        onChange={(e) => { const plan = plans.find((item) => item.id === e.target.value); if (plan) onChange(plan); }}>
-        {!selected && <NativeSelectOption value="">Chọn gói</NativeSelectOption>}
-        {options.map((plan) => (
-          <NativeSelectOption key={plan.id} value={plan.id}>
-            {plan.name} · {formatVND(plan.priceMonthly)}/tháng{plan.isActive ? '' : ' (ngừng bán)'}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+      <AppSelect className="w-full" required value={selected ? value : ''} placeholder="Chọn gói"
+        onValueChange={(id) => { const plan = plans.find((item) => item.id === id); if (plan) onChange(plan); }}
+        options={options.map((plan) => ({
+          value: plan.id,
+          label: `${plan.name} · ${formatVND(plan.priceMonthly)}/tháng${plan.isActive ? '' : ' (ngừng bán)'}`,
+        }))} />
     </FormField>
   );
 }

@@ -7,7 +7,7 @@ import { Link, useParams } from 'react-router';
 import { DeleteRoom } from '@/components/DeleteRoom';
 import { RoomEditDialog } from '@/components/RoomEditDialog';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { ChannelBadge } from '@/components/common/channel-badge';
 import { ChannelIcon } from '@/components/common/channel-icon';
 import { DataTable, EmptyState, ErrorBlock, InfoList, LoadingBlock, PageHeader, Panel, PanelHeader, Pill } from '@/components/common/page';
@@ -202,13 +202,8 @@ export function RoomDetailPage() {
               {canEdit && (
                 <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-2 border-b border-border px-4 py-3">
                   <FormField label="Kênh" className="w-40">
-                    <NativeSelect disabled={roomBusy} value={feedChannelId} onChange={(e) => setForm({ ...form, channelId: e.target.value })}>
-                      {otaChannels.map((c) => (
-                        <NativeSelectOption key={c.id} value={c.id}>
-                          {c.name}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
+                    <AppSelect className="w-full sm:w-48" disabled={roomBusy} value={feedChannelId} onValueChange={(channelId) => setForm({ ...form, channelId })}
+                      options={otaChannels.map((c) => ({ value: c.id, label: c.name }))} />
                   </FormField>
                   <FormField label="Link iCal (.ics)" className="min-w-64 flex-1">
                     <Input disabled={roomBusy} type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://…" required />

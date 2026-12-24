@@ -5,7 +5,7 @@ import { AppDialog } from '@/components/common/app-dialog';
 import { EmptyState, ErrorBlock, LoadingBlock, Pill } from '@/components/common/page';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { formatBillingPeriod, formatDate, formatDateTime, formatVND } from '@/lib/format';
 import { useLeasePayments, useProperties } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
@@ -42,15 +42,14 @@ export function LeasePayments({ propertyId, onClose }: { propertyId: string; onC
       onClose={onClose} footer={<Button variant="outline" onClick={onClose}>Đóng</Button>}>
       <div className="grid grid-cols-2 gap-2">
         <Input type="month" aria-label="Tháng thu" value={month} onChange={(event) => event.target.value && setMonth(event.target.value)} />
-        <NativeSelect className="w-full min-w-0" aria-label="Tòa đối soát" value={property} onChange={(event) => setProperty(event.target.value)}>
-          <NativeSelectOption value="">Tất cả tòa</NativeSelectOption>
-          {properties.data?.map((item) => <NativeSelectOption key={item.id} value={item.id}>{item.name}</NativeSelectOption>)}
-        </NativeSelect>
-        <NativeSelect className="col-span-2 w-full" aria-label="Phương thức thu" value={method} onChange={(event) => setMethod(event.target.value)}>
-          <NativeSelectOption value="">Mọi phương thức</NativeSelectOption>
-          {PAYMENT_METHODS.map((key) => <NativeSelectOption key={key} value={key}>{PAYMENT_LABELS[key]}</NativeSelectOption>)}
-          <NativeSelectOption value="unknown">Chưa có phương thức</NativeSelectOption>
-        </NativeSelect>
+        <AppSelect className="w-full" aria-label="Tòa đối soát" value={property} onValueChange={setProperty} searchPlaceholder="Tìm tòa…"
+          options={[{ value: '', label: 'Tất cả tòa' }, ...(properties.data ?? []).map((item) => ({ value: item.id, label: item.name }))]} />
+        <AppSelect className="col-span-2 w-full" aria-label="Phương thức thu" value={method} onValueChange={setMethod}
+          options={[
+            { value: '', label: 'Mọi phương thức' },
+            ...PAYMENT_METHODS.map((key) => ({ value: key, label: PAYMENT_LABELS[key] })),
+            { value: 'unknown', label: 'Chưa có phương thức' },
+          ]} />
         {sort.picker('col-span-2 w-full')}
         <Input className="col-span-2" type="search" placeholder="Giao dịch, tài khoản, hóa đơn, phòng, khách…"
           value={search} onChange={(event) => setSearch(event.target.value)} />

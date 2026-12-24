@@ -11,7 +11,7 @@ import { Plus } from 'lucide-react';
 import { ChannelIcon } from '@/components/common/channel-icon';
 import { useState, type FormEvent } from 'react';
 import { Input } from '@/components/ui/input';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { AppSelect } from '@/components/common/app-select';
 import { DataTable, ErrorBlock, LoadingBlock, PageHeader, Panel, PanelHeader, Pill, Spinner } from '@/components/common/page';
 import { FormError, FormField } from '@/components/common/form';
 import { ActionButton } from '@/components/common/action-button';
@@ -209,13 +209,11 @@ export function AdminChannelsPage() {
                 <FormField label="Biểu tượng" htmlFor="channel-icon">
                   <div className="flex min-w-0 items-center gap-2">
                     <ChannelIcon channel={form} size={22} />
-                    <NativeSelect id="channel-icon" className="min-w-0 flex-1" value={form.iconKey} onChange={(e) => setForm({ ...form, iconKey: e.target.value as ChannelIconKey })}>
-                      {CHANNEL_ICON_KEYS.map((k) => (
-                        <NativeSelectOption key={k} value={k}>
-                          {ICON_LABELS[k]}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
+                    <AppSelect id="channel-icon" className="min-w-0 flex-1" value={form.iconKey} searchPlaceholder="Tìm biểu tượng…"
+                      onValueChange={(iconKey) => setForm({ ...form, iconKey: iconKey as ChannelIconKey })}
+                      options={CHANNEL_ICON_KEYS.map((k) => ({
+                        value: k, label: ICON_LABELS[k], icon: <ChannelIcon channel={{ ...form, iconKey: k }} size={16} />,
+                      }))} />
                   </div>
                 </FormField>
                 <FormField label="Màu">
