@@ -256,6 +256,7 @@ Trang **Tìm phòng trống** (mở từ menu, nút trên Tổng quan và Lịch
 - Nhập số khách thì ẩn phòng có sức chứa nhỏ hơn; phòng chưa nhập sức chứa vẫn hiện. Giá hiện theo giá gốc của phòng × số đêm, chỉ để tham khảo.
 - **Đặt** mở biểu mẫu thuê ngày với phòng và ngày đã chọn. Từ 28 đêm trở lên thì hỏi thuê ngày hay thuê tháng; quá 365 đêm thì mở thẳng hợp đồng thuê tháng. Tòa chỉ xem không có nút đặt.
 - **Sao chép danh sách** (hoặc **Chia sẻ** trên điện thoại) tạo tin nhắn liệt kê phòng trống theo tòa, kèm sức chứa và giá, để gửi khách.
+- Mở được với ngày đến và tòa điền sẵn qua `?checkIn=YYYY-MM-DD&propertyId=…` (ngày đã qua hoặc tòa không được xem thì bỏ qua).
 
 ### Booking kéo về từ iCal (khi bật đồng bộ)
 - Có `externalUid` → `imported = true`.
@@ -280,7 +281,9 @@ Ba lớp:
 - **ADR** = doanh thu / đêm đã bán (làm tròn).
 - Booking OTA nhập tay phải nhập số tiền chủ thực nhận thì mới được tính. Chưa tự trừ hoa hồng OTA (`tenant_channels.commission_rate` để dành).
 - Tổng quan hôm nay tính khách đến (`checkIn = hôm nay`) và khách đi (`checkOut = hôm nay`) cho cả lượt thuê ngày và tháng chưa xóa. Chỉ số phòng có khách (`checkIn ≤ hôm nay < checkOut`) chỉ tính phòng và tòa đang hoạt động. Hiển thị thêm nhắc hạn, hợp đồng cần thu và booking chưa khóa lịch trên kênh khác.
-- **Xem theo tòa**: khi xem tất cả và có từ hai tòa trở lên, Tổng quan có bảng **Theo tòa** (phòng có khách, khách đến/đi hôm nay, doanh thu và công suất tháng này, hợp đồng cần thu). Trang Tòa & phòng hiện phòng có khách và doanh thu tháng của từng tòa; trang chi tiết tòa có số liệu nhanh và lối tắt sang Lịch, Booking, Thuê tháng, Khách lưu trú, Báo cáo của tòa đó.
+- **Kết quả kinh doanh** trên Tổng quan xem theo kỳ: Tháng này, Tháng trước, 7 ngày qua, 30 ngày qua (không tính hôm nay), 30 ngày tới (từ hôm nay) hoặc khoảng tùy chọn tối đa 400 ngày. Kỳ trọn tháng so với tháng liền trước; kỳ khác so với cùng số ngày ngay trước đó. Bốn chỉ số (doanh thu, công suất, giá trung bình một đêm, đêm đã bán) hiện mức thay đổi so với kỳ trước, công suất tính bằng điểm phần trăm; kỳ trước bằng 0 thì không so. Doanh thu của kỳ có ngày tương lai gồm cả các đêm đã đặt trước. Kèm biểu đồ doanh thu theo ngày (kỳ trước nét đứt, ghép theo thứ tự ngày), doanh thu theo kênh và theo tòa.
+- **Kín phòng 4 tuần tới** trên Tổng quan: 28 ngày từ hôm nay, xếp theo tuần, màu theo công suất (cách tính như hàng Kín phòng của Lịch phòng), số trong ô là phòng còn trống (không có khách, không bị khóa). Bấm một ngày mở Tìm phòng trống cho đêm đó (`/availability?checkIn=…&propertyId=…`).
+- **Xem theo tòa**: khi xem tất cả và có từ hai tòa trở lên, Tổng quan có bảng **Theo tòa** của kỳ đang xem (công suất, doanh thu và tỉ trọng, kèm phòng có khách hôm nay và hợp đồng cần thu). Trang Tòa & phòng hiện phòng có khách và doanh thu tháng của từng tòa; trang chi tiết tòa có số liệu nhanh và lối tắt sang Lịch, Booking, Thuê tháng, Khách lưu trú, Báo cáo của tòa đó.
 
 ## Đăng nhập và bảo mật
 

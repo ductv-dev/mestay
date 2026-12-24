@@ -260,9 +260,11 @@ export const useDeletedBookings = () =>
     queryFn: () => api<DeletedBooking[]>('/bookings/deleted', { query: { limit: 200 } }),
   });
 
-export const useRevenue = (from: string, to: string, propertyId?: string) =>
+/** `keepPrevious`: giữ số liệu kỳ cũ (làm mờ) trong lúc tải kỳ mới. */
+export const useRevenue = (from: string, to: string, propertyId?: string, keepPrevious = false) =>
   useQuery({
     staleTime: 2 * 60_000,
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
     queryKey: [...keys.reports, 'revenue', from, to, propertyId ?? ''],
     queryFn: () => api<RevenueReport>('/reports/revenue', { query: { from, to, propertyId } }),
   });

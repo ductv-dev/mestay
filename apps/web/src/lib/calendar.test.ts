@@ -31,11 +31,11 @@ describe('dailyOccupancy', () => {
     ['103', [{ kind: 'block' as const, checkIn: '2026-12-30', checkOut: '2027-01-03' }]],
   ]);
 
-  it('tính cả thuê ngày và tháng, bỏ đêm trả phòng và không tính lịch khóa là khách', () => {
+  it('tính cả thuê ngày và tháng, bỏ đêm trả phòng; lịch khóa không là khách cũng không còn trống', () => {
     expect(dailyOccupancy(dates, ['101', '102', '103', '104'], byRoom)).toEqual([
-      { date: '2026-12-31', occupied: 1, total: 4, rate: 0.25 },
-      { date: '2027-01-01', occupied: 2, total: 4, rate: 0.5 },
-      { date: '2027-01-02', occupied: 1, total: 4, rate: 0.25 },
+      { date: '2026-12-31', occupied: 1, free: 2, total: 4, rate: 0.25 },
+      { date: '2027-01-01', occupied: 2, free: 1, total: 4, rate: 0.5 },
+      { date: '2027-01-02', occupied: 1, free: 2, total: 4, rate: 0.25 },
     ]);
   });
 

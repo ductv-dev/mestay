@@ -4,6 +4,7 @@ import {
 } from '@mestay/shared';
 import { Copy, Share2 } from 'lucide-react';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { BookingDialog, type BookingDefaults } from '@/components/BookingDialog';
 import { LeaseEditor } from '@/components/LeaseForms';
@@ -29,10 +30,18 @@ type Stay = BookingDefaults & { roomName: string; checkIn: string; checkOut: str
 export function AvailabilityPage() {
   const today = useTodayIso();
   const { data: allProperties = [] } = useProperties();
-  const [checkIn, setCheckIn] = useState(today);
-  const [checkOut, setCheckOut] = useState(() => addDays(today, 1));
+  // Mở từ lịch kín phòng ở Tổng quan: ?checkIn=YYYY-MM-DD&propertyId=…
+  const [params] = useSearchParams();
+  const [initialCheckIn] = useState(() => {
+    const value = params.get('checkIn');
+    return value && isValidIsoDate(value) && value >= today ? value : today;
+  });
+  const [checkIn, setCheckIn] = useState(initialCheckIn);
+  const [checkOut, setCheckOut] = useState(() => addDays(initialCheckIn, 1));
   const [guestInput, setGuestInput] = useState('');
-  const [propertyId, setPropertyId] = useState('');
+  const [chosenProperty, setPropertyId] = useState(() => params.get('propertyId') ?? '');
+  // Bỏ tòa trên đường dẫn nếu không thuộc danh sách được xem.
+  const propertyId = allProperties.some((p) => p.id === chosenProperty) ? chosenProperty : '';
   const [choice, setChoice] = useState<Stay | null>(null);
   const [booking, setBooking] = useState<Stay | null>(null);
   const [lease, setLease] = useState<Stay | null>(null);
@@ -80,7 +89,7 @@ export function AvailabilityPage() {
           </FormField>
           {allProperties.length > 1 && (
             <FormField label="Tòa" htmlFor="availability-property">
-              <PropertySelect id="availability-property" className="w-full [&>select]:max-md:h-11" value={propertyId}
+              <PropertySelect id="availability-property" className="w-full" triggerClassName="max-md:h-11" value={propertyId}
                 onChange={setPropertyId} properties={allProperties.filter((p) => p.isActive)} />
             </FormField>
           )}

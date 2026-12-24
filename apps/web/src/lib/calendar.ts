@@ -15,13 +15,15 @@ type Stay = Pick<CalendarBooking, 'kind' | 'checkIn' | 'checkOut'>;
 export function dailyOccupancy(dates: string[], roomIds: string[], byRoom: ReadonlyMap<string, Stay[]>) {
   const total = roomIds.length;
   return dates.map((date) => {
+    // `free`: phòng không có khách cũng không bị khóa, nhận khách được đêm đó.
     let occupied = 0;
+    let free = 0;
     for (const id of roomIds) {
-      if (byRoom.get(id)?.some((stay) => stay.kind !== 'block' && stay.checkIn <= date && date < stay.checkOut)) {
-        occupied++;
-      }
+      const stays = byRoom.get(id)?.filter((stay) => stay.checkIn <= date && date < stay.checkOut) ?? [];
+      if (stays.some((stay) => stay.kind !== 'block')) occupied++;
+      if (!stays.length) free++;
     }
-    return { date, occupied, total, rate: total ? occupied / total : 0 };
+    return { date, occupied, free, total, rate: total ? occupied / total : 0 };
   });
 }
 
