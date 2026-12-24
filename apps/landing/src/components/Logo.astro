@@ -3,11 +3,13 @@ import Mark from './Mark.astro';
 
 interface Props {
   class?: string;
+  /** Logo ráp lại khi mở trang (chỉ logo trên thanh đầu trang). */
+  intro?: boolean;
 }
-const { class: className = '' } = Astro.props;
+const { class: className = '', intro = false } = Astro.props;
 ---
 
 <a href="/" class={`flex items-center gap-2.5 ${className}`} aria-label="MeStay - trang chủ">
-  <Mark class="h-[22px] w-auto text-brand-700" accent="var(--color-dusty-500)" />
+  <Mark class="h-[22px] w-auto overflow-visible text-brand-700" accent="var(--color-dusty-500)" intro={intro} />
   <span class="text-lg font-semibold tracking-tight">MeStay</span>
 </a>

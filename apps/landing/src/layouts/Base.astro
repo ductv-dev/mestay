@@ -69,6 +69,13 @@ const jsonLd = {
     <title>{pageTitle}</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="theme-color" content="#153b68" />
+    <script is:inline>
+      // Logo chỉ ráp lại ở trang đầu tiên mở trong phiên, chuyển trang không chạy lại.
+      try {
+        if (sessionStorage.getItem('mestay.intro') === '1') document.documentElement.classList.add('intro-seen');
+        sessionStorage.setItem('mestay.intro', '1');
+      } catch (e) {}
+    </script>
     {noindex ? <meta name="robots" content="noindex" /> : (
       <>
         <meta name="description" content={description} />

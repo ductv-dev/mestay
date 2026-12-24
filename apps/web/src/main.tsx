@@ -9,6 +9,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { accessScope, AuthProvider, useAuth } from '@/lib/auth';
 import { createQueryClient } from '@/lib/query-client';
+import { markAppStarted } from '@/lib/splash';
 import { AdminOverviewPage } from '@/pages/AdminOverviewPage';
 import { AdminPlansPage } from '@/pages/AdminPlansPage';
 import { AdminTenantDetailPage } from '@/pages/AdminTenantDetailPage';
@@ -127,3 +128,4 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+markAppStarted();

@@ -48,8 +48,54 @@ body {
   @apply bg-white text-slate-900 antialiased;
 }
 
+/* Logo ráp lại khi mở trang: ba viên booking bay từ ba phía về chỗ. */
+.mark-intro path {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.mark-intro .mark-a {
+  animation: mark-a 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+.mark-intro .mark-b {
+  animation: mark-b 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.19s both;
+}
+.mark-intro .mark-c {
+  animation: mark-c 0.9s cubic-bezier(0.2, 0.9, 0.25, 1) 0.34s both;
+}
+@keyframes mark-a {
+  from {
+    opacity: 0;
+    transform: translate(-48px, -36px) rotate(-26deg);
+  }
+}
+@keyframes mark-b {
+  from {
+    opacity: 0;
+    transform: translate(8px, 56px) rotate(14deg);
+  }
+}
+@keyframes mark-c {
+  0% {
+    opacity: 0;
+    transform: translate(56px, -14px) scale(0.55);
+  }
+  72% {
+    opacity: 1;
+    transform: translate(-2px, 1px) scale(1.04);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+}
+
+.intro-seen .mark-intro path {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark-intro path {
+    animation: none;
   }
 }

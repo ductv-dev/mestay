@@ -82,6 +82,12 @@ API chính thức (Booking Connectivity Partner, Agoda YCS, Airbnb) cần đăng
 - Màu: navy `#153b68` (trùng màu chủ đạo của app), kem `#f6efd8`, xanh xám cho thanh cuối. Landing dùng thêm nền kem (màu `cream-*`, `dusty-*` trong `global.css`).
 - Nguồn là `favicon.svg` (giống nhau ở `apps/web/public` và `apps/landing/public`). Trên landing, logo không nền là `components/Mark.astro`, dùng cả làm họa tiết. Các PNG (`apple-touch-icon`, `icon-192`, `icon-512`, `icon-maskable`, `mestay-logo`, `mestay-share`) và ảnh chụp `lich-phong.png` vẽ từ cùng hình này: đổi logo thì làm lại cả bộ.
 
+### 2026-12-24: Màn chào khi mở app, landing chỉ ráp logo tại chỗ
+- App có màn chào navy viết thẳng trong `apps/web/index.html` (HTML và CSS thuần) để hiện ngay, che lúc tải JS và kiểm tra đăng nhập. Ba viên của logo bay từ ba phía về chỗ, như booking từ các kênh được gom về một lịch, rồi hiện chữ MeStay.
+- Hiệu ứng đầy đủ (khoảng 1,3 giây) chỉ chạy lần đầu trong phiên (`sessionStorage` `mestay.intro`); tải lại hoặc người dùng tắt chuyển động thì hiện logo đứng yên và vào app ngay khi sẵn sàng. Lễ tân mở app nhiều lần mỗi ngày nên không bắt chờ hiệu ứng mỗi lần.
+- Màn chào tắt khi `AuthProvider` biết đã đăng nhập hay chưa, hoặc đang mất kết nối (`hideSplash` trong `lib/splash.ts`); chậm quá 4 giây sau khi React chạy thì vẫn tắt để app tự hiện trạng thái tải. JS không tải được thì màn chào hiện nút **Thử lại**. `background_color` của manifest đổi sang navy để màn mở PWA trên Android nối liền màn chào.
+- Landing không có màn che vì làm chậm lần hiển thị nội dung đầu tiên (Google đo tốc độ này) và khách có thể thoát trước khi thấy nội dung. Thay vào đó logo trên thanh đầu trang và hai họa tiết ở hero ráp lại tại chỗ (`Mark` với `intro`, CSS trong `global.css`), một lần mỗi phiên.
+
 ### 2026-12-23: Bảng giá trên landing lấy từ API lúc build, tự build lại bằng deploy hook
 - Super Admin chọn gói nào hiện trên landing (`plans.show_on_landing`, mặc định ẩn) thay vì viết giá cứng trong landing, để giá trên web luôn khớp giá trong app.
 - Landing vẫn là HTML tĩnh: lấy gói qua `GET /public/plans` lúc build, giá nằm sẵn trong HTML cho Google (kèm `offers` trong JSON-LD). Không gọi API từ trình duyệt vì sẽ phải thêm JS, mở CORS cho landing và trang chậm hơn.

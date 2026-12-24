@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, u
 import { ConnectionDialog } from '@/components/common/connection-dialog';
 import { toast } from 'sonner';
 import { api, ApiError, restoreSupportReturn, supportReturn, tokenStore } from './api';
+import { hideSplash } from './splash';
 import { resumeSync, SESSION_INTERVAL } from './sync';
 
 const sessionKey = ['session'] as const;
@@ -91,6 +92,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   const value = useMemo(() => ({ user, loading, login, logout }), [user, loading, login, logout]);
+  // Biết đã đăng nhập hay chưa (hoặc đang mất kết nối) thì bỏ màn chào.
+  useEffect(() => {
+    if (!loading || !online || session.isError) hideSplash();
+  }, [loading, online, session.isError]);
   return (
     <AuthContext.Provider value={value}>
       {children}
