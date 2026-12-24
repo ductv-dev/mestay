@@ -72,8 +72,8 @@ export const keys = {
   adminChannels: ['admin', 'channels'] as const,
 };
 
-export const useProperties = () =>
-  useQuery({ staleTime: catalogTime, queryKey: keys.properties, queryFn: () => api<PropertySummary[]>('/properties') });
+export const useProperties = (enabled = true) =>
+  useQuery({ staleTime: catalogTime, queryKey: keys.properties, queryFn: () => api<PropertySummary[]>('/properties'), enabled });
 
 export const useProperty = (id: string) =>
   useQuery({ staleTime: catalogTime, queryKey: keys.property(id), queryFn: () => api<PropertyDetail>(`/properties/${id}`) });

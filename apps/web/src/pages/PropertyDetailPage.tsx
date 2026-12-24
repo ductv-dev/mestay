@@ -1,8 +1,8 @@
 import { useIsMobile } from '@/lib/use-mobile';
 import { useListView } from '@/components/common/list-view';
 import { useTableSort } from '@/components/common/table-sort';
-import { endOfMonth, propertyUpdateSchema, startOfMonth, type Room } from '@mestay/shared';
-import type { ExtraInfoItem, PropertyDetail, PropertyUpdate, RoomInput } from '@mestay/shared';
+import { endOfMonth, PROPERTY_TYPE_LABELS, propertyUpdateSchema, RENTAL_LABELS, startOfMonth, type Room } from '@mestay/shared';
+import type { ExtraInfoItem, PropertyDetail, PropertyFeature, PropertyUpdate, RoomInput } from '@mestay/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3, BookUser, CalendarDays, ChevronLeft, Ellipsis, Eye, House, Layers, ListChecks, Pause, Pencil, Play, Plus, Trash2, Users, Wifi,
@@ -13,6 +13,9 @@ import { toast } from 'sonner';
 import { BulkRoomsDialog } from '@/components/BulkRoomsDialog';
 import { DeleteRoomDialog } from '@/components/DeleteRoom';
 import { RoomEditDialog } from '@/components/RoomEditDialog';
+import { featureText, PropertyModelFields, type PropertyModel } from '@/components/PropertyModelFields';
+import { LeaseDefaultsDialog } from '@/components/LeaseDefaultsDialog';
+import { feeRateText, waterRateText } from '@/components/LeasePriceFields';
 import { cleanExtraInfo, ExtraInfoEditor } from '@/components/ExtraInfoEditor';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -28,20 +31,21 @@ import { useUser } from '@/lib/auth';
 import { useFormChanged } from '@/lib/form-changes';
 import { formatPercent, formatVND } from '@/lib/format';
 import { usePropertyFilter } from '@/lib/property-filter';
+import { featuresOf } from '@/lib/rental';
 import { keys, useProperty, useRevenue, useToday } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
 import { useActionMutation } from '@/lib/use-action-mutation';
 
-const shortcuts = [
+const shortcuts: { to: string; label: string; Icon: typeof CalendarDays; feature?: PropertyFeature }[] = [
   { to: '/calendar', label: 'Lịch phòng', Icon: CalendarDays },
-  { to: '/bookings', label: 'Booking', Icon: ListChecks },
-  { to: '/leases', label: 'Thuê tháng', Icon: House },
+  { to: '/bookings', label: 'Booking', Icon: ListChecks, feature: 'daily' },
+  { to: '/leases', label: 'Thuê tháng', Icon: House, feature: 'monthly' },
   { to: '/guests', label: 'Khách lưu trú', Icon: BookUser },
   { to: '/reports', label: 'Báo cáo', Icon: BarChart3 },
 ];
 
 /** Số liệu nhanh của tòa và lối tắt sang các trang khác, đã lọc sẵn theo tòa này. */
-function PropertyStats({ propertyId }: { propertyId: string }) {
+function PropertyStats({ propertyId, features }: { propertyId: string; features: readonly PropertyFeature[] }) {
   const today = useTodayIso();
   const { data: now } = useToday(today, propertyId);
   const { data: month } = useRevenue(startOfMonth(today), endOfMonth(today), propertyId);
@@ -65,12 +69,14 @@ function PropertyStats({ propertyId }: { propertyId: string }) {
           value={month?.roomNightsAvailable ? formatPercent(month.occupancy) : '—'}
           hint={month?.roomNightsSold ? `Giá TB ${formatVND(month.adr)} / đêm` : undefined}
         />
-        <Link to="/leases?due=1" onClick={select} className="rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&>*]:h-full [&>*]:transition-shadow hover:[&>*]:shadow-md">
-          <StatCard label="Hợp đồng cần thu" value={now ? now.leasesDue : '—'} hint="Xem danh sách thuê tháng" />
-        </Link>
+        {features.includes('monthly') && (
+          <Link to="/leases?due=1" onClick={select} className="rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&>*]:h-full [&>*]:transition-shadow hover:[&>*]:shadow-md">
+            <StatCard label="Hợp đồng cần thu" value={now ? now.leasesDue : '—'} hint="Xem danh sách thuê tháng" />
+          </Link>
+        )}
       </div>
       <nav aria-label="Xem theo tòa này" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-        {shortcuts.map(({ to, label, Icon }) => (
+        {shortcuts.filter((s) => !s.feature || features.includes(s.feature)).map(({ to, label, Icon }) => (
           <Button key={to} asChild variant="outline" className="max-sm:h-11 max-sm:last:col-span-2">
             <Link to={to} onClick={select}><Icon /> {label}</Link>
           </Button>
@@ -96,6 +102,7 @@ export function PropertyDetailPage() {
   });
   const canEditRooms = (user.role === 'owner' || user.role === 'manager') && !data?.readOnly;
   const [editing, setEditing] = useState(false);
+  const [editingPrices, setEditingPrices] = useState(false);
   const [bulk, setBulk] = useState(false);
   const [selected, setSelected] = useState<{ room: Room; action: 'edit' | 'delete' } | null>(null);
   const { confirm, element } = useConfirm();
@@ -153,9 +160,16 @@ export function PropertyDetailPage() {
 
   const roomBusy = addRoom.isPending || toggleRoom.isPending || changeProperty.isPending;
   const toggleLabel = data.isActive ? 'Tạm dừng tòa' : 'Mở lại tòa';
+  const features = featuresOf(data);
+  // Cài đặt riêng của phòng chỉ có tác dụng khi tòa bật cả hai hình thức.
+  const bothRentals = features.includes('daily') && features.includes('monthly');
 
-  const roomStatus = (room: Room) => !room.isActive ? <Pill>Tạm dừng</Pill> : data.isActive
-    ? <Pill tone="green">Hoạt động</Pill> : <Pill>Tòa tạm dừng</Pill>;
+  const roomStatus = (room: Room) => (
+    <span className="flex flex-wrap gap-1">
+      {!room.isActive ? <Pill>Tạm dừng</Pill> : data.isActive ? <Pill tone="green">Hoạt động</Pill> : <Pill>Tòa tạm dừng</Pill>}
+      {bothRentals && room.rentalMode !== 'flexible' && <Pill tone="blue">{RENTAL_LABELS[room.rentalMode]}</Pill>}
+    </span>
+  );
   const roomMenu = (r: Room) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -190,7 +204,11 @@ export function PropertyDetailPage() {
       </Link>
       <PageHeader
         title={data.name}
-        description={[data.address, data.city].filter(Boolean).join(', ')}
+        description={[
+          data.businessType && PROPERTY_TYPE_LABELS[data.businessType],
+          featureText(features),
+          [data.address, data.city].filter(Boolean).join(', '),
+        ].filter(Boolean).join(' · ')}
         actions={
           user.role === 'owner' && <>
             <Button variant="outline" disabled={roomBusy} onClick={() => setEditing(true)}>
@@ -219,7 +237,7 @@ export function PropertyDetailPage() {
       <div className="space-y-6">
         {changeProperty.error && <ErrorBlock error={changeProperty.error} />}
         {!data.isActive && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Tòa đang tạm dừng. Các phòng chưa thể nhận khách mới hoặc gia hạn.</p>}
-        <PropertyStats propertyId={id} />
+        <PropertyStats propertyId={id} features={features} />
         <Panel>
           <PanelHeader title="Thông tin tòa" description="Dùng để điền tin nhắn hướng dẫn nhận phòng cho khách." />
           <InfoList
@@ -239,8 +257,34 @@ export function PropertyDetailPage() {
           />
         </Panel>
 
+        {features.includes('monthly') && (
+          <Panel>
+            <PanelHeader title="Đơn giá thuê tháng mặc định"
+              description="Điền sẵn điện, nước, dịch vụ và các khoản phí khi tạo hợp đồng mới. Tiền phòng nhập theo từng hợp đồng."
+              actions={user.role === 'owner' && !data.readOnly && (
+                <Button variant="outline" disabled={roomBusy} onClick={() => setEditingPrices(true)}>
+                  <Pencil /> {data.leaseDefaults ? 'Sửa đơn giá' : 'Đặt đơn giá'}
+                </Button>
+              )} />
+            {data.leaseDefaults ? (
+              <InfoList items={[
+                ['Giá điện', `${formatVND(data.leaseDefaults.electricityRate)}/kWh`],
+                ['Nước', waterRateText(data.leaseDefaults)],
+                ['Dịch vụ', formatVND(data.leaseDefaults.serviceFee)],
+                ...data.leaseDefaults.otherFees.map((fee): [string, string] => [fee.name, feeRateText(fee)]),
+              ]} />
+            ) : (
+              <p className="px-4 py-3 text-sm text-muted-foreground">
+                Chưa đặt. Mỗi hợp đồng mới phải nhập đơn giá từ đầu.
+              </p>
+            )}
+          </Panel>
+        )}
+
         <Panel>
-          <PanelHeader title={`Phòng (${data.rooms.length})`} description="Chọn thuê ngày hoặc thuê tháng khi đặt phòng. Mỗi phòng dùng chung một lịch." />
+          <PanelHeader title={`Phòng (${data.rooms.length})`} description={bothRentals
+            ? 'Mỗi phòng nhận thuê ngày và thuê tháng trên cùng một lịch. Muốn phòng chỉ nhận một hình thức, chọn Sửa phòng.'
+            : `Tòa chỉ nhận ${featureText(features).toLowerCase()}. Đổi trong Sửa thông tin tòa.`} />
           {canEditRooms && (
             <form onSubmit={submitRoom} className="flex flex-wrap items-end gap-2 border-b border-border px-4 py-3">
               <FormField label="Số phòng" className="w-32">
@@ -341,8 +385,9 @@ export function PropertyDetailPage() {
         </Panel>
       </div>
       {editing && <PropertyEditDialog property={data} onClose={() => setEditing(false)} onSaved={refresh} />}
+      {editingPrices && <LeaseDefaultsDialog property={data} onClose={() => setEditingPrices(false)} onSaved={refresh} />}
       {bulk && <BulkRoomsDialog property={data} onClose={() => setBulk(false)} onSaved={refresh} />}
-      {selected?.action === 'edit' && <RoomEditDialog room={selected.room} onClose={() => setSelected(null)} onSaved={refresh} />}
+      {selected?.action === 'edit' && <RoomEditDialog room={selected.room} propertyFeatures={features} onClose={() => setSelected(null)} onSaved={refresh} />}
       {selected?.action === 'delete' && <DeleteRoomDialog room={{ ...selected.room, propertyName: data.name }} onClose={() => setSelected(null)} />}
       {element}
     </>
@@ -374,8 +419,11 @@ function PropertyEditDialog({
     parkingNote: property.parkingNote ?? '',
     notes: property.notes ?? '',
   });
+  const [model, setModel] = useState<PropertyModel>({
+    businessType: property.businessType ?? 'apartment', features: [...featuresOf(property)],
+  });
   const [extraInfo, setExtraInfo] = useState<ExtraInfoItem[]>(property.extraInfo);
-  const payload = { ...form, extraInfo: cleanExtraInfo(extraInfo) };
+  const payload = { ...form, ...model, extraInfo: cleanExtraInfo(extraInfo) };
   const changed = useFormChanged(propertyUpdateSchema, payload);
   const save = useActionMutation({
     mutationFn: (body: PropertyUpdate) => api(`/properties/${property.id}`, { method: 'PATCH', body }),
@@ -460,6 +508,7 @@ function PropertyEditDialog({
             <Textarea rows={2} {...field('notes')} />
           </FormField>
         </div>
+        <PropertyModelFields value={model} onChange={setModel} className="border-t pt-4" />
         <ExtraInfoEditor value={extraInfo} onChange={setExtraInfo} />
       </form>
     </AppDialog>

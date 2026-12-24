@@ -1,5 +1,23 @@
-import type { AvailabilityProperty, AvailabilityResponse, AvailableRoom } from '@mestay/shared';
+import {
+  RENTAL_LABELS, rentalAllows, type AvailabilityProperty, type AvailabilityResponse, type AvailableRoom, type RentalMode,
+} from '@mestay/shared';
 import { formatDate, formatVND } from '@/lib/format';
+
+/** Từ chừng này đêm thì hỏi thuê ngày hay thuê tháng. */
+export const MONTHLY_FROM_NIGHTS = 28;
+/** Booking ngày tối đa 365 đêm; dài hơn thì chỉ thuê tháng. */
+export const MAX_DAILY_NIGHTS = 365;
+
+/**
+ * Bấm Đặt thì mở biểu mẫu nào, theo số đêm và hình thức phòng nhận (đã tính cài đặt của tòa).
+ * null: phòng chỉ thuê ngày nhưng khoảng ngày dài hơn một booking ngày.
+ */
+export function bookingAction(mode: RentalMode, nights: number): 'daily' | 'monthly' | 'choice' | null {
+  const daily = rentalAllows(mode, 'daily') && nights <= MAX_DAILY_NIGHTS;
+  const monthly = rentalAllows(mode, 'monthly');
+  if (daily && monthly) return nights >= MONTHLY_FROM_NIGHTS ? 'choice' : 'daily';
+  return daily ? 'daily' : monthly ? 'monthly' : null;
+}
 
 /** Phòng chưa nhập sức chứa vẫn hiện để lễ tân tự cân nhắc. */
 export const fitsGuests = (room: AvailableRoom, guests: number) => !guests || room.capacity == null || room.capacity >= guests;
@@ -11,6 +29,7 @@ export function filterByGuests(properties: AvailabilityProperty[], guests: numbe
 
 function roomLine(room: AvailableRoom, nights: number) {
   const details = [
+    room.rentalMode !== 'flexible' && RENTAL_LABELS[room.rentalMode].toLowerCase(),
     room.capacity != null && `${room.capacity} khách`,
     room.basePrice != null && `${formatVND(room.basePrice)}/đêm` + (nights > 1 ? ` (${formatVND(room.basePrice * nights)}/${nights} đêm)` : ''),
   ].filter(Boolean);

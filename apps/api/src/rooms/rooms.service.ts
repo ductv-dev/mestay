@@ -58,7 +58,7 @@ export class RoomsService {
   async get(user: TenantUser, id: string): Promise<RoomDetail> {
     const room = await this.access.assertRoom(user, id);
     const [property] = await this.db
-      .select({ name: properties.name, isActive: properties.isActive })
+      .select({ name: properties.name, isActive: properties.isActive, features: properties.features })
       .from(properties)
       .where(and(eq(properties.id, room.propertyId), eq(properties.tenantId, user.tenantId), isNull(properties.deletedAt)));
     if (!property) throw new NotFoundException('Không tìm thấy tòa');
@@ -77,7 +77,7 @@ export class RoomsService {
     const readOnly = await this.access.readOnlyProperties(user);
     return {
       ...toRoom(room),
-      propertyName: property.name, propertyActive: property.isActive,
+      propertyName: property.name, propertyActive: property.isActive, propertyFeatures: property.features,
       exportUrl: `${this.env.PUBLIC_API_URL}/api/ical/rooms/${room.icalExportToken}.ics`,
       feeds: feeds.map((f) => toFeed(f.feed, f.channel)),
       listings: listings.map((l) => ({ channel: toChannelRef(l.channel)!, listingRef: l.listingRef })),

@@ -99,3 +99,26 @@ API chính thức (Booking Connectivity Partner, Agoda YCS, Airbnb) cần đăng
 - Chỉ bảng giá là React (`client:visible`): HTML và giá vẫn có sẵn lúc build cho Google, JS (React + framer-motion, khoảng 140 KB gzip) chỉ tải khi cuộn tới bảng giá. Phần còn lại của landing vẫn không JS.
 - Component nằm ở `apps/landing/src/components/ui/` theo quy ước shadcn/ui, dùng `cn` ở `src/lib/utils.ts` và token màu (`--primary` là xanh navy của logo) trong `global.css`. Giữ màu cam của component làm điểm nhấn đi cùng navy.
 - Giá năm và gói đề xuất do Super Admin nhập ở gói (`price_yearly_monthly`, `is_featured`) để landing và số tiền gia hạn gợi ý trong app dùng cùng một giá. Thanh toán vẫn ghi nhận tay.
+
+### 2026-12-24: Mô hình kinh doanh và tính năng bật theo từng tòa, kiểm tra trong trigger
+- Để bán cho căn hộ dịch vụ, homestay, khách sạn, nhà trọ, mỗi **tòa** (không phải cả Home) có `business_type` và `features`. Một chủ có thể vừa có tòa căn hộ vừa có dãy trọ. Mô hình chỉ gợi ý tính năng mặc định; tính năng là thứ hệ thống thực sự xét.
+- `features` là mảng enum để thêm tính năng sau này (buồng phòng, loại phòng…) mà không đổi cấu trúc. Hiện có `daily` và `monthly`, bắt buộc ít nhất một.
+- Bỏ quy tắc cũ "mọi phòng nhận cả ngày và tháng" (migration `0010`): khi tòa bật cả hai, `rooms.rental_mode` cho phép từng phòng chỉ nhận một hình thức. Tòa chỉ bật một hình thức thì phòng theo tòa và giữ cài đặt riêng để dùng lại, thay vì sửa hàng loạt phòng khi tòa đổi.
+- Kiểm tra ở trigger `check_booking_room_exists` (như kiểm tra tạm dừng) để không lọt khi ghi đồng thời; API khóa dòng tòa trước khi kiểm tra lượt thuê còn chạy lúc tắt tính năng. Chỉ xét khi tạo, khôi phục, chuyển phòng: lượt đã có vẫn sửa và gia hạn được. Bỏ qua booking iCal vì đó là lịch thật trên OTA, từ chối sẽ mất dấu và dễ trùng phòng.
+- Tắt tính năng bị từ chối khi tòa còn lượt thuê đó chưa xong, vì menu của tính năng sẽ ẩn khi không tòa nào bật.
+- **Xem lại** khi thêm tính năng theo mô hình (buồng phòng, loại phòng cho khách sạn) hoặc khi cần khóa tính năng theo gói dịch vụ.
+
+### 2026-12-24: Dời ngày trả giữ hóa đơn trước ngày mới, chỉ đổi ngày bắt đầu mới lập lại toàn bộ
+- Trước đây sửa bất kỳ ngày nào trong **Sửa hợp đồng** cũng bỏ mọi kỳ, kể cả hóa đơn đã thu. Đổi ngày kết thúc thường là thỏa thuận mới với khách chứ không phải nhập nhầm, nên giờ chỉ đổi các kỳ từ ngày mới. Đổi ngày bắt đầu vẫn lập lại toàn bộ vì mọi kỳ đều lệch mốc.
+- Trả phòng sớm, đổi lại ngày trả và đổi ngày kết thúc dùng chung quy tắc `checkoutMove` trong `@mestay/shared`: kỳ bị cắt, bỏ hay nối dài phải chưa thu; hóa đơn chưa thu thì tự hủy để lập lại thay vì bắt xóa hóa đơn trước. Web dùng cùng hàm để báo trước lỗi và số hóa đơn bị hủy.
+- Nối dài sau khi trả sớm kéo kỳ cuối về đủ tháng và giữ ngày mốc cũ, như chưa từng trả sớm. **Gia hạn** giữ cách cũ (lấy ngày trả làm mốc mới) vì dùng cho lượt ở thêm sau khi đã kết thúc.
+- Hóa đơn kỳ lẻ lưu đơn giá đã chia theo ngày (ràng buộc tổng tiền cần vậy). Khi hủy hóa đơn, các mục đã chia lấy lại đơn giá tháng của hợp đồng; mất giá riêng của kỳ nếu có, nhưng tránh chia hai lần. Không thêm cột lưu đơn giá tháng gốc.
+- Web gửi riêng `checkOut` khi chỉ đổi ngày kết thúc. API cũ bắt buộc gửi cả hai ngày nên trả 400, không lập lại toàn bộ kỳ khi web deploy trước API.
+
+### 2026-12-24: Khoản phí khác lưu JSONB trên hợp đồng và từng kỳ, tổng kiểm tra bằng hàm SQL
+- Nhà trọ thu thêm các khoản như gửi xe, internet, rác. Mỗi khoản là `{ name, amount, per, quantity }` trong `other_fees` (JSONB) của `leases` và `lease_periods`, giống cách kỳ thu đã lưu đơn giá riêng. Không tạo bảng con vì kỳ thu bị xóa và lập lại khi sửa ngày, trả phòng sớm. Kỳ đã lập hóa đơn cũng phải giữ đúng bản chụp khoản phí lúc lập.
+- Ràng buộc tổng tiền `lease_periods_bill_check` vẫn kiểm tra trong database, cộng thêm `lease_fees_total(other_fees, people)`. CHECK không chạy được truy vấn con nên dùng hàm SQL `IMMUTABLE`. `lease_fees_valid` kiểm tra dạng JSON để dữ liệu sai không lọt qua ngoài API.
+- Ba cách tính (theo phòng, theo người, theo số lượng) đủ cho các khoản thường gặp. Kỳ lẻ chia theo ngày như phí dịch vụ, trả phòng sớm theo lựa chọn của dịch vụ, để không thêm lựa chọn cho từng khoản.
+- Nước theo đồng hồ là một cách tính nước (`water_metered`), không phải khoản phí, vì cần chỉ số đầu, cuối nối tiếp giữa các kỳ và tính lại hai hóa đơn khi sửa như điện. Kỳ không tính theo đồng hồ không lưu chỉ số nước. Số đầu kỳ lấy từ kỳ gần nhất có chỉ số, nên đổi cách tính giữa hợp đồng vẫn đúng.
+- `waterMetered`, `otherFees` trong API không bắt buộc: bản web cũ không gửi thì máy chủ giữ giá trị đang lưu, tránh xóa mất khoản phí trong lúc web và API deploy lệch nhau.
+- Đơn giá mặc định theo tòa (`properties.lease_defaults`) chỉ điền sẵn form tạo hợp đồng. Hợp đồng giữ bản sao riêng, đổi giá tòa không đổi hợp đồng đang chạy.

@@ -1,5 +1,5 @@
 import { useTableSort } from '@/components/common/table-sort';
-import type { IcalFeedInput, RoomDetail, RoomListingsInput } from '@mestay/shared';
+import { effectiveRentalMode, RENTAL_LABELS, rentalAllows, type IcalFeedInput, type RoomDetail, type RoomListingsInput } from '@mestay/shared';
 import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft, Copy, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -22,6 +22,7 @@ import { useUser } from '@/lib/auth';
 import { ICAL_SYNC_ENABLED } from '@/lib/features';
 import { formatDateTime, formatVND } from '@/lib/format';
 import { keys, useChannels, useRoom } from '@/lib/queries';
+import { featuresOf } from '@/lib/rental';
 import { useActionMutation } from '@/lib/use-action-mutation';
 
 interface SyncResult {
@@ -107,6 +108,9 @@ export function RoomDetailPage() {
     addFeed.mutate({ ...form, channelId: feedChannelId });
   }
 
+  const propertyFeatures = featuresOf({ features: data.propertyFeatures });
+  const rental = effectiveRentalMode(propertyFeatures, data.rentalMode);
+
   return (
     <>
       <Link to={`/properties/${data.propertyId}`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-slate-800">
@@ -118,8 +122,10 @@ export function RoomDetailPage() {
         actions={
           <>
             {data.propertyActive && data.isActive && !data.readOnly && <>
-              <Button onClick={() => setBooking(true)}>Thuê ngày</Button>
-              <Button variant="outline" onClick={() => setLeasing(true)}>Thuê tháng</Button>
+              {rentalAllows(rental, 'daily') && <Button onClick={() => setBooking(true)}>Thuê ngày</Button>}
+              {rentalAllows(rental, 'monthly') && (
+                <Button variant={rentalAllows(rental, 'daily') ? 'outline' : 'default'} onClick={() => setLeasing(true)}>Thuê tháng</Button>
+              )}
             </>}
             {canEdit && (
               <Button variant="outline" disabled={roomBusy} onClick={() => setEditing(true)}>
@@ -159,6 +165,7 @@ export function RoomDetailPage() {
           <PanelHeader title="Thông tin phòng" />
           <InfoList
             items={[
+              ['Hình thức cho thuê', RENTAL_LABELS[rental]],
               ['Tầng', data.floor],
               ['Sức chứa', data.capacity ? `${data.capacity} khách` : null],
               ['Giá gốc / đêm', data.basePrice ? formatVND(data.basePrice) : null],
@@ -173,7 +180,10 @@ export function RoomDetailPage() {
           />
         </Panel>
 
-        <ListingsCard key={data.id} busy={roomBusy} room={data} canEdit={canEdit} onSaved={refresh} />
+        {/* Phòng chỉ thuê tháng thường không đăng trên OTA; vẫn hiện nếu đã khai báo kênh để gỡ được. */}
+        {(rentalAllows(rental, 'daily') || data.listings.length > 0) && (
+          <ListingsCard key={data.id} busy={roomBusy} room={data} canEdit={canEdit} onSaved={refresh} />
+        )}
 
         {ICAL_SYNC_ENABLED && (
           <>
@@ -273,7 +283,7 @@ export function RoomDetailPage() {
         )}
         {user.role === 'owner' && <DeleteRoom key={data.id} room={data} disabled={roomBusy} />}
       </div>
-      {editing && <RoomEditDialog room={data} onClose={() => setEditing(false)} onSaved={refresh} />}
+      {editing && <RoomEditDialog room={data} propertyFeatures={propertyFeatures} onClose={() => setEditing(false)} onSaved={refresh} />}
     </>
   );
 }

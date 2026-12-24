@@ -3,7 +3,7 @@ import { groupAvailability, type AvailabilityRow } from './availability';
 
 const row = (propertyId: string, roomName: string, free: boolean): AvailabilityRow => ({
   propertyId, propertyName: `Tòa ${propertyId}`, roomId: `${propertyId}-${roomName}`, roomName,
-  floor: 1, capacity: 2, basePrice: 500_000, rentalMode: 'flexible', free,
+  floor: 1, capacity: 2, basePrice: 500_000, rentalMode: 'flexible', features: ['daily', 'monthly'], free,
 });
 
 describe('Tìm phòng trống', () => {
@@ -17,5 +17,14 @@ describe('Tìm phòng trống', () => {
       ['b', 1, [], true],
     ]);
     expect(result[0]?.rooms[0]).toEqual({ id: 'a-101', name: '101', floor: 1, capacity: 2, basePrice: 500_000, rentalMode: 'flexible' });
+  });
+
+  it('trả hình thức phòng nhận được theo cài đặt của tòa', () => {
+    const rooms = groupAvailability([
+      { ...row('a', '101', true), rentalMode: 'daily' },
+      { ...row('b', '201', true), rentalMode: 'daily', features: ['monthly'] },
+      { ...row('c', '301', true), features: ['daily'] },
+    ], new Set()).map((p) => p.rooms[0]?.rentalMode);
+    expect(rooms).toEqual(['daily', 'monthly', 'daily']);
   });
 });

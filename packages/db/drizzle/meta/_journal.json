@@ -148,6 +148,20 @@
       "when": 1798041788284,
       "tag": "0020_plan_yearly_price_featured",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798119886376,
+      "tag": "0021_property_business_models",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798122769550,
+      "tag": "0022_lease_fees_water_meter",
+      "breakpoints": true
     }
   ]
 }

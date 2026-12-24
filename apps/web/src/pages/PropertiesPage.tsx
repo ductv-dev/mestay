@@ -1,6 +1,6 @@
 import { useListView } from '@/components/common/list-view';
 import { useTableSort } from '@/components/common/table-sort';
-import { endOfMonth, startOfMonth, type PropertyInput, type PropertySummary } from '@mestay/shared';
+import { endOfMonth, PROPERTY_TYPE_LABELS, startOfMonth, type PropertyInput, type PropertySummary } from '@mestay/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Building2, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -10,6 +10,7 @@ import { AppDialog } from '@/components/common/app-dialog';
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Panel, Pill } from '@/components/common/page';
 import { FormError, FormField } from '@/components/common/form';
 import { ActionButton } from '@/components/common/action-button';
+import { PropertyModelFields, type PropertyModel } from '@/components/PropertyModelFields';
 import { Button } from '@/components/ui/button';
 import { api, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
@@ -101,6 +102,7 @@ export function PropertiesPage() {
                     <h3 className="font-semibold wrap-anywhere">{p.name}</h3>
                     {!p.isActive && <Pill>Tạm dừng</Pill>}
                   </div>
+                  {p.businessType && <p className="mt-0.5 text-xs font-medium text-primary">{PROPERTY_TYPE_LABELS[p.businessType]}</p>}
                   {p.purpose && <p className="mt-1 text-sm wrap-anywhere">{p.purpose}</p>}
                   <p className="mt-0.5 text-sm text-muted-foreground wrap-anywhere">{[p.address, p.city].filter(Boolean).join(', ')}</p>
                 </div>
@@ -115,15 +117,19 @@ export function PropertiesPage() {
   );
 }
 
+const emptyProperty = (): PropertyInput & PropertyModel => ({
+  name: '', address: '', city: 'Đà Nẵng', businessType: 'apartment', features: ['daily', 'monthly'],
+});
+
 function CreatePropertyDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const qc = useQueryClient();
-  const [form, setForm] = useState<PropertyInput>({ name: '', address: '', city: 'Đà Nẵng' });
+  const [form, setForm] = useState(emptyProperty);
   const create = useActionMutation({
     mutationFn: (body: PropertyInput) => api('/properties', { method: 'POST', body }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: keys.properties, exact: true });
       await qc.invalidateQueries({ queryKey: keys.roomOptions });
-      setForm({ name: '', address: '', city: 'Đà Nẵng' });
+      setForm(emptyProperty());
       onClose();
     },
   });
@@ -165,6 +171,7 @@ function CreatePropertyDialog({ open, onClose }: { open: boolean; onClose: () =>
         <FormField label="Thành phố">
           <Input value={form.city ?? ''} onChange={(e) => setForm({ ...form, city: e.target.value })} />
         </FormField>
+        <PropertyModelFields value={form} onChange={(model) => setForm({ ...form, ...model })} />
       </form>
     </AppDialog>
   );

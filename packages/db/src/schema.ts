@@ -4,6 +4,8 @@ import {
   INVOICE_LANGUAGES,
   PAYMENT_METHODS,
   PROPERTY_ACCESS,
+  PROPERTY_FEATURES,
+  PROPERTY_TYPES,
   RATE_MODES,
   RENTAL_MODES,
   ROLES,
@@ -12,13 +14,15 @@ import {
   type CheckoutExtras,
   type ImageUpload,
   type LeaseContact,
+  type LeaseDefaults,
+  type LeaseFee,
   type InvoiceHeader,
   type LeaseCollection,
   type Installment,
   type PaymentOptionInput,
   type Resident,
 } from '@mestay/shared';
-import { relations, sql } from 'drizzle-orm';
+import { relations, sql, type AnyColumn } from 'drizzle-orm';
 import {
   bigint,
   boolean,
@@ -51,6 +55,8 @@ export const roleEnum = pgEnum('user_role', ROLES);
 export const propertyAccessEnum = pgEnum('property_access', PROPERTY_ACCESS);
 export const bookingKindEnum = pgEnum('booking_kind', BOOKING_KINDS);
 export const rentalModeEnum = pgEnum('rental_mode', RENTAL_MODES);
+export const propertyTypeEnum = pgEnum('property_type', PROPERTY_TYPES);
+export const propertyFeatureEnum = pgEnum('property_feature', PROPERTY_FEATURES);
 export const invoiceLanguageEnum = pgEnum('invoice_language', INVOICE_LANGUAGES);
 export const paymentMethodEnum = pgEnum('payment_method', PAYMENT_METHODS);
 export const rateModeEnum = pgEnum('rate_mode', RATE_MODES);
@@ -290,6 +296,13 @@ export const properties = pgTable(
       .notNull()
       .references(() => tenants.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
+    /** Mô hình kinh doanh: gợi ý tính năng mặc định khi tạo hoặc đổi mô hình. */
+    businessType: propertyTypeEnum('business_type').notNull().default('apartment'),
+    /**
+     * Tính năng tòa đang bật. Thuê ngày/thuê tháng được trigger check_booking_room_exists kiểm tra
+     * khi tạo, khôi phục hoặc chuyển phòng (migration 0021).
+     */
+    features: propertyFeatureEnum('features').array().notNull().default(sql`'{daily,monthly}'::property_feature[]`),
     /** Tên biển hiệu cho khách. */
     signName: text('sign_name'),
     purpose: text('purpose'),
@@ -306,6 +319,8 @@ export const properties = pgTable(
     deletedAt: ts('deleted_at'),
     notes: text('notes'),
     extraInfo: extraInfo(),
+    /** Đơn giá thuê tháng mặc định (không gồm tiền phòng), điền sẵn khi tạo hợp đồng. null = chưa đặt. */
+    leaseDefaults: jsonb('lease_defaults').$type<LeaseDefaults>(),
     sortOrder: integer('sort_order').notNull().default(0),
     isActive: boolean('is_active').notNull().default(true),
     ...timestamps,
@@ -314,6 +329,7 @@ export const properties = pgTable(
     index('properties_tenant_idx').on(t.tenantId),
     uniqueIndex('properties_tenant_name_unique').on(t.tenantId, t.name).where(sql`${t.deletedAt} is null`),
     check('properties_deleted_inactive', sql`${t.deletedAt} is null or not ${t.isActive}`),
+    check('properties_rental_check', sql`${t.features} && '{daily,monthly}'::property_feature[]`),
   ],
 );
 
@@ -351,6 +367,7 @@ export const rooms = pgTable(
     floor: smallint('floor'),
     capacity: smallint('capacity'),
     basePrice: money('base_price'),
+    /** Chỉ có tác dụng khi tòa bật cả thuê ngày và thuê tháng (effectiveRentalMode). */
     rentalMode: rentalModeEnum('rental_mode').notNull().default('flexible'),
     wifiName: text('wifi_name'),
     wifiPassword: text('wifi_password'),
@@ -528,11 +545,19 @@ export const privateImages = pgTable('private_images', {
 const leasePrices = () => ({
   rent: money('rent').notNull(),
   electricityRate: money('electricity_rate').notNull(),
+  /** Giá nước mỗi phòng, mỗi người, hoặc mỗi m³ khi water_metered. */
   waterRate: money('water_rate').notNull(),
   waterPerPerson: boolean('water_per_person').notNull(),
+  waterMetered: boolean('water_metered').notNull().default(false),
   serviceFee: money('service_fee').notNull(),
+  /** Khoản phí khác (gửi xe, internet, rác…). Tổng tính bằng hàm SQL lease_fees_total (migration 0022). */
+  otherFees: jsonb('other_fees').$type<LeaseFee[]>().notNull().default([]),
   discount: money('discount').notNull(),
 });
+
+/** Ràng buộc đơn giá dùng chung cho hợp đồng và từng kỳ. */
+const leasePricesValid = (t: { waterMetered: AnyColumn; waterPerPerson: AnyColumn; otherFees: AnyColumn }) =>
+  sql`not (${t.waterMetered} and ${t.waterPerPerson}) and lease_fees_valid(${t.otherFees})`;
 
 export const leases = pgTable('leases', {
   bookingId: uuid('booking_id').primaryKey().references(() => bookings.id, { onDelete: 'cascade' }),
@@ -541,13 +566,16 @@ export const leases = pgTable('leases', {
   whatsapp: text('whatsapp').notNull(),
   occupants: jsonb('occupants').$type<LeaseContact['occupants']>().notNull(),
   initialMeter: integer('initial_meter').notNull(),
+  /** Chỉ số nước lúc bàn giao, dùng khi nước tính theo đồng hồ. */
+  initialWater: integer('initial_water').notNull().default(0),
   anchorDay: smallint('anchor_day').notNull(),
   advanceFrom: date('advance_from', { mode: 'string' }),
   externalDeposit: money('external_deposit').notNull().default(0),
   ...leasePrices(),
 }, (table) => [
   index('leases_scope_idx').on(table.tenantId, table.propertyId),
-  check('leases_meter_check', sql`${table.initialMeter} >= 0`),
+  check('leases_meter_check', sql`${table.initialMeter} >= 0 and ${table.initialWater} >= 0`),
+  check('leases_prices_check', leasePricesValid(table)),
   check('leases_anchor_check', sql`${table.anchorDay} between 1 and 31`),
   check('leases_deposit_check', sql`${table.externalDeposit} >= 0`),
 ]);
@@ -582,6 +610,9 @@ export const leasePeriods = pgTable('lease_periods', {
   ...leasePrices(),
   startMeter: integer('start_meter'),
   endMeter: integer('end_meter'),
+  /** Chỉ số nước (m³) của kỳ tính nước theo đồng hồ. Kỳ khác để null. */
+  startWater: integer('start_water'),
+  endWater: integer('end_water'),
   total: money('total'),
   invoice: jsonb('invoice').$type<InvoiceHeader>(),
   invoiceLanguage: invoiceLanguageEnum('invoice_language'),
@@ -614,6 +645,7 @@ export const leasePeriods = pgTable('lease_periods', {
     end)
     and (not ${table.opening} or (${table.rentStart} = ${table.start}
       and ${table.waterRate} = 0 and ${table.serviceFee} = 0 and ${table.electricityRate} = 0
+      and lease_fees_total(${table.otherFees}, ${table.people}) = 0
       and ${table.startMeter} is not distinct from ${table.endMeter}))
   `),
   index('lease_periods_due_idx').on(table.tenantId, table.propertyId, table.end).where(sql`${table.paidAt} is null`),
@@ -655,15 +687,23 @@ export const leasePeriods = pgTable('lease_periods', {
     ))
   `),
   check('lease_periods_prices_check', sql`${table.people} > 0 and ${table.rent} >= 0 and ${table.electricityRate} >= 0
-    and ${table.waterRate} >= 0 and ${table.serviceFee} >= 0 and ${table.discount} >= 0`),
+    and ${table.waterRate} >= 0 and ${table.serviceFee} >= 0 and ${table.discount} >= 0 and ${leasePricesValid(table)}`),
+  // Nước theo đồng hồ (trừ hóa đơn nhận phòng): cần cả hai chỉ số và tính như điện. Kỳ khác không lưu chỉ số nước.
   check('lease_periods_bill_check', sql`(
     ${table.total} is null and ${table.startMeter} is null and ${table.endMeter} is null and ${table.paidAt} is null
+    and ${table.startWater} is null and ${table.endWater} is null
   ) or (
     ${table.total} is not null and ${table.total} >= 0 and ${table.startMeter} is not null and ${table.startMeter} >= 0
     and ${table.endMeter} is not null and ${table.endMeter} >= ${table.startMeter}
+    and (case when ${table.waterMetered} and not ${table.opening}
+      then ${table.startWater} is not null and ${table.startWater} >= 0
+        and ${table.endWater} is not null and ${table.endWater} >= ${table.startWater}
+      else ${table.startWater} is null and ${table.endWater} is null end)
     and ${table.total} = ${table.rent} + (${table.endMeter} - ${table.startMeter}) * ${table.electricityRate}
-      + ${table.waterRate} * (case when ${table.waterPerPerson} then ${table.people} else 1 end)
-      + ${table.serviceFee} - ${table.discount}
+      + (case when ${table.waterMetered} and not ${table.opening}
+        then (${table.endWater} - ${table.startWater}) * ${table.waterRate}
+        else ${table.waterRate} * (case when ${table.waterPerPerson} then ${table.people} else 1 end) end)
+      + ${table.serviceFee} + lease_fees_total(${table.otherFees}, ${table.people}) - ${table.discount}
       + ${table.depositCharge} + coalesce((${table.extras}->>'damage')::numeric, 0)
       + coalesce((${table.extras}->>'cleaning')::numeric, 0)
   )`),

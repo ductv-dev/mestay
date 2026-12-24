@@ -1,4 +1,4 @@
-import type { CheckoutExtras, CheckoutFees, LeaseInput, LeasePrices, LeaseRefund, PaymentLineInput, PaymentOptionInput, Resident, RoomDeleteInput } from './schemas';
+import type { CheckoutExtras, CheckoutFees, LeaseDefaults, LeaseInput, LeasePrices, LeaseRefund, PaymentLineInput, PaymentOptionInput, Resident, RoomDeleteInput } from './schemas';
 import type {
   AuditAction,
   BookingKind,
@@ -7,6 +7,8 @@ import type {
   InvoiceLanguage,
   PaymentMethod,
   PropertyAccess,
+  PropertyFeature,
+  PropertyType,
   RateMode,
   RentalMode,
   Role,
@@ -76,6 +78,10 @@ export interface ChannelRef {
 // ---------- Tòa và phòng ----------
 
 export interface PropertySummary {
+  /** Mô hình kinh doanh, dùng để gợi ý tính năng mặc định. */
+  businessType: PropertyType;
+  /** Tính năng tòa đang bật (thuê ngày, thuê tháng). */
+  features: PropertyFeature[];
   purpose: string | null;
   id: string;
   name: string;
@@ -86,9 +92,12 @@ export interface PropertySummary {
   roomCount: number;
   /** Người dùng hiện tại chỉ được xem (không sửa) tòa này. */
   readOnly: boolean;
+  /** Đơn giá thuê tháng mặc định (điện, nước, dịch vụ, khoản phí khác). API cũ không trả trường này. */
+  leaseDefaults?: LeaseDefaults | null;
 }
 
 export interface Room {
+  /** Cài đặt riêng của phòng, chỉ có tác dụng khi tòa bật cả thuê ngày và thuê tháng. */
   rentalMode: RentalMode;
   id: string;
   propertyId: string;
@@ -151,6 +160,8 @@ export interface BulkRoomsResult {
 export interface RoomDetail extends Room {
   propertyName: string;
   propertyActive: boolean;
+  /** Tính năng của tòa chứa phòng, để tính hình thức phòng nhận được. */
+  propertyFeatures: PropertyFeature[];
   /** Link iCal để dán vào Airbnb/Booking/Agoda (kênh đó sẽ kéo lịch của phòng này). */
   exportUrl: string;
   feeds: IcalFeed[];
@@ -228,6 +239,7 @@ export interface DeletedBooking extends Booking {
 // ---------- Lịch ----------
 
 export interface CalendarRoom {
+  /** Hình thức phòng nhận được, đã tính cài đặt của tòa (effectiveRentalMode). */
   rentalMode: RentalMode;
   id: string;
   name: string;
@@ -263,6 +275,7 @@ export interface AvailableRoom {
   floor: number | null;
   capacity: number | null;
   basePrice: number | null;
+  /** Hình thức phòng nhận được, đã tính cài đặt của tòa (effectiveRentalMode). */
   rentalMode: RentalMode;
 }
 
@@ -388,6 +401,12 @@ export interface LeasePeriod extends LeaseSettlement, LeaseBillingDates {
   people: number;
   startMeter: number | null;
   endMeter: number | null;
+  /**
+   * Chỉ số nước (m³) khi kỳ tính nước theo đồng hồ. Kỳ chưa lập: số đầu kỳ dự kiến.
+   * Kỳ không tính theo đồng hồ lưu null. API cũ không trả hai trường này.
+   */
+  startWater?: number | null;
+  endWater?: number | null;
   total: number | null;
   invoice: InvoiceHeader | null;
   invoiceLanguage: InvoiceLanguage | null;

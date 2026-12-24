@@ -3,7 +3,8 @@ import { expect, it } from 'vitest';
 import { validProperty } from './property-filter';
 
 const property = (id: string, isActive = true): PropertySummary => ({
-  id, name: id, purpose: null, signName: null, address: null, city: 'Đà Nẵng', isActive, roomCount: 1, readOnly: false,
+  id, name: id, businessType: 'apartment', features: ['daily', 'monthly'], purpose: null, signName: null, address: null,
+  city: 'Đà Nẵng', isActive, roomCount: 1, readOnly: false,
 });
 
 it('chỉ giữ tòa đã chọn khi còn trong danh sách được xem', () => {

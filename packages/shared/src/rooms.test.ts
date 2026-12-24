@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { roomSequence } from './rooms';
-import { bulkRoomsSchema, roomInputSchema, roomUpdateSchema } from './schemas';
+import { effectiveRentalMode, rentalAllows, roomSequence } from './rooms';
+import { bulkRoomsSchema, propertyInputSchema, propertyUpdateSchema, roomInputSchema, roomUpdateSchema } from './schemas';
 
 const propertyId = '677b4c8d-d97c-4a74-8162-9967cd1cef97';
 const request = { propertyId, prefix: 'P', firstFloor: 1, floors: 10, roomsPerFloor: 5 };
@@ -25,11 +25,32 @@ describe('Tạo phòng', () => {
     const input = bulkRoomsSchema.parse({ ...request, prefix: '  ', firstFloor: 90 });
     expect(roomSequence(input).at(-1)?.name).toBe('9905');
   });
+});
 
-  it('không cho đặt cứng hình thức thuê', () => {
-    for (const rentalMode of ['daily', 'monthly']) {
-      expect(roomInputSchema.safeParse({ name: '101', propertyId, rentalMode }).success).toBe(false);
-      expect(roomUpdateSchema.safeParse({ rentalMode }).success).toBe(false);
-    }
+describe('Hình thức cho thuê theo tòa và phòng', () => {
+  it('tòa bật cả hai thì theo phòng, tòa bật một thì mọi phòng theo tòa', () => {
+    expect(effectiveRentalMode(['daily', 'monthly'], 'monthly')).toBe('monthly');
+    expect(effectiveRentalMode(['daily', 'monthly'], 'flexible')).toBe('flexible');
+    expect(effectiveRentalMode(['daily'], 'monthly')).toBe('daily');
+    expect(effectiveRentalMode(['monthly'], 'daily')).toBe('monthly');
+    expect(rentalAllows('flexible', 'daily')).toBe(true);
+    expect(rentalAllows('monthly', 'daily')).toBe(false);
+    expect(rentalAllows('monthly', 'monthly')).toBe(true);
+  });
+
+  it('nhận cả ba hình thức của phòng, mặc định thuê ngày và tháng', () => {
+    expect(roomInputSchema.parse({ propertyId, name: '101' }).rentalMode).toBe('flexible');
+    expect(roomUpdateSchema.parse({ rentalMode: 'monthly' })).toEqual({ rentalMode: 'monthly' });
+    expect(roomUpdateSchema.safeParse({ rentalMode: 'hourly' }).success).toBe(false);
+  });
+
+  it('lấy tính năng mặc định theo mô hình, bỏ trùng và giữ thứ tự cố định', () => {
+    const base = { name: 'Tòa A' };
+    expect(propertyInputSchema.parse(base)).toMatchObject({ businessType: 'apartment', features: ['daily', 'monthly'] });
+    expect(propertyInputSchema.parse({ ...base, businessType: 'boarding_house' }).features).toEqual(['monthly']);
+    expect(propertyInputSchema.parse({ ...base, businessType: 'hotel', features: ['monthly', 'daily', 'monthly'] }).features)
+      .toEqual(['daily', 'monthly']);
+    expect(propertyUpdateSchema.safeParse({ features: [] }).success).toBe(false);
+    expect(propertyUpdateSchema.parse({ businessType: 'hotel' })).toEqual({ businessType: 'hotel' });
   });
 });

@@ -9,11 +9,13 @@ import { useConfirm } from '@/components/common/confirm';
 import { ErrorBlock, InfoList, LoadingBlock, Pill } from '@/components/common/page';
 import { Button } from '@/components/ui/button';
 import { formatBillingPeriod, formatDate, formatDateTime, formatNumber, formatVND } from '@/lib/format';
+import { checkedOutEarly, checkoutChoices } from '@/lib/lease-checkout';
 import { languageNames } from '@/lib/lease-invoice';
 import { useBooking, useLease, useSaveLease, useSetClosure } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
 import { AdvanceEditor, BillEditor, BillingRanges, ChargeLines, EarlyCheckoutEditor, LeaseEditor, LeaseResidentsEditor, PeriodEditor, TermEditor } from './LeaseForms';
 import { InvoiceDialog } from './LeaseInvoice';
+import { feeRateText, waterRateText } from './LeasePriceFields';
 import { OwnerMessageDialog } from './OwnerMessageDialog';
 import { PaymentDialog } from './PaymentDialog';
 
@@ -171,6 +173,7 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
               </span> · Xem chi tiết
               {!opening && <span className="mt-1 block text-xs text-muted-foreground">
                 Điện {formatNumber(startMeter!)} → {formatNumber(endMeter!)} kWh
+                {period.endWater != null && ` · Nước ${formatNumber(period.startWater ?? 0)} → ${formatNumber(period.endWater)} m³`}
               </span>}
             </summary>
             <div className="my-2 text-xs text-muted-foreground">
@@ -184,6 +187,8 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
           <p className="text-muted-foreground">
             {period.rentPeriod && `Phòng ${formatVND(period.prices.rent)} · `}
             {opening ? `Cọc ${formatVND(period.depositCharge ?? 0)}` : startMeter === null ? 'Chờ chỉ số kỳ trước' : `Điện đầu kỳ ${formatNumber(startMeter)} kWh`}
+            {!opening && startMeter !== null && period.prices.waterMetered && period.startWater != null
+              && ` · Nước đầu kỳ ${formatNumber(period.startWater)} m³`}
           </p>
         )}
         {!!history.length && <details className="rounded-md bg-muted px-3 py-2">
@@ -298,9 +303,12 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
             ['Người thuê', readOnly ? contact.guestName : null],
             ['Điện thoại', readOnly ? contact.guestPhone : null],
             ['WhatsApp', readOnly ? contact.whatsapp : null], ['Điện ban đầu', `${formatNumber(lease.initialMeter)} kWh`],
+            ['Nước ban đầu', prices.waterMetered ? `${formatNumber(lease.initialWater ?? 0)} m³` : null],
             ['Giá điện', `${formatVND(prices.electricityRate)}/kWh`],
-            ['Nước', `${formatVND(prices.waterRate)}/${prices.waterPerPerson ? 'người' : 'phòng'}`],
-            ['Dịch vụ', formatVND(prices.serviceFee)], ['Giảm giá', formatVND(prices.discount)],
+            ['Nước', waterRateText(prices)],
+            ['Dịch vụ', formatVND(prices.serviceFee)],
+            ...(prices.otherFees ?? []).map((fee): [string, string] => [fee.name, feeRateText(fee)]),
+            ['Giảm giá', formatVND(prices.discount)],
             ...(readOnly ? contact.occupants : []).map((person, index): [string, string] => [
               `Người ở ${index + 1}`, [person.name, person.phone, person.notes].filter(Boolean).join(' · '),
             ]),
@@ -332,8 +340,9 @@ function LeaseView({ lease, onClose }: { lease: LeaseDetail; onClose: () => void
         )}
         {!readOnly && (
           <div className="flex flex-wrap gap-2">
-            {stays.some((item) => item.total === null && diffDays(item.start, lease.checkOut) > 1) &&
-              <Button variant="outline" onClick={() => setEditor('shorten')}>Trả phòng sớm</Button>}
+            {checkoutChoices(lease).length > 0 && <Button variant="outline" onClick={() => setEditor('shorten')}>
+              {checkedOutEarly(lease) ? 'Đổi ngày trả' : 'Trả phòng sớm'}
+            </Button>}
             {!lastBilled && !periods.some((item) => item.installments?.length) && <Button variant="destructive" onClick={cancelLease}>Hủy hợp đồng</Button>}
           </div>
         )}

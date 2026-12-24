@@ -1,8 +1,12 @@
-import { roomUpdateSchema, type ExtraInfoItem, type Room, type RoomUpdate } from '@mestay/shared';
+import {
+  effectiveRentalMode, RENTAL_LABELS, RENTAL_MODES, roomUpdateSchema,
+  type ExtraInfoItem, type PropertyFeature, type RentalMode, type Room, type RoomUpdate,
+} from '@mestay/shared';
 import { useState, type FormEvent } from 'react';
 import { cleanExtraInfo, ExtraInfoEditor } from '@/components/ExtraInfoEditor';
 import { ActionButton } from '@/components/common/action-button';
 import { AppDialog } from '@/components/common/app-dialog';
+import { AppSelect } from '@/components/common/app-select';
 import { FormError, FormField, MoneyInput, moneyText, moneyValue } from '@/components/common/form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,7 +17,15 @@ import { useActionMutation } from '@/lib/use-action-mutation';
 
 const numOrNull = (s: string) => (s.trim() === '' ? null : Number(s));
 
-export function RoomEditDialog({ room, onClose, onSaved }: { room: Room; onClose: () => void; onSaved: () => Promise<unknown> }) {
+export function RoomEditDialog({ room, propertyFeatures, onClose, onSaved }: {
+  room: Room;
+  /** Tính năng của tòa: phòng chỉ chọn riêng hình thức thuê khi tòa bật cả thuê ngày và thuê tháng. */
+  propertyFeatures: readonly PropertyFeature[];
+  onClose: () => void;
+  onSaved: () => Promise<unknown>;
+}) {
+  const bothRentals = propertyFeatures.includes('daily') && propertyFeatures.includes('monthly');
+  const [rentalMode, setRentalMode] = useState<RentalMode>(room.rentalMode);
   const [form, setForm] = useState({
     name: room.name,
     floor: room.floor?.toString() ?? '',
@@ -40,6 +52,7 @@ export function RoomEditDialog({ room, onClose, onSaved }: { room: Room; onClose
   });
 
   const payload = {
+    rentalMode,
     name: form.name,
     floor: numOrNull(form.floor),
     capacity: numOrNull(form.capacity),
@@ -106,6 +119,16 @@ export function RoomEditDialog({ room, onClose, onSaved }: { room: Room; onClose
           </FormField>
           <FormField label="Máy sấy ở tầng">
             <Input type="number" {...field('dryerFloor')} />
+          </FormField>
+          <FormField label="Hình thức cho thuê" className="sm:col-span-3" hint={bothRentals
+            ? 'Chỉ áp dụng cho lượt thuê mới. Booking và hợp đồng đã có vẫn giữ nguyên.'
+            : 'Tòa chỉ bật một hình thức nên mọi phòng theo tòa. Đổi trong Sửa thông tin tòa.'}>
+            {bothRentals ? (
+              <AppSelect className="w-full" value={rentalMode} onValueChange={(v) => setRentalMode(v as RentalMode)}
+                options={RENTAL_MODES.map((mode) => ({ value: mode, label: RENTAL_LABELS[mode] }))} />
+            ) : (
+              <p className="text-sm font-medium">{RENTAL_LABELS[effectiveRentalMode(propertyFeatures, room.rentalMode)]}</p>
+            )}
           </FormField>
           <FormField label="Ghi chú" className="sm:col-span-3">
             <Textarea rows={2} {...field('notes')} />

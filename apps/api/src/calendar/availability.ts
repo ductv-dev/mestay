@@ -1,4 +1,4 @@
-import type { AvailabilityProperty, RentalMode } from '@mestay/shared';
+import { effectiveRentalMode, type AvailabilityProperty, type PropertyFeature, type RentalMode } from '@mestay/shared';
 
 export interface AvailabilityRow {
   propertyId: string;
@@ -8,7 +8,9 @@ export interface AvailabilityRow {
   floor: number | null;
   capacity: number | null;
   basePrice: number | null;
+  /** Cài đặt riêng của phòng; kết quả trả về đã tính tính năng của tòa. */
   rentalMode: RentalMode;
+  features: PropertyFeature[];
   /** Không có booking, hợp đồng thuê tháng hay khóa phòng nào giao với khoảng ngày. */
   free: boolean;
 }
@@ -26,7 +28,7 @@ export function groupAvailability(rows: AvailabilityRow[], readOnly: Set<string>
     if (row.free) {
       property.rooms.push({
         id: row.roomId, name: row.roomName, floor: row.floor, capacity: row.capacity,
-        basePrice: row.basePrice, rentalMode: row.rentalMode,
+        basePrice: row.basePrice, rentalMode: effectiveRentalMode(row.features, row.rentalMode),
       });
     }
   }

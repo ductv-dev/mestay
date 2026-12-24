@@ -30,6 +30,8 @@ import { SupportBanner } from '@/components/common/support-banner';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useAuth, useUser } from '@/lib/auth';
+import { useProperties } from '@/lib/queries';
+import { anyFeature } from '@/lib/rental';
 import { cn } from '@/lib/utils';
 
 interface NavItem {
@@ -47,6 +49,10 @@ export function Layout() {
   const refresh = usePullToRefresh();
   const isCalendar = !!useMatch('/calendar');
   const [menuOpen, setMenuOpen] = useState(false);
+  // Ẩn mục của hình thức thuê không tòa nào (trong phạm vi được xem) bật.
+  const { data: properties } = useProperties(user.role !== 'super_admin');
+  const daily = anyFeature(properties, 'daily');
+  const monthly = anyFeature(properties, 'monthly');
 
   const nav: NavItem[] =
     user.role === 'super_admin'
@@ -61,8 +67,8 @@ export function Layout() {
           { to: '/', label: 'Tổng quan', icon: LayoutDashboard, end: true, mobileTab: true },
           { to: '/calendar', label: 'Lịch phòng', icon: CalendarDays, mobileTab: true },
           { to: '/availability', label: 'Tìm phòng trống', icon: SearchCheck },
-          { to: '/bookings', label: 'Booking', icon: ListChecks, end: true, mobileTab: true },
-          { to: '/leases', label: 'Thuê tháng', icon: House, mobileTab: true },
+          ...(daily ? [{ to: '/bookings', label: 'Booking', icon: ListChecks, end: true, mobileTab: true }] : []),
+          ...(monthly ? [{ to: '/leases', label: 'Thuê tháng', icon: House, mobileTab: true }] : []),
           { to: '/guests', label: 'Khách lưu trú', icon: BookUser },
           { to: '/properties', label: 'Tòa & phòng', icon: Building2 },
           { to: '/reports', label: 'Báo cáo', icon: BarChart3 },
@@ -70,7 +76,7 @@ export function Layout() {
             ? [
                 { to: '/users', label: 'Nhân viên', icon: Users },
                 { to: '/home', label: 'Hồ sơ Home', icon: ContactRound },
-                { to: '/channels', label: 'Kênh bán', icon: Radio },
+                ...(daily ? [{ to: '/channels', label: 'Kênh bán', icon: Radio }] : []),
                 { to: '/bookings/deleted', label: 'Booking đã xóa', icon: Trash2 },
               ]
             : []),

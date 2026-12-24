@@ -15,6 +15,7 @@ interface Translation {
   issued: string;
   rent: string;
   meter: string;
+  waterMeter: string;
   electricity: string;
   water: string;
   people: string;
@@ -51,7 +52,7 @@ const translations: Record<InvoiceLanguage, Translation> = {
     credit: 'Trừ dư kỳ trước', remaining: 'Còn dư', forwarded: 'Chuyển kỳ sau', returned: 'Đã trả lại', retained: 'Chênh lệch', waived: 'Bỏ qua tiền lẻ',
     bank: 'Ngân hàng', account: 'Số tài khoản', beneficiary: 'Người thụ hưởng',
     title: 'Hóa đơn thuê phòng', guest: 'Người thuê', room: 'Phòng', period: 'Kỳ thuê', issued: 'Ngày lập',
-    rent: 'Tiền phòng', meter: 'Chỉ số điện', electricity: 'Tiền điện', water: 'Tiền nước', people: 'người',
+    rent: 'Tiền phòng', meter: 'Chỉ số điện', waterMeter: 'Chỉ số nước', electricity: 'Tiền điện', water: 'Tiền nước', people: 'người',
     fee: 'Phí dịch vụ', discount: 'Giảm giá', total: 'Tổng thanh toán', paid: 'Đã thanh toán',
     request: 'Vui lòng kiểm tra và xác nhận các khoản phí trong hóa đơn này.',
     confirmed: 'Bạn đã xác nhận hóa đơn. Vui lòng thanh toán số tiền trên.', methods: PAYMENT_LABELS,
@@ -63,7 +64,7 @@ const translations: Record<InvoiceLanguage, Translation> = {
     credit: 'Зачёт переплаты', remaining: 'Остаток переплаты', forwarded: 'Перенос на следующий период',
     returned: 'Возвращено', retained: 'Разница', waived: 'Списано при округлении', bank: 'Банк', account: 'Номер счёта', beneficiary: 'Получатель',
     title: 'Счёт за аренду', guest: 'Арендатор', room: 'Номер', period: 'Период аренды', issued: 'Дата счёта',
-    rent: 'Арендная плата', meter: 'Показания счётчика', electricity: 'Электроэнергия', water: 'Вода', people: 'чел.',
+    rent: 'Арендная плата', meter: 'Показания счётчика', waterMeter: 'Показания счётчика воды', electricity: 'Электроэнергия', water: 'Вода', people: 'чел.',
     fee: 'Обслуживание', discount: 'Скидка', total: 'Итого к оплате', paid: 'Оплачено',
     request: 'Пожалуйста, проверьте и подтвердите начисления по этому счёту.',
     confirmed: 'Вы подтвердили счёт. Пожалуйста, оплатите указанную сумму.',
@@ -76,7 +77,7 @@ const translations: Record<InvoiceLanguage, Translation> = {
     credit: 'Previous credit', remaining: 'Remaining credit', forwarded: 'Credit for next period', returned: 'Cash returned',
     retained: 'Overpayment accepted', waived: 'Rounding adjustment', bank: 'Bank', account: 'Account number', beneficiary: 'Beneficiary',
     title: 'Rental invoice', guest: 'Tenant', room: 'Room', period: 'Rental period', issued: 'Issue date',
-    rent: 'Rent', meter: 'Meter readings', electricity: 'Electricity', water: 'Water', people: 'people',
+    rent: 'Rent', meter: 'Meter readings', waterMeter: 'Water meter readings', electricity: 'Electricity', water: 'Water', people: 'people',
     fee: 'Service fee', discount: 'Discount', total: 'Total due', paid: 'Paid',
     request: 'Please review and confirm the charges on this invoice.',
     confirmed: 'You have confirmed this invoice. Please pay the amount shown above.',
@@ -89,7 +90,7 @@ const translations: Record<InvoiceLanguage, Translation> = {
     credit: '上期余额抵扣', remaining: '剩余余额', forwarded: '结转下期', returned: '已退现金', retained: '已确认差额', waived: '抹零',
     bank: '银行', account: '银行账号', beneficiary: '收款人',
     title: '租房账单', guest: '租客', room: '房号', period: '租赁期间', issued: '开单日期',
-    rent: '房租', meter: '电表读数', electricity: '电费', water: '水费', people: '人',
+    rent: '房租', meter: '电表读数', waterMeter: '水表读数', electricity: '电费', water: '水费', people: '人',
     fee: '服务费', discount: '优惠', total: '应付总额', paid: '已付款',
     request: '请核对并确认本账单中的各项费用。', confirmed: '您已确认账单，请支付上述金额。',
     methods: { cash: '现金', transfer: '银行转账', card: '银行卡', wallet: '电子钱包', other: '其他' },
@@ -101,7 +102,7 @@ const translations: Record<InvoiceLanguage, Translation> = {
     credit: '이전 기간 잔액 차감', remaining: '잔액', forwarded: '다음 기간 이월', returned: '현금 반환', retained: '차액', waived: '잔액 면제',
     bank: '은행', account: '계좌번호', beneficiary: '예금주',
     title: '월세 청구서', guest: '임차인', room: '호실', period: '임대 기간', issued: '발행일',
-    rent: '월세', meter: '전기 계량기 지침', electricity: '전기 요금', water: '수도 요금', people: '명',
+    rent: '월세', meter: '전기 계량기 지침', waterMeter: '수도 계량기 지침', electricity: '전기 요금', water: '수도 요금', people: '명',
     fee: '관리비', discount: '할인', total: '총 청구 금액', paid: '납부 완료',
     request: '청구 내역을 검토한 후 확인 회신을 부탁드립니다.', confirmed: '청구 내역을 확인하셨습니다. 위 금액을 납부해 주세요.',
     methods: { cash: '현금', transfer: '계좌 이체', card: '카드', wallet: '전자 지갑', other: '기타' },
@@ -123,13 +124,16 @@ export function invoiceContent(period: LeasePeriod, language: InvoiceLanguage, a
   const number = new Intl.NumberFormat(language).format;
   const date = (iso: string) => language === 'vi' || language === 'ru'
     ? iso.split('-').reverse().join(language === 'vi' ? '/' : '.') : iso;
-  const { usage, electricity, water } = leaseBill(prices, people, startMeter, endMeter);
+  const { startWater = null, endWater = null } = period;
+  const { usage, electricity, waterUsage, water, fees } = leaseBill(prices, people, startMeter, endMeter, { startWater, endWater });
   const unit = language === 'en' && people === 1 ? 'person' : labels.people;
+  const metered = !opening && !!prices.waterMetered && startWater !== null && endWater !== null;
   const details: [string, string][] = [
     [labels.room, invoice.roomName],
     [labels.guest, invoice.guestName],
     [labels.period, `${date(period.start)} – ${date(lastBillingDay(period.end))}`],
     ...(opening ? [] : [[labels.meter, `${number(startMeter)} → ${number(endMeter)} kWh`] as [string, string]]),
+    ...(metered ? [[labels.waterMeter, `${number(startWater)} → ${number(endWater)} m³`] as [string, string]] : []),
   ];
   if (invoice.issuedOn) details.unshift([labels.issued, date(invoice.issuedOn)]);
   if (account && !paidAt && due > 0) {
@@ -143,8 +147,13 @@ export function invoiceContent(period: LeasePeriod, language: InvoiceLanguage, a
   if (!opening) {
     charges.push(
       [labels.electricity, number(electricity), `${number(usage)} kWh × ${number(prices.electricityRate)}`],
-      [labels.water, number(water), prices.waterPerPerson ? `${people} ${unit} × ${number(prices.waterRate)}` : ''],
+      [labels.water, number(water), metered ? `${number(waterUsage)} m³ × ${number(prices.waterRate)}`
+        : prices.waterPerPerson ? `${people} ${unit} × ${number(prices.waterRate)}` : ''],
       [labels.fee, number(prices.serviceFee), ''],
+      // Tên khoản phí do chủ nhà đặt, in nguyên văn ở mọi ngôn ngữ.
+      ...fees.map((fee): [string, string, string] => [fee.name, number(fee.total),
+        fee.per === 'person' ? `${people} ${unit} × ${number(fee.amount)}`
+          : fee.per === 'unit' ? `${fee.quantity} × ${number(fee.amount)}` : '']),
     );
   }
   if (rentPeriod) charges.push([labels.discount, number(prices.discount ? -prices.discount : 0), '']);

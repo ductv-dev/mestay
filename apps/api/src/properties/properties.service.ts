@@ -1,9 +1,11 @@
 import {
-  and, asc, bookings, count, eq, gt, isNull, leasePeriods, or, properties, rooms, userPropertyAccess, type Database,
+  and, asc, bookings, count, eq, gt, isNull, leasePeriods, or, properties, rooms, userPropertyAccess,
+  type Database, type DbExecutor,
 } from '@mestay/db';
-import { todayIso } from '@mestay/shared';
+import { PROPERTY_FEATURE_LABELS, todayIso } from '@mestay/shared';
 import type {
   PropertyDetail,
+  PropertyFeature,
   PropertySummary,
   Room,
   propertyInputSchema,
@@ -20,6 +22,9 @@ import type { TenantUser } from '../common/request-user';
 import { DB } from '../db/db.module';
 
 const DUPLICATE_NAME = 'Đã có tòa cùng tên';
+
+/** Lượt thuê giữ cho tính năng còn cần: booking ngày hoặc hợp đồng tháng. */
+const FEATURE_KIND = { daily: 'reservation', monthly: 'monthly' } as const;
 
 export function toRoom(r: typeof rooms.$inferSelect): Room {
   return {
@@ -60,6 +65,9 @@ export class PropertiesService {
       .select({
         id: properties.id,
         name: properties.name,
+        businessType: properties.businessType,
+        features: properties.features,
+        leaseDefaults: properties.leaseDefaults,
         purpose: properties.purpose,
         signName: properties.signName,
         address: properties.address,
@@ -88,6 +96,9 @@ export class PropertiesService {
     return {
       id: p.id,
       name: p.name,
+      businessType: p.businessType,
+      features: p.features,
+      leaseDefaults: p.leaseDefaults,
       purpose: p.purpose,
       signName: p.signName,
       address: p.address,
@@ -132,6 +143,32 @@ export class PropertiesService {
     }
   }
 
+  /**
+   * Chỉ tắt thuê ngày hoặc thuê tháng khi tòa không còn lượt thuê đó đang ở, sắp tới hay kỳ thuê chưa thu,
+   * để không bỏ dở lượt đang chạy (menu của tính năng bị ẩn khi không tòa nào bật).
+   */
+  private async assertFeaturesRemovable(tx: DbExecutor, tenantId: string, id: string, features: PropertyFeature[]) {
+    // Khóa dòng tòa trước khi kiểm tra: trigger tạo booking giữ FOR SHARE trên dòng này nên lượt mới không lọt qua.
+    const [current] = await tx.select({ features: properties.features }).from(properties)
+      .where(and(eq(properties.tenantId, tenantId), eq(properties.id, id), isNull(properties.deletedAt)))
+      .for('no key update');
+    if (!current) throw new NotFoundException('Không tìm thấy tòa');
+    for (const feature of current.features.filter((f) => !features.includes(f))) {
+      const [pending] = await tx.select({ id: bookings.id }).from(bookings)
+        .leftJoin(leasePeriods, and(eq(leasePeriods.bookingId, bookings.id), eq(leasePeriods.tenantId, tenantId),
+          eq(leasePeriods.propertyId, id), isNull(leasePeriods.paidAt)))
+        .where(and(eq(bookings.tenantId, tenantId), eq(bookings.propertyId, id), eq(bookings.kind, FEATURE_KIND[feature]),
+          occupying(), or(gt(bookings.checkOut, todayIso()), eq(leasePeriods.bookingId, bookings.id))))
+        .limit(1);
+      if (pending) {
+        const label = PROPERTY_FEATURE_LABELS[feature].label.toLowerCase();
+        throw new ConflictException(feature === 'monthly'
+          ? `Tòa còn hợp đồng ${label} đang chạy, sắp tới hoặc kỳ chưa thu. Xử lý xong rồi mới tắt ${label}.`
+          : `Tòa còn booking ${label} đang ở hoặc sắp tới. Xử lý xong rồi mới tắt ${label}.`);
+      }
+    }
+  }
+
   async remove(user: TenantUser, id: string) {
     const { tenantId } = user;
     await this.db.transaction(async (tx) => {
@@ -165,6 +202,8 @@ export class PropertiesService {
     try {
       await this.db.transaction(async (tx) => {
         const write = async () => {
+          // Chạy sau PlanLimits.within: luôn khóa dòng tenant trước dòng tòa.
+          if (input.features) await this.assertFeaturesRemovable(tx, user.tenantId, id, input.features);
           const [after] = await tx
             .update(properties)
             .set(input)

@@ -63,10 +63,14 @@ export function ownerMessage(lease: Pick<LeaseDetail, 'roomName' | 'propertyName
   }
 
   if (utilities && startMeter !== null && endMeter !== null) {
-    const { electricity, water } = leaseBill(prices, period.people, startMeter, endMeter);
+    const { startWater = null, endWater = null } = period;
+    const { electricity, water, fees } = leaseBill(prices, period.people, startMeter, endMeter, { startWater, endWater });
     lines.push(`Điện: (${endMeter} - ${startMeter}) x ${prices.electricityRate} = ${formatNumber(electricity)}`);
-    lines.push(`Nước: ${formatNumber(water)}`);
+    lines.push(prices.waterMetered && startWater !== null && endWater !== null
+      ? `Nước: (${endWater} - ${startWater}) x ${prices.waterRate} = ${formatNumber(water)}`
+      : `Nước: ${formatNumber(water)}`);
     add('Dịch vụ', prices.serviceFee);
+    for (const fee of fees) add(fee.name, fee.total);
   }
   if (rent) {
     add('Tiền phòng', prices.rent);

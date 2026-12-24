@@ -20,6 +20,7 @@ import { formatDate, formatPercent, formatShortDate, isWeekend, weekday } from '
 import { PropertySelect } from '@/components/common/property-select';
 import { usePropertyFilter } from '@/lib/property-filter';
 import { useCalendar, useProperties } from '@/lib/queries';
+import { rentalsOf } from '@/lib/rental';
 import { useTodayIso } from '@/lib/sync';
 import { useIsMobile } from '@/lib/use-mobile';
 import { cn } from '@/lib/utils';
@@ -38,7 +39,11 @@ export function CalendarPage() {
   const { data: properties = [] } = useProperties();
   const [dialog, setDialog] = useState<{ bookingId?: string; defaults?: BookingDefaults } | null>(null);
   const [lease, setLease] = useState<BookingDefaults | null>(null);
-  const [choice, setChoice] = useState<{ checkIn: string; propertyId?: string; roomId?: string; roomName?: string } | null>(null);
+  const [choice, setChoice] = useState<{
+    checkIn: string; propertyId?: string; roomId?: string; roomName?: string;
+    /** Hình thức thuê được của phòng đã chọn, hoặc của các phòng đang xem khi chưa chọn phòng. */
+    rentals: { daily: boolean; monthly: boolean };
+  } | null>(null);
 
   // Khi đủ rộng, chia đều phần trống cho các cột ngày. Màn hình hẹp vẫn cuộn ngang.
   const viewport = useRef<HTMLDivElement | null>(null);
@@ -99,7 +104,10 @@ export function CalendarPage() {
         <Button
           size={isMobile ? 'icon-lg' : 'lg'}
           className="max-md:size-11"
-          onClick={() => setChoice({ checkIn: from, propertyId })}
+          onClick={() => setChoice({
+            checkIn: from, propertyId,
+            rentals: rentalsOf(data?.properties.filter((p) => !p.readOnly).flatMap((p) => p.rooms.map((r) => r.rentalMode)) ?? []),
+          })}
           disabled={isLoading || !data?.properties.some((property) => !property.readOnly && property.rooms.length)}
           aria-label="Tạo booking"
         >
@@ -224,7 +232,9 @@ export function CalendarPage() {
                           type="button"
                           title={`Tạo booking phòng ${room.name} ngày ${formatShortDate(d)}`}
                           disabled={property.readOnly}
-                          onClick={() => setChoice({ roomId: room.id, roomName: property.name + ' · ' + room.name, checkIn: d })}
+                          onClick={() => setChoice({
+                            roomId: room.id, roomName: property.name + ' · ' + room.name, checkIn: d, rentals: rentalsOf([room.rentalMode]),
+                          })}
                           className={cn(
                             'shrink-0 border-r border-border/60 hover:bg-primary/10 disabled:hover:bg-transparent',
                             d === today ? 'bg-primary/5' : isWeekend(d) && 'bg-muted/40',
@@ -273,10 +283,16 @@ export function CalendarPage() {
         <AppDialog open title="Chọn hình thức thuê" onClose={() => setChoice(null)}
           description={[choice.roomName, formatDate(choice.checkIn)].filter(Boolean).join(' · ')}>
           <div className="grid grid-cols-2 gap-3">
-            <Button size="lg" onClick={() => { setDialog({ defaults: choice }); setChoice(null); }}>Thuê ngày</Button>
-            <Button size="lg" variant="outline" onClick={() => { setLease(choice); setChoice(null); }}>Thuê tháng</Button>
+            {choice.rentals.daily && (
+              <Button size="lg" className={cn(!choice.rentals.monthly && 'col-span-2')}
+                onClick={() => { setDialog({ defaults: stayOf(choice) }); setChoice(null); }}>Thuê ngày</Button>
+            )}
+            {choice.rentals.monthly && (
+              <Button size="lg" variant={choice.rentals.daily ? 'outline' : 'default'} className={cn(!choice.rentals.daily && 'col-span-2')}
+                onClick={() => { setLease(stayOf(choice)); setChoice(null); }}>Thuê tháng</Button>
+            )}
             <Button variant="ghost" className="col-span-2" onClick={() => {
-              setDialog({ defaults: { ...choice, kind: 'block' } });
+              setDialog({ defaults: { ...stayOf(choice), kind: 'block' } });
               setChoice(null);
             }}><LockKeyhole /> Khóa phòng</Button>
           </div>
@@ -292,6 +308,9 @@ export function CalendarPage() {
     </div>
   );
 }
+
+/** Bỏ thông tin hình thức thuê, chỉ giữ phòng và ngày để điền sẵn biểu mẫu. */
+const stayOf = ({ rentals: _, ...stay }: { rentals: unknown } & BookingDefaults) => stay;
 
 // Pha màu trên nền thẻ đặc để đường kẻ ngày không hiện xuyên qua booking.
 const barStyles = {

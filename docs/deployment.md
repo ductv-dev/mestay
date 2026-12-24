@@ -86,6 +86,8 @@ Tất toán có bỏ qua tiền lẻ cần migration `0015_lease_rounding`. Phá
 
 Thu tiền phòng trước, tiền cọc, quyết toán trả phòng và sửa ngày hợp đồng cần migration `0011_advance_rent_and_checkout`. Deploy API (pre-deploy chạy migration) trước rồi mới phát hành web: web mới gửi `opening`, `refund`, `checkIn`/`checkOut` trong `PATCH /leases/:id` mà API cũ từ chối.
 
+Mô hình kinh doanh theo tòa, khoản phí khác, nước theo đồng hồ và đơn giá thuê tháng mặc định cần migration `0021_property_business_models` và `0022_lease_fees_water_meter`. Deploy API trước web: API cũ từ chối `waterMetered`, `otherFees`, `initialWater`, `endWater` (400) và bỏ qua `leaseDefaults`, `businessType`, `features` mà không báo lỗi. Đổi ngày trả và đổi ngày kết thúc giữ hóa đơn: web mới chỉ gửi `checkOut` nên API cũ trả 400 thay vì lập lại toàn bộ kỳ. Web cũ gọi API mới vẫn an toàn.
+
 ### Cài MeStay trên điện thoại
 
 Mở `https://app.mestay.io.vn` khi có mạng. Nút **Cài MeStay** nằm ở trang đăng nhập và trong menu **Thêm** sau khi đăng nhập.

@@ -178,7 +178,7 @@
 | NF-13 | Kiểm toán | Nhật ký thao tác giữ ít nhất 2 năm, không ai sửa hoặc xóa được, kể cả chủ đầu tư | Chưa |
 | NF-14 | Bảo trì | Tài liệu cho người và AI; test tự động cho nghiệp vụ tiền và chống trùng; CI | Một phần |
 | NF-15 | Chi phí | Hạ tầng giai đoạn 1 không quá khoảng 15 USD/tháng | Đáp ứng |
-| NF-16 | Mở rộng | Thêm kênh, danh mục chi phí, phụ thu, trường thông tin phòng bằng cấu hình, không cần sửa code | Chưa |
+| NF-16 | Mở rộng | Thêm kênh, danh mục chi phí, phụ thu, trường thông tin phòng bằng cấu hình, không cần sửa code | Một phần: mô hình kinh doanh và bật/tắt thuê ngày, thuê tháng theo tòa; hình thức cho thuê theo phòng; khoản phí khác của hợp đồng thuê tháng, nước theo đồng hồ, đơn giá thuê tháng mặc định theo tòa (24/12/2026). Chưa có danh mục chi phí, phụ thu cho thuê ngày |
 | NF-17 | PWA | Cài lên màn hình chính iOS và Android, mở như app, icon riêng. Khi mất mạng hiện màn hình báo mất kết nối, **không cho tạo hoặc sửa booking khi offline** (tránh trùng phòng). Không lưu dữ liệu nghiệp vụ trong cache của trình duyệt. Thông báo đẩy ở P2 (iPhone cần iOS 16.4 trở lên và phải cài app ra màn hình chính) | Đã có cài đặt và chặn ghi khi mất mạng. Chưa có thông báo đẩy |
 | NF-18 | Giao diện | Thiết kế cho điện thoại trước: biểu mẫu mở từ đáy màn hình trên điện thoại, lịch cuộn ngang mượt, cột phòng và hàng ngày cố định khi cuộn | Một phần |
 

@@ -56,3 +56,47 @@ describe('Quản lý tòa', () => {
     }));
   });
 });
+
+describe('Tắt thuê ngày hoặc thuê tháng của tòa', () => {
+  function featureSetup(pending: boolean) {
+    const tx = {
+      select: vi.fn().mockReturnThis(), from: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis(),
+      leftJoin: vi.fn().mockReturnThis(), update: vi.fn().mockReturnThis(), set: vi.fn().mockReturnThis(),
+      for: vi.fn().mockResolvedValue([{ features: ['daily', 'monthly'] }]),
+      limit: vi.fn().mockResolvedValue(pending ? [{ id: 'lease' }] : []),
+      returning: vi.fn().mockResolvedValue([{ id: 'property', features: ['daily'] }]),
+    };
+    const db = { transaction: (run: (transaction: typeof tx) => Promise<void>) => run(tx) };
+    const access = { assertProperty: vi.fn().mockResolvedValue({ id: 'property', features: ['daily', 'monthly'] }) };
+    const audit = { log: vi.fn() };
+    const args = [db, access, audit, {}] as unknown as ConstructorParameters<typeof PropertiesService>;
+    const service = new PropertiesService(...args);
+    vi.spyOn(service, 'get').mockResolvedValue({} as Awaited<ReturnType<PropertiesService['get']>>);
+    return { service, tx, audit };
+  }
+
+  it('từ chối khi tòa còn hợp đồng đang chạy hoặc kỳ chưa thu', async () => {
+    const { service, tx, audit } = featureSetup(true);
+    await expect(service.update(owner, 'property', { features: ['daily'] })).rejects.toThrow(/hợp đồng thuê tháng/);
+    expect(tx.for).toHaveBeenCalledWith('no key update');
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('tắt được khi không còn lượt thuê đó và ghi nhật ký', async () => {
+    const { service, tx, audit } = featureSetup(false);
+    await service.update(owner, 'property', { features: ['daily'] });
+    expect(tx.set).toHaveBeenCalledWith({ features: ['daily'] });
+    expect(audit.log).toHaveBeenCalledWith(tx, owner, expect.objectContaining({
+      action: 'update', entityType: 'property', changes: { features: [['daily', 'monthly'], ['daily']] },
+    }));
+  });
+
+  it('không kiểm tra lượt thuê khi chỉ bật thêm tính năng', async () => {
+    const { service, tx } = featureSetup(true);
+    tx.for.mockResolvedValueOnce([{ features: ['daily'] }]);
+    await service.update(owner, 'property', { features: ['daily', 'monthly'] });
+    expect(tx.limit).not.toHaveBeenCalled();
+    expect(tx.update).toHaveBeenCalledOnce();
+  });
+});

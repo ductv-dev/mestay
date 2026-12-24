@@ -9,7 +9,10 @@ const user: TenantUser = {
 };
 const prices: LeasePrices = {
   rent: 3_000_000, electricityRate: 3500, waterRate: 50_000, waterPerPerson: true, serviceFee: 80_000, discount: 100_000,
+  waterMetered: false, otherFees: [],
 };
+// Cột mới (migration 0022) luôn có trong bản ghi thật.
+const water = { startWater: null, endWater: null, waterMetered: false, otherFees: [] };
 const bill = {
   action: 'bill', version: 3, start: '2020-02-29', people: 2, prices, endMeter: 430,
 } satisfies LeaseChange;
@@ -18,10 +21,10 @@ function setup() {
   const booking = { id: 'booking', propertyId: 'property', tenantId: user.tenantId, version: 3, residents: [],
     checkIn: '2020-01-31', checkOut: '2020-03-31', adults: 2 };
   const lease = { bookingId: booking.id, propertyId: booking.propertyId, tenantId: user.tenantId,
-    initialMeter: 300, anchorDay: 31, ...prices };
+    initialMeter: 300, initialWater: 0, anchorDay: 31, ...prices };
   const periods = [
-    { bookingId: booking.id, start: booking.checkIn, end: bill.start, fullEnd: bill.start, startMeter: 300, endMeter: 400, total: 3_430_000, paidAt: null, credit: 0, collection: null },
-    { bookingId: booking.id, start: bill.start, end: booking.checkOut, fullEnd: booking.checkOut, startMeter: null, endMeter: null, total: null, paidAt: null, credit: 0, collection: null },
+    { bookingId: booking.id, start: booking.checkIn, end: bill.start, fullEnd: bill.start, startMeter: 300, endMeter: 400, total: 3_430_000, paidAt: null, credit: 0, collection: null, ...water },
+    { bookingId: booking.id, start: bill.start, end: booking.checkOut, fullEnd: booking.checkOut, startMeter: null, endMeter: null, total: null, paidAt: null, credit: 0, collection: null, ...water },
   ];
   const tx = {
     select: vi.fn().mockReturnThis(), from: vi.fn().mockReturnThis(), innerJoin: vi.fn().mockReturnThis(),
@@ -108,7 +111,7 @@ describe('Hợp đồng thuê tháng', () => {
     await service.change(user, 'booking', leaseChangeSchema.parse({ action: 'unbill', version: 3, start: period.start }));
     const saved = tx.set.mock.calls[0]![0];
     expect(saved).toEqual({
-      startMeter: null, endMeter: null, total: null, depositUsed: 0, extras: null,
+      startMeter: null, endMeter: null, startWater: null, endWater: null, total: null, depositUsed: 0, extras: null,
       invoice: null, invoiceLanguage: null, sentAt: null, confirmedAt: null,
     });
     expect(audit.log).toHaveBeenCalledWith(tx, user, expect.objectContaining({
@@ -340,7 +343,7 @@ describe('Hợp đồng thuê tháng', () => {
       invoice: expect.objectContaining({ number: 'MS-BOOKING-20200131-3' }),
     }));
     expect(tx.set).toHaveBeenNthCalledWith(2, {
-      ...reset, startMeter: 410, total: 2_210_000,
+      ...reset, startMeter: 410, startWater: null, total: 2_210_000,
       invoice: expect.objectContaining({ number: 'MS-BOOKING-20200229-3', guestName: 'Mai', roomName: '101' }),
     });
     expect(tx.set).toHaveBeenNthCalledWith(3, expect.objectContaining({ version: 4 }));
@@ -669,5 +672,191 @@ describe('Hợp đồng thuê tháng', () => {
       paymentMethod: null,
       collection: { lines: [], received: -2_000_000, returned: 2_000_000, forwarded: 0, retained: 0, refund },
     }));
+  });
+
+  const fees = [
+    { name: 'Gửi xe', amount: 100_000, per: 'unit' as const, quantity: 2 },
+    { name: 'Rác', amount: 10_000, per: 'person' as const, quantity: 1 },
+  ];
+  const metered = { ...prices, waterPerPerson: false, waterMetered: true, waterRate: 15_000 };
+
+  it('lập hóa đơn nước theo đồng hồ và khoản phí khác, giữ cách tính đang lưu khi ứng dụng cũ không gửi', async () => {
+    const { service, tx, periods, lease } = setup();
+    Object.assign(lease, { initialWater: 20 });
+    Object.assign(periods[1]!, metered, { otherFees: fees });
+    // Kỳ trước tính nước theo phòng nên số nước đầu kỳ lấy từ lúc bàn giao.
+    const total = 3_000_000 + 30 * 3_500 + 6 * 15_000 + 80_000 + 200_000 + 20_000 - 100_000;
+    await service.change(user, 'booking', { ...bill, prices: { ...metered, otherFees: fees }, endWater: 26 });
+    expect(tx.set).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      startMeter: 400, endMeter: 430, startWater: 20, endWater: 26, waterMetered: true, otherFees: fees, total,
+    }));
+    tx.set.mockClear();
+    const { waterMetered: _metered, otherFees: _fees, ...legacy } = metered;
+    await service.change(user, 'booking', { ...bill, prices: legacy, endWater: 26 });
+    expect(tx.set).toHaveBeenNthCalledWith(1, expect.objectContaining({ waterMetered: true, otherFees: fees, total }));
+    await expect(service.change(user, 'booking', { ...bill, prices: metered }))
+      .rejects.toThrow('Nhập chỉ số nước cuối kỳ');
+    await expect(service.change(user, 'booking', { ...bill, prices: metered, endWater: 19 }))
+      .rejects.toThrow('Chỉ số nước cuối kỳ phải bằng hoặc lớn hơn đầu kỳ');
+  });
+
+  it('không cho hóa đơn nhận phòng có khoản phí khác', async () => {
+    const { service, periods } = setup();
+    (periods as Record<string, unknown>[]).unshift({ ...periods[0]!, opening: true, depositCharge: 3_000_000, startMeter: null, endMeter: null, total: null });
+    await expect(service.change(user, 'booking', {
+      ...bill, start: '2020-01-31', opening: true, endMeter: 300,
+      prices: { ...prices, electricityRate: 0, waterRate: 0, serviceFee: 0, otherFees: fees },
+    })).rejects.toThrow('Hóa đơn nhận phòng chỉ gồm tiền phòng sau giảm giá và tiền cọc');
+  });
+
+  it('sửa số nước cuối kỳ thì lập lại hóa đơn kỳ sau tính theo đồng hồ, kể cả khi số điện giữ nguyên', async () => {
+    const { service, tx, periods, lease, audit } = setup();
+    const [first, second] = periods;
+    Object.assign(lease, { initialWater: 20 });
+    Object.assign(first!, metered, { people: 2, startWater: 20, endWater: 25, total: 3_405_000 });
+    Object.assign(second!, metered, {
+      people: 2, startMeter: 400, endMeter: 430, startWater: 25, endWater: 31, total: 3_175_000,
+      sentAt: new Date(), confirmedAt: new Date(), invoiceLanguage: 'vi',
+    });
+    await service.change(user, 'booking', { ...bill, start: first!.start, prices: metered, endMeter: 400, endWater: 27 });
+    expect(tx.set).toHaveBeenNthCalledWith(1, expect.objectContaining({ startWater: 20, endWater: 27, total: 3_435_000 }));
+    expect(tx.set).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      startMeter: 400, startWater: 27, total: 3_145_000, sentAt: null, confirmedAt: null,
+    }));
+    expect(audit.log.mock.calls[0]![2].changes).toMatchObject({
+      'periods.2020-01-31.endWater': [25, 27], 'periods.2020-02-29.startWater': [25, 27],
+    });
+    await expect(service.change(user, 'booking', { ...bill, start: first!.start, prices: metered, endMeter: 400, endWater: 32 }))
+      .rejects.toThrow('31 m³');
+  });
+
+  it('chỉ sửa chỉ số nước ban đầu khi chưa có hóa đơn tính nước theo đồng hồ', async () => {
+    const { service, tx, periods } = setup();
+    await service.change(user, 'booking', { ...edit, prices: metered, initialWater: 12 });
+    expect(tx.set).toHaveBeenCalledWith(expect.objectContaining({ initialWater: 12, waterMetered: true }));
+    // Cập nhật cả kỳ chưa lập sang tính theo đồng hồ.
+    expect(tx.set).toHaveBeenCalledWith(expect.objectContaining({ waterMetered: true, waterRate: 15_000 }));
+    Object.assign(periods[0]!, metered, { startWater: 0, endWater: 4 });
+    await expect(service.change(user, 'booking', { ...edit, prices: metered, initialWater: 13 }))
+      .rejects.toThrow('không thể đổi chỉ số nước ban đầu');
+  });
+
+  it('đổi cách tính nước mặc định thì cập nhật cả hai cột cho kỳ chưa lập', async () => {
+    const { service, tx, lease } = setup();
+    Object.assign(lease, { waterPerPerson: false });
+    await service.change(user, 'booking', { ...edit, prices: { ...prices, waterPerPerson: false, waterMetered: true } });
+    expect(tx.set).toHaveBeenCalledWith({ waterMetered: true, waterPerPerson: false });
+  });
+
+  const unbilled = {
+    startMeter: null, endMeter: null, startWater: null, endWater: null, total: null, depositUsed: 0, extras: null,
+    invoice: null, invoiceLanguage: null, sentAt: null, confirmedAt: null,
+  };
+
+  /** Kỳ cuối đã trả sớm ngày 15/03 và đã lập hóa đơn trả phòng (chưa thu). */
+  function setupEarlyCheckout() {
+    const context = setup();
+    const { booking, lease, periods } = context;
+    booking.checkOut = '2020-03-15';
+    Object.assign(lease, { anchorDay: 15 });
+    Object.assign(periods[0]!, { paidAt: new Date(), confirmedAt: new Date() });
+    const last = periods[1]!;
+    Object.assign(last, prices, {
+      end: '2020-03-15', fees: { water: 'full', service: 'daily' }, people: 2,
+      serviceFee: 40_000, startMeter: 400, endMeter: 430, total: 3_195_000,
+      invoice: { number: 'MS-OLD' }, invoiceLanguage: 'vi', sentAt: new Date(), confirmedAt: new Date(), installments: [],
+    });
+    return { ...context, last };
+  }
+
+  it('dời lại ngày trả sớm khi hóa đơn trả phòng chưa thu: hủy hóa đơn, lấy lại đơn giá tháng, giữ kỳ đã thu', async () => {
+    const { service, tx, audit, last } = setupEarlyCheckout();
+    await service.change(user, 'booking', leaseChangeSchema.parse({
+      action: 'shorten', version: 3, checkOut: '2020-03-20', fees: { water: 'daily', service: 'daily' },
+    }));
+    expect(tx.delete).not.toHaveBeenCalled();
+    // Nước đủ tháng không chia nên giữ nguyên, dịch vụ đã chia theo ngày lấy lại đơn giá tháng.
+    expect(tx.set).toHaveBeenNthCalledWith(1, {
+      end: '2020-03-20', fees: { water: 'daily', service: 'daily' }, ...unbilled, serviceFee: 80_000, otherFees: [],
+    });
+    expect(tx.set).toHaveBeenNthCalledWith(2, { anchorDay: 20 });
+    expect(tx.set).toHaveBeenCalledWith(expect.objectContaining({ checkOut: '2020-03-20', version: 4 }));
+    const entry = audit.log.mock.calls[0]![2];
+    expect(entry.changes).toMatchObject({ checkOut: ['2020-03-15', '2020-03-20'], 'periods.2020-02-29.total': [3_195_000, null] });
+    expect(entry.snapshot.removedPeriods).toEqual([expect.objectContaining({ start: '2020-02-29', total: 3_195_000 })]);
+    tx.set.mockClear();
+    // Dời sớm hơn nữa trong cùng kỳ cũng được, kỳ chưa lập chỉ đổi ngày.
+    Object.assign(last, { ...unbilled, end: '2020-03-20' });
+    await service.change(user, 'booking', { action: 'shorten', version: 3, checkOut: '2020-03-08' });
+    expect(tx.set).toHaveBeenNthCalledWith(1, { end: '2020-03-08', fees: { water: 'full', service: 'daily' } });
+  });
+
+  it('không dời ngày trả khi hóa đơn trả phòng đã thu hoặc quá cuối kỳ cuối', async () => {
+    const { service, tx, last } = setupEarlyCheckout();
+    await expect(service.change(user, 'booking', { action: 'shorten', version: 3, checkOut: '2020-04-02' }))
+      .rejects.toThrow('Gia hạn');
+    Object.assign(last, { paidAt: new Date() });
+    await expect(service.change(user, 'booking', { action: 'shorten', version: 3, checkOut: '2020-03-20' }))
+      .rejects.toBeInstanceOf(ConflictException);
+    await expect(service.change(user, 'booking', { action: 'shorten', version: 3, checkOut: '2020-03-10' }))
+      .rejects.toThrow('đã thu tiền');
+    await expect(service.change(user, 'booking', { action: 'shorten', version: 3, checkOut: '2020-03-15' }))
+      .rejects.toThrow('trùng ngày trả');
+    expect(tx.set).not.toHaveBeenCalled();
+  });
+
+  it('trả sớm vào kỳ đã lập chưa thu thì hủy hóa đơn kỳ đó, không cắt kỳ đã thu', async () => {
+    const { service, tx, periods } = setup();
+    Object.assign(periods[0]!, { paidAt: new Date(), confirmedAt: new Date() });
+    Object.assign(periods[1]!, prices, { people: 2, startMeter: 400, endMeter: 430, total: 3_185_000 });
+    await service.change(user, 'booking', { action: 'shorten', version: 3, checkOut: '2020-03-10' });
+    expect(tx.delete).toHaveBeenCalledTimes(1);
+    // Hóa đơn đủ tháng lưu đơn giá tháng nên giữ nguyên, kỳ lẻ mới tự chia theo ngày khi lập lại.
+    expect(tx.set).toHaveBeenNthCalledWith(1, { end: '2020-03-10', fees: { water: 'daily', service: 'daily' }, ...unbilled });
+    tx.set.mockClear();
+    await expect(service.change(user, 'booking', { action: 'shorten', version: 3, checkOut: '2020-02-20' }))
+      .rejects.toThrow('Ngày trả mới cắt vào kỳ đã thu tiền');
+    expect(tx.set).not.toHaveBeenCalled();
+  });
+
+  it('sửa ngày kết thúc giữ hóa đơn đã lập và đã thu, kéo kỳ trả sớm về đủ tháng rồi thêm kỳ theo mốc cũ', async () => {
+    const { service, tx, audit, last, bookings } = setupEarlyCheckout();
+    Object.assign(last, unbilled);
+    await service.change(user, 'booking', leaseChangeSchema.parse({ ...edit, checkOut: '2020-05-31' }));
+    expect(tx.delete).not.toHaveBeenCalled();
+    expect(tx.set).toHaveBeenCalledWith({ end: '2020-03-31', fees: null });
+    expect(tx.values).toHaveBeenCalledWith([
+      expect.objectContaining({ start: '2020-03-31', end: '2020-04-30', fullEnd: '2020-04-30', rentStart: '2020-03-31' }),
+      expect.objectContaining({ start: '2020-04-30', end: '2020-05-31', fullEnd: '2020-05-31', people: 2 }),
+    ]);
+    expect(tx.set).toHaveBeenCalledWith({ anchorDay: 31 });
+    expect(tx.set).toHaveBeenCalledWith(expect.objectContaining({ checkOut: '2020-05-31' }));
+    expect(bookings.rebuildClosures).toHaveBeenCalledTimes(1);
+    expect(audit.log.mock.calls[0]![2].changes).toMatchObject({
+      checkOut: ['2020-03-15', '2020-05-31'], anchorDay: [15, 31], 'periods.2020-02-29.end': ['2020-03-15', '2020-03-31'],
+    });
+  });
+
+  it('sửa ngày kết thúc sớm hơn không được cắt kỳ đã thu, chỉ gửi checkOut là dời ngày trả', async () => {
+    const { service, tx, periods } = setup();
+    Object.assign(periods[0]!, { paidAt: new Date(), confirmedAt: new Date() });
+    await expect(service.change(user, 'booking', leaseChangeSchema.parse({ ...edit, checkOut: '2020-02-15' })))
+      .rejects.toThrow('Ngày trả mới cắt vào kỳ đã thu tiền');
+    expect(tx.delete).not.toHaveBeenCalled();
+    await service.change(user, 'booking', leaseChangeSchema.parse({ ...edit, checkOut: '2020-03-20' }));
+    expect(tx.delete).toHaveBeenCalledTimes(1);
+    expect(tx.set).toHaveBeenCalledWith({ end: '2020-03-20', fees: { water: 'daily', service: 'daily' } });
+    expect(() => leaseChangeSchema.parse({ ...edit, checkIn: '2020-02-01' })).toThrow();
+  });
+
+  it('xóa hóa đơn kỳ lẻ lấy lại đơn giá tháng cho mục đã chia theo ngày', async () => {
+    const { service, tx, periods, lease } = setup();
+    Object.assign(lease, { serviceFee: 90_000 });
+    Object.assign(periods[1]!, prices, {
+      end: '2020-03-15', fees: { water: 'daily', service: 'full' }, waterRate: 25_000, people: 2,
+      startMeter: 400, endMeter: 430, total: 3_000_000,
+    });
+    await service.change(user, 'booking', { action: 'unbill', version: 3, start: periods[1]!.start });
+    expect(tx.set).toHaveBeenNthCalledWith(1, { ...unbilled, waterRate: 50_000, waterPerPerson: true, waterMetered: false });
   });
 });

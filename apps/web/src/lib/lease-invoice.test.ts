@@ -145,3 +145,24 @@ it('biên nhận trừ phần tiền lẻ bỏ qua và hiện số thực thanh 
   expect(receipt.text).toContain('Bỏ qua tiền lẻ: -800 VND');
   expect(receipt.text).toContain('Đã thanh toán: 200.000 VND');
 });
+
+const meteredPeriod: LeasePeriod = {
+  ...period, startWater: 40, endWater: 46, total: 3_590_000,
+  prices: {
+    ...period.prices, waterPerPerson: false, waterMetered: true, waterRate: 15_000,
+    otherFees: [
+      { name: 'Gửi xe', amount: 100_000, per: 'unit', quantity: 2 },
+      { name: 'Rác', amount: 20_000, per: 'person', quantity: 1 },
+    ],
+  },
+};
+
+it.each(['vi', 'ru', 'en', 'zh', 'ko'] as const)('hóa đơn %s in chỉ số nước theo đồng hồ và từng khoản phí khác', (language) => {
+  const content = invoiceContent(meteredPeriod, language);
+  expect(content.text).toContain('40 → 46 m³');
+  expect(content.text).toContain('6 m³ × ');
+  const fees = content.charges.filter(([label]) => label === 'Gửi xe' || label === 'Rác');
+  expect(fees.map(([, value]) => value.replace(/\D/g, ''))).toEqual(['200000', '40000']);
+  expect(fees[0]![2]).toMatch(/^2 × 100.000$/);
+  expect(content.amount.replace(/\D/g, '')).toBe('3590000');
+});

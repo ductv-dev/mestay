@@ -11,9 +11,14 @@
 | Tòa | Property | `properties`, `propertyId` |
 | Ảnh riêng tư | Private image | `private_images` |
 | Phòng | Room / unit | `rooms`, `roomId` |
-| Hình thức cho thuê | Rental mode | `rentalMode` |
+| Mô hình kinh doanh (căn hộ dịch vụ, homestay, khách sạn, nhà trọ) | Business type | `properties.business_type`, `businessType`, `PROPERTY_TYPES` |
+| Tính năng của tòa (thuê ngày, thuê tháng) | Property features | `properties.features`, `features`, `PROPERTY_FEATURES` |
+| Hình thức cho thuê (của phòng) | Rental mode | `rooms.rental_mode`, `rentalMode`, `effectiveRentalMode` |
 | Hợp đồng thuê tháng | Monthly lease | `leases`, `bookings.kind = 'monthly'` |
 | Kỳ thu | Billing period | `lease_periods`, `LeasePeriod` |
+| Khoản phí khác (gửi xe, internet, rác…) | Other fees, fee lines | `other_fees`, `otherFees`, `LeaseFee`, `lease_fees_total` |
+| Nước theo đồng hồ, chỉ số nước | Metered water, water meter reading | `water_metered`, `waterMetered`, `initialWater`, `startWater`, `endWater` |
+| Đơn giá thuê tháng mặc định (của tòa) | Lease defaults | `properties.lease_defaults`, `leaseDefaults`, `leaseDefaultsSchema` |
 | Đặt phòng | Booking / reservation | `bookings`, `kind = 'reservation'` |
 | Khóa phòng | Block | `kind = 'block'` |
 | Kênh bán | Sales channel, OTA | `sales_channels`, `channelId`, `ChannelRef` |

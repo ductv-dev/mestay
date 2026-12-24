@@ -2,9 +2,15 @@ import { z } from 'zod';
 import {
   BOOKING_KINDS,
   CHANNEL_ICON_KEYS,
+  DEFAULT_PROPERTY_FEATURES,
   INVOICE_LANGUAGES,
+  LEASE_FEE_BASES,
+  MAX_LEASE_FEES,
   PAYMENT_METHODS,
+  PROPERTY_FEATURES,
+  PROPERTY_TYPES,
   RATE_MODES,
+  RENTAL_MODES,
   TENANT_ROLES,
 } from './constants';
 import { diffDays, isValidIsoDate } from './dates';
@@ -69,8 +75,44 @@ export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 export const MAX_IMAGE_PIXELS = 36_000_000;
 export const IMAGE_MAX_SIDE = { logo: 512, document: 2048 } as const;
 
+// ---------- Đơn giá thuê tháng ----------
+const leaseMoney = money.max(999_999_999_999, 'Đơn giá quá lớn');
+const leaseFeeSchema = z.strictObject({
+  name: z.string().trim().min(1, 'Nhập tên khoản phí').max(60, 'Tên khoản phí tối đa 60 ký tự'),
+  amount: leaseMoney,
+  per: z.enum(LEASE_FEE_BASES, { error: 'Chọn cách tính khoản phí' }),
+  quantity: z.number().int('Số lượng phải là số nguyên').min(1, 'Số lượng ít nhất là 1').max(99, 'Số lượng tối đa 99'),
+}).transform((fee) => fee.per === 'unit' ? fee : { ...fee, quantity: 1 });
+export type LeaseFee = z.infer<typeof leaseFeeSchema>;
+const leaseFeesSchema = z.array(leaseFeeSchema).max(MAX_LEASE_FEES, `Tối đa ${MAX_LEASE_FEES} khoản phí khác`);
+const utilityFields = {
+  electricityRate: leaseMoney,
+  waterRate: leaseMoney,
+  waterPerPerson: z.boolean(),
+  serviceFee: leaseMoney,
+};
+const waterModeValid = (prices: { waterMetered?: boolean; waterPerPerson: boolean }) =>
+  !(prices.waterMetered && prices.waterPerPerson);
+const waterModeError = { path: ['waterPerPerson'], message: 'Nước theo đồng hồ không tính theo người' };
+/** Đơn giá thuê tháng mặc định của tòa: điền sẵn khi tạo hợp đồng. Tiền phòng nhập theo từng hợp đồng. */
+export const leaseDefaultsSchema = z.strictObject({
+  ...utilityFields,
+  waterMetered: z.boolean(),
+  otherFees: leaseFeesSchema,
+}).refine(waterModeValid, waterModeError);
+export type LeaseDefaults = z.infer<typeof leaseDefaultsSchema>;
+
 // ---------- Tòa nhà (property) ----------
+/** Bỏ trùng và xếp theo thứ tự cố định để so sánh, lưu ổn định. */
+const propertyFeaturesSchema = z
+  .array(z.enum(PROPERTY_FEATURES, { error: 'Tính năng không hợp lệ' }))
+  .max(20)
+  .transform((list) => PROPERTY_FEATURES.filter((feature) => list.includes(feature)))
+  .refine((list) => list.includes('daily') || list.includes('monthly'), 'Chọn ít nhất thuê ngày hoặc thuê tháng');
+
 const propertyFields = {
+  businessType: z.enum(PROPERTY_TYPES, { error: 'Chọn mô hình kinh doanh' }),
+  features: propertyFeaturesSchema,
   purpose: clearableText(160),
   name: z.string().trim().min(1, 'Vui lòng nhập tên tòa').max(120),
   signName: clearableText(120),
@@ -90,16 +132,24 @@ const propertyFields = {
   notes: clearableText(2000),
   extraInfo: extraInfoSchema,
   sortOrder: z.number().int(),
+  /** null = chưa đặt đơn giá mặc định. */
+  leaseDefaults: leaseDefaultsSchema.nullish(),
 };
 
 export const propertyInputSchema = z.object({
   ...propertyFields,
+  businessType: propertyFields.businessType.default('apartment'),
+  features: propertyFields.features.optional(),
   city: propertyFields.city.default('Đà Nẵng'),
   checkInTime: propertyFields.checkInTime.default('14:00'),
   checkOutTime: propertyFields.checkOutTime.default('12:00'),
   extraInfo: extraInfoSchema.default([]),
   sortOrder: propertyFields.sortOrder.default(0),
-});
+}).transform(({ features, ...input }) => ({
+  ...input,
+  // Không chọn tính năng thì lấy mặc định của mô hình kinh doanh.
+  features: features ?? [...DEFAULT_PROPERTY_FEATURES[input.businessType]],
+}));
 export type PropertyInput = z.input<typeof propertyInputSchema>;
 
 export const propertyUpdateSchema = z
@@ -109,7 +159,8 @@ export type PropertyUpdate = z.input<typeof propertyUpdateSchema>;
 
 // ---------- Phòng ----------
 const roomFields = {
-  rentalMode: z.literal('flexible'),
+  /** Chỉ có tác dụng khi tòa bật cả thuê ngày và thuê tháng (effectiveRentalMode). */
+  rentalMode: z.enum(RENTAL_MODES, { error: 'Chọn hình thức cho thuê' }),
   name: z.string().trim().min(1, 'Vui lòng nhập số phòng').max(40),
   floor: optionalInt(-5, 200),
   capacity: optionalInt(1, 50),
@@ -319,16 +370,18 @@ export type BookingClosureInput = z.input<typeof bookingClosureSchema>;
 
 const meter = z.number().int('Chỉ số điện phải là số nguyên').min(0, 'Chỉ số điện không được âm')
   .max(999_999_999, 'Chỉ số điện quá lớn');
-const leaseMoney = money.max(999_999_999_999, 'Đơn giá quá lớn');
+const waterMeter = z.number().int('Chỉ số nước phải là số nguyên').min(0, 'Chỉ số nước không được âm')
+  .max(999_999_999, 'Chỉ số nước quá lớn');
 const people = z.number().int().min(1, 'Cần ít nhất một người ở').max(50, 'Tối đa 50 người');
 const pricesSchema = z.strictObject({
   rent: leaseMoney,
-  electricityRate: leaseMoney,
-  waterRate: leaseMoney,
-  waterPerPerson: z.boolean(),
-  serviceFee: leaseMoney,
+  ...utilityFields,
   discount: leaseMoney,
-});
+  // Ứng dụng cũ không gửi hai trường này: máy chủ giữ giá trị đang lưu.
+  /** Nước tính theo chỉ số đồng hồ: waterRate là giá mỗi m³. */
+  waterMetered: z.boolean().optional(),
+  otherFees: leaseFeesSchema.optional(),
+}).refine(waterModeValid, waterModeError);
 export type LeasePrices = z.infer<typeof pricesSchema>;
 
 const contactSchema = z.strictObject({
@@ -357,6 +410,8 @@ export const leaseInputSchema = z.strictObject({
   contact: contactSchema,
   prices: pricesSchema,
   initialMeter: meter,
+  /** Chỉ số nước lúc bàn giao, dùng khi nước tính theo đồng hồ. Mặc định 0. */
+  initialWater: waterMeter.optional(),
 }).refine(validStay, stayMessage).refine((input) => diffDays(input.checkIn, input.checkOut) <= 3660, {
   message: 'Tối đa 10 năm mỗi lần ký',
 });
@@ -407,11 +462,13 @@ export type LeaseRefund = z.infer<typeof refundSchema>;
 const invoiceKey = { start: leaseDate, opening: z.boolean().optional() };
 export const leaseChangeSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('residents'), version, residents: residentsSchema }),
-  // Gửi checkIn/checkOut khác ngày hiện tại để sửa ngày nhập nhầm: mọi kỳ thu được lập lại từ đầu.
+  // Gửi checkIn khác ngày hiện tại (kèm checkOut) để sửa ngày nhập nhầm: mọi kỳ thu được lập lại từ đầu.
+  // Chỉ gửi checkOut để dời ngày trả: giữ các kỳ trước ngày mới. API cũ từ chối khi thiếu checkIn.
   z.strictObject({
     action: z.literal('edit'), version, contact: contactSchema, initialMeter: meter, prices: pricesSchema,
+    initialWater: waterMeter.optional(),
     residents: residentsSchema.optional(), checkIn: leaseDate.optional(), checkOut: leaseDate.optional(),
-  }).refine((input) => !input.checkIn === !input.checkOut, {
+  }).refine((input) => !input.checkIn || !!input.checkOut, {
     path: ['checkOut'], message: 'Nhập cả ngày bắt đầu và ngày trả phòng',
   }).refine(validStay, { path: ['checkOut'], message: 'Ngày trả phòng phải sau ngày bắt đầu' })
     .refine((input) => !input.checkIn || !input.checkOut || diffDays(input.checkIn, input.checkOut) <= 3660, {
@@ -423,6 +480,8 @@ export const leaseChangeSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('prices'), version, ...invoiceKey, prices: pricesSchema, people }),
   z.strictObject({
     action: z.literal('bill'), version, ...invoiceKey, endMeter: meter, prices: pricesSchema, people,
+    /** Bắt buộc khi kỳ tính nước theo đồng hồ. */
+    endWater: waterMeter.optional(),
     extras: checkoutExtrasSchema.optional(),
   }),
   z.strictObject({

@@ -25,9 +25,52 @@ export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
 };
 export type RentalMode = (typeof RENTAL_MODES)[number];
 export const RENTAL_LABELS: Record<RentalMode, string> = {
-  daily: 'Theo ngày',
-  monthly: 'Theo tháng',
-  flexible: 'Ngày và tháng',
+  daily: 'Chỉ thuê ngày',
+  monthly: 'Chỉ thuê tháng',
+  flexible: 'Thuê ngày và tháng',
+};
+
+/** Mô hình kinh doanh của tòa. Chỉ dùng để gợi ý tính năng mặc định; chủ vẫn bật/tắt từng tính năng. */
+export const PROPERTY_TYPES = ['apartment', 'homestay', 'hotel', 'boarding_house'] as const;
+export type PropertyType = (typeof PROPERTY_TYPES)[number];
+export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {
+  apartment: 'Căn hộ dịch vụ',
+  homestay: 'Homestay',
+  hotel: 'Khách sạn',
+  boarding_house: 'Nhà trọ',
+};
+
+/** Tính năng bật theo từng tòa. Tòa phải bật ít nhất thuê ngày hoặc thuê tháng. */
+export const PROPERTY_FEATURES = ['daily', 'monthly'] as const;
+export type PropertyFeature = (typeof PROPERTY_FEATURES)[number];
+export const PROPERTY_FEATURE_LABELS: Record<PropertyFeature, { label: string; hint: string }> = {
+  daily: { label: 'Thuê ngày', hint: 'Khách lẻ theo đêm, booking từ OTA và khách trực tiếp' },
+  monthly: { label: 'Thuê tháng', hint: 'Hợp đồng, chốt điện nước, hóa đơn và thu tiền theo kỳ' },
+};
+export const DEFAULT_PROPERTY_FEATURES: Record<PropertyType, readonly PropertyFeature[]> = {
+  apartment: ['daily', 'monthly'],
+  homestay: ['daily'],
+  hotel: ['daily'],
+  boarding_house: ['monthly'],
+};
+
+/** Khoản phí khác của hợp đồng thuê tháng (gửi xe, internet, rác…): cố định mỗi phòng, theo người hoặc theo số lượng. */
+export const LEASE_FEE_BASES = ['room', 'person', 'unit'] as const;
+export type LeaseFeeBasis = (typeof LEASE_FEE_BASES)[number];
+export const LEASE_FEE_BASIS_LABELS: Record<LeaseFeeBasis, string> = {
+  room: 'Theo phòng',
+  person: 'Theo người',
+  unit: 'Theo số lượng',
+};
+export const MAX_LEASE_FEES = 10;
+
+/** Cách tính tiền nước: cố định mỗi phòng, theo người, hoặc theo đồng hồ (m³) như điện. */
+export const WATER_MODES = ['room', 'person', 'meter'] as const;
+export type WaterMode = (typeof WATER_MODES)[number];
+export const WATER_MODE_LABELS: Record<WaterMode, string> = {
+  room: 'Theo phòng',
+  person: 'Theo người',
+  meter: 'Theo đồng hồ (m³)',
 };
 
 /** Cách nhân viên nhập tiền: theo tổng tiền hoặc theo giá mỗi đêm. */

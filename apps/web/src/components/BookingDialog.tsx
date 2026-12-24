@@ -43,6 +43,7 @@ import {
   useSaveBooking,
   useSetClosure,
 } from '@/lib/queries';
+import { roomsFor } from '@/lib/rental';
 import { formSnapshot } from '@/lib/form-changes';
 import { cn } from '@/lib/utils';
 import { AppDialog } from './common/app-dialog';
@@ -271,11 +272,15 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
   const imported = !!booking?.imported;
   const deleted = !!booking?.deletedAt;
   const isBlock = form.kind === 'block';
-  const picker = useRoomPicker(roomOptions, form.roomId, defaults?.propertyId, base);
+  // Khóa phòng dùng mọi phòng; booking ngày chỉ phòng nhận thuê ngày (giữ phòng hiện tại khi sửa).
+  const pickerRooms = useMemo(
+    () => (isBlock ? roomOptions : roomsFor(roomOptions, 'daily', base?.roomId)), [isBlock, roomOptions, base?.roomId]);
+  const picker = useRoomPicker(pickerRooms, form.roomId, defaults?.propertyId, base);
   const { roomProperty } = picker;
   const sourceProperty = roomOptions.find((p) => p.id === booking?.propertyId);
   const readOnly = deleted || !!booking?.readOnly || !!roomProperty?.readOnly || !!sourceProperty?.readOnly;
   const roomUnavailable = !!form.roomId && !!rooms.data && !roomProperty && !picker.inactive;
+  const monthlyOnly = roomUnavailable && roomOptions.some((p) => p.rooms.some((r) => r.id === form.roomId));
   const blocked = busy || checking || conflict || unavailable || roomUnavailable ||
     !!rooms.error || !rooms.data || (isEdit && (!base || !!detail.error));
   const { nights, nightly, totalInput, total } = bookingRates(form);
@@ -406,7 +411,10 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
       : 'Chưa tìm thấy lần lưu trên máy chủ. Bạn có thể thử lưu lại.')
     : conflict ? 'Booking đã thay đổi. Bản nháp của bạn vẫn được giữ.'
     : rooms.error || detail.error ? 'Không đồng bộ được dữ liệu. Hãy thử lại trước khi lưu.'
-    : !isEdit && rooms.data && !picker.available.length ? 'Chưa có phòng đang hoạt động trong các tòa bạn được vận hành.'
+    : !isEdit && rooms.data && !picker.available.length ? (isBlock
+      ? 'Chưa có phòng đang hoạt động trong các tòa bạn được vận hành.'
+      : 'Chưa có phòng nhận thuê ngày trong các tòa bạn được vận hành.')
+    : monthlyOnly ? 'Phòng này chỉ nhận thuê tháng. Chọn phòng khác, khóa phòng hoặc tạo hợp đồng thuê tháng.'
     : roomUnavailable ? 'Phòng không còn trong danh sách. Vui lòng kiểm tra lại.'
     : formError;
 

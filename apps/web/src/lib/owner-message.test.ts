@@ -80,3 +80,19 @@ it('tin gửi chủ giữ tổng gốc, ghi thực nhận và không nhắc nợ
   expect(message).toContain('Đã bỏ qua tiền lẻ: 500');
   expect(message).not.toMatch(/Còn thiếu|lần 3/);
 });
+
+it('tin gửi chủ ghi chỉ số nước theo đồng hồ và từng khoản phí khác', () => {
+  const message = ownerMessage(room, {
+    ...period, startWater: 40, endWater: 46, total: 6_126_500, installments: [],
+    prices: {
+      ...period.prices, waterPerPerson: false, waterMetered: true, waterRate: 15_000,
+      otherFees: [
+        { name: 'Gửi xe', amount: 100_000, per: 'unit', quantity: 2 },
+        { name: 'Rác', amount: 10_000, per: 'person', quantity: 1 },
+      ],
+    },
+  });
+  expect(message).toContain('Nước: (46 - 40) x 15000 = 90.000');
+  expect(message).toContain('Gửi xe: 200.000\nRác: 20.000\nTiền phòng: 5.200.000');
+  expect(message).toContain('Tổng: 6.126.500');
+});

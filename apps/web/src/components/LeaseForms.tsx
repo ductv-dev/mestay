@@ -1,11 +1,11 @@
 import {
-  addDays, addLeaseMonths, diffDays, isValidIsoDate, leaseBill, leaseChangeSchema, leaseInputSchema, nextLeaseBill,
+  addDays, addLeaseMonths, diffDays, isValidIsoDate, leaseBill, leaseChangeSchema, leaseFeeAmount, leaseInputSchema, nextLeaseBill,
   availableCredit, installmentTotal, leaseDue, leaseDueDate, periodPrices, todayIso,
   type CheckoutExtras, type CheckoutFees,
   type LeaseChange, type LeaseContact, type LeaseDetail, type LeaseInput, type LeasePeriod, type LeasePrices, type Resident,
 } from '@mestay/shared';
 import { Plus, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ActionButton } from '@/components/common/action-button';
 import { AppDialog } from '@/components/common/app-dialog';
@@ -19,12 +19,15 @@ import { Textarea } from '@/components/ui/textarea';
 import { errorMessage } from '@/lib/api';
 import { useFormChanged } from '@/lib/form-changes';
 import { formatBillingPeriod, formatDate, formatNumber, formatVND } from '@/lib/format';
-import { useRoomOptions, useSaveLease } from '@/lib/queries';
+import { useProperties, useRoomOptions, useSaveLease } from '@/lib/queries';
+import { checkedOutEarly, checkoutChoices, checkoutPlan } from '@/lib/lease-checkout';
+import { roomsFor } from '@/lib/rental';
+import { feeLineLabel, UtilityFields } from './LeasePriceFields';
 import { ResidentFields } from './ResidentFields';
 import { useUploadingImage } from '@/components/common/image-field';
 
 const emptyPrices: LeasePrices = {
-  rent: 0, waterRate: 0, waterPerPerson: false, electricityRate: 0, serviceFee: 0, discount: 0,
+  rent: 0, waterRate: 0, waterPerPerson: false, waterMetered: false, electricityRate: 0, serviceFee: 0, otherFees: [], discount: 0,
 };
 const emptyContact: LeaseContact = { guestName: '', guestPhone: '', whatsapp: '', people: 1, occupants: [], notes: '' };
 
@@ -88,7 +91,7 @@ function PriceFields({ prices, onChange, monthly = false, period }: {
   onChange: (prices: LeasePrices) => void;
   monthly?: boolean;
 }) {
-  function field(key: Exclude<keyof LeasePrices, 'waterPerPerson'>, label: string) {
+  function field(key: 'rent' | 'discount', label: string) {
     return (
       <FormField label={label}>
         <MoneyInput value={moneyText(prices[key])} onChange={(value) => onChange({ ...prices, [key]: moneyValue(value) ?? 0 })} />
@@ -98,19 +101,16 @@ function PriceFields({ prices, onChange, monthly = false, period }: {
   return (
     <div className="grid min-w-0 grid-cols-2 gap-3">
       {period?.rentPeriod !== null && field('rent', monthly ? 'Giá phòng / tháng' : 'Tiền phòng')}
-      {!period?.opening && <>
-      {field('electricityRate', 'Giá điện / kWh')}
-      {field('waterRate', prices.waterPerPerson ? 'Nước / người' : 'Nước / phòng')}
-      <FormField label="Cách tính nước">
-        <AppSelect className="w-full" value={prices.waterPerPerson ? 'person' : 'room'}
-          onValueChange={(value) => onChange({ ...prices, waterPerPerson: value === 'person' })}
-          options={[{ value: 'room', label: 'Theo phòng' }, { value: 'person', label: 'Theo người' }]} />
-      </FormField>
-      {field('serviceFee', 'Phí dịch vụ')}
-      </>}
       {period?.rentPeriod !== null && field('discount', 'Giảm giá phòng (đ)')}
+      {/* Gồm cả khoản phí khác. API cũ không trả otherFees: hiện danh sách rỗng. */}
+      {!period?.opening && <UtilityFields prices={prices} onChange={onChange} />}
     </div>
   );
+}
+
+/** Tổng khoản phí khác của kỳ, dùng cho lựa chọn chia theo ngày khi trả phòng sớm. */
+function feesTotal(prices: LeasePrices, people: number) {
+  return (prices.otherFees ?? []).reduce((sum, fee) => sum + leaseFeeAmount(fee, people), 0);
 }
 
 function useTerm(initialStart: string, anchorDay?: number, initialEnd?: string) {
@@ -238,23 +238,55 @@ export function LeaseEditor({ lease, defaults, onClose }: {
   const [contact, setContact] = useState(base?.contact ?? emptyContact);
   const [residents, setResidents] = useState<Resident[]>([]);
   const [prices, setPrices] = useState(base?.prices ?? emptyPrices);
+  // Người dùng đã tự sửa đơn giá: không điền đè đơn giá mặc định của tòa nữa.
+  const [pricesTouched, setPricesTouched] = useState(!!base);
   const [deposit, setDeposit] = useState<number>();
   const [meter, setMeter] = useState(base?.initialMeter.toString() ?? '');
+  const [water, setWater] = useState(base?.initialWater?.toString() ?? '');
   const term = useTerm(base?.checkIn ?? defaults?.checkIn ?? todayIso(), undefined, base?.checkOut ?? defaults?.checkOut);
   const { confirm, element } = useConfirm();
   const rooms = useRoomOptions();
-  const picker = useRoomPicker(rooms.data ?? [], roomId, defaults?.propertyId);
+  // Hợp đồng mới chỉ chọn phòng nhận thuê tháng.
+  const monthlyRooms = useMemo(() => roomsFor(rooms.data ?? [], 'monthly'), [rooms.data]);
+  const picker = useRoomPicker(monthlyRooms, roomId, defaults?.propertyId);
+  const dailyOnly = !!roomId && !picker.roomProperty && !!rooms.data?.some((p) => p.rooms.some((r) => r.id === roomId));
   const roomProperty = picker.roomProperty?.readOnly ? undefined : picker.roomProperty;
-  const fields = { contact, prices, initialMeter: Number(meter) };
-  // Sửa ngày nhập nhầm: máy chủ bỏ mọi kỳ cũ (kể cả đã lập hóa đơn, đã thu) và lập lại từ ngày mới.
-  const moved = !!base && (term.start !== base.checkIn || term.end !== base.checkOut);
+  const properties = useProperties(!base);
+  const propertyDefaults = roomProperty && properties.data?.find((property) => property.id === roomProperty.id)?.leaseDefaults;
+  useEffect(() => {
+    if (pricesTouched || !roomProperty) return;
+    // Đổi sang tòa khác chưa đặt đơn giá mặc định thì xóa đơn giá của tòa trước, giữ tiền phòng.
+    setPrices((current) => ({ ...emptyPrices, rent: current.rent, discount: current.discount, ...propertyDefaults }));
+  }, [pricesTouched, roomProperty, propertyDefaults]);
+  const metered = !!prices.waterMetered;
+  // Chỉ số nước ban đầu chỉ gửi khi tính nước theo đồng hồ, API cũ không nhận trường này.
+  const fields = { contact, prices, initialMeter: Number(meter), ...(metered ? { initialWater: Number(water) } : {}) };
+  // Đổi ngày bắt đầu là sửa ngày nhập nhầm: máy chủ bỏ mọi kỳ cũ (kể cả đã lập hóa đơn, đã thu) và lập lại từ ngày mới.
+  const moved = !!base && term.start !== base.checkIn;
+  // Chỉ đổi ngày kết thúc: giữ các kỳ trước ngày mới, chỉ gửi checkOut để API cũ từ chối thay vì lập lại toàn bộ.
+  const endMoved = !!base && !moved && term.end !== base.checkOut;
+  const plan = base && endMoved && isValidIsoDate(term.end) ? checkoutPlan(base, term.end, true) : null;
+  const lastPeriod = base?.periods.at(-1);
+  const extended = plan?.error === null && plan.extended && !!base?.advanceFrom && !!lastPeriod;
+  // Thu trước, kỳ cuối đủ tháng: hóa đơn trả phòng chưa thu được thay, đã quyết toán thì thu cọc mới.
+  const replaced = extended && lastPeriod.end === lastPeriod.fullEnd && lastPeriod.total !== null && !lastPeriod.paidAt;
+  const newDeposit = extended && !!lastPeriod.paidAt;
   const billed = base?.periods.filter((period) => period.total !== null) ?? [];
   const hasInstallments = base?.periods.some((period) => period.installments?.length);
   const paid = billed.filter((period) => period.paidAt);
   const opening = base?.advanceFrom === base?.checkIn ? base?.periods.find((period) => period.opening) : undefined;
   const external = !!base?.advanceFrom && base.advanceFrom !== base.checkIn;
+  const waterBilled = base?.periods.some((period) => period.total !== null && period.endWater != null);
 
   async function confirmDates() {
+    if (base && plan?.error === null && plan.voided > 0) {
+      const result = await confirm({
+        title: 'Hủy hóa đơn chưa thu?',
+        description: `${plan.voided} hóa đơn đã lập chưa thu sẽ bị hủy vì đổi ngày trả sang ${formatDate(term.end)}. Sau khi lưu, chốt điện và lập lại hóa đơn.`,
+        confirmText: 'Đổi ngày trả', destructive: true,
+      });
+      return result !== null;
+    }
     if (!moved || !base) return true;
     const invoices = billed.length
       ? ` ${billed.length} hóa đơn đã lập${paid.length ? `, gồm ${paid.length} hóa đơn đã thu,` : ''} sẽ hết hiệu lực và phải lập, thu lại theo ngày mới.`
@@ -270,8 +302,11 @@ export function LeaseEditor({ lease, defaults, onClose }: {
   return (
     <LeaseForm title={base ? `Sửa hợp đồng · ${base.roomName}` : 'Tạo hợp đồng thuê tháng'}
       submit={base ? 'Lưu thay đổi' : 'Tạo hợp đồng'} id={base?.id} onClose={onClose} beforeSubmit={confirmDates}
-      disabled={(moved && hasInstallments) || (!base && !roomProperty)}
-      body={base ? { ...fields, action: 'edit', version: base.version, ...(moved ? { checkIn: term.start, checkOut: term.end } : {}) }
+      disabled={(moved && hasInstallments) || (endMoved && plan?.error !== null) || (!base && !roomProperty)}
+      body={base ? {
+        ...fields, action: 'edit', version: base.version,
+        ...(moved ? { checkIn: term.start, checkOut: term.end } : endMoved ? { checkOut: term.end } : {}),
+      }
         : { ...fields, residents, deposit: deposit ?? prices.rent, roomId, checkIn: term.start, checkOut: term.end }}>
       {element}
       {base && <div className="space-y-3">
@@ -284,16 +319,29 @@ export function LeaseEditor({ lease, defaults, onClose }: {
             {billed.length} hóa đơn đã lập{paid.length > 0 && `, gồm ${paid.length} hóa đơn đã thu,`} sẽ hết hiệu lực.
             Khoản đã thu bị gỡ khỏi đối soát. Hãy lập lại hóa đơn, gửi khách và ghi nhận thu lại.
           </p>}
-          <p>Giá riêng từng kỳ và chỉ số điện đã chốt sẽ bị bỏ. Các kỳ mới dùng đơn giá mặc định bên dưới.</p>
+          <p>Giá riêng từng kỳ và chỉ số điện, nước đã chốt sẽ bị bỏ. Các kỳ mới dùng đơn giá mặc định bên dưới.</p>
           {opening && <p>Hóa đơn nhận phòng giữ tiền cọc {formatVND(opening.depositCharge ?? 0)}.</p>}
           {external && <p>Ghi nhận cọc và tiền phòng đã thu bên ngoài sẽ bị bỏ. Hãy ghi nhận lại sau khi lưu.</p>}
           <p>Nhật ký vẫn lưu các hóa đơn cũ.</p>
+        </div>}
+        {plan?.error && <FormError message={plan.error} />}
+        {plan?.error === null && <div className="space-y-1 rounded-lg bg-muted p-3 text-sm" aria-live="polite">
+          <p className="font-semibold">Giữ nguyên các hóa đơn trước ngày {formatDate(term.end)}, kể cả hóa đơn đã thu.</p>
+          <p>{term.end < base.checkOut ? 'Bỏ các kỳ từ ngày trả mới và mở lại lịch phòng.'
+            : plan.extended ? 'Thêm kỳ thu đến ngày trả mới theo đơn giá mặc định bên dưới.'
+            : 'Kéo dài kỳ cuối đến ngày trả mới.'}</p>
+          {plan.voided > 0 && <p className="text-amber-900">
+            {plan.voided} hóa đơn đã lập chưa thu sẽ bị hủy. Hãy chốt lại điện và lập hóa đơn mới.
+          </p>}
+          {replaced && <p>Hóa đơn trả phòng chưa thu được thay bằng hóa đơn mới có tiền phòng kỳ tiếp theo. Gửi lại cho khách xác nhận.</p>}
+          {newDeposit && <p>Đã quyết toán. Kỳ thêm có hóa đơn nhận phòng mới gồm tiền phòng và cọc mới.</p>}
         </div>}
       </div>}
       {!base && <>
         <RoomPicker picker={picker} onChange={setRoomId} />
         <FormError message={rooms.error ? errorMessage(rooms.error) : !rooms.isLoading && !picker.available.length
-          ? 'Chưa có phòng đang hoạt động trong các tòa bạn được vận hành.' : null} />
+          ? 'Chưa có phòng nhận thuê tháng trong các tòa bạn được vận hành.'
+          : dailyOnly ? 'Phòng này chỉ nhận thuê ngày. Chọn phòng khác.' : null} />
         {term.fields}
       </>}
       <ContactFields contact={contact} update={setContact} />
@@ -302,17 +350,25 @@ export function LeaseEditor({ lease, defaults, onClose }: {
         names={[contact.guestName, ...contact.occupants.map((person) => person.name)]} />}
       <div className="space-y-3 border-t pt-4">
         <h3 className="text-sm font-semibold">Chỉ số đầu và đơn giá mặc định mỗi tháng</h3>
-        <FormField label="Chỉ số điện ban đầu (kWh)">
-          <Input type="number" required value={meter} inputMode="numeric" min={0} max={999999999}
-            readOnly={!moved && billed.length > 0} onChange={(event) => setMeter(event.target.value)} />
-        </FormField>
-        <PriceFields prices={prices} onChange={setPrices} monthly />
+        <div className="grid grid-cols-2 gap-3">
+          <FormField label="Chỉ số điện ban đầu (kWh)" className={metered ? undefined : 'col-span-2'}>
+            <Input type="number" required value={meter} inputMode="numeric" min={0} max={999999999}
+              readOnly={!moved && billed.length > 0} onChange={(event) => setMeter(event.target.value)} />
+          </FormField>
+          {metered && <FormField label="Chỉ số nước ban đầu (m³)"
+            hint={base && !waterBilled && billed.length > 0 ? 'Đổi sang đồng hồ giữa hợp đồng: nhập số đồng hồ hiện tại.' : undefined}>
+            <Input type="number" required value={water} inputMode="numeric" min={0} max={999999999}
+              readOnly={!moved && waterBilled} onChange={(event) => setWater(event.target.value)} />
+          </FormField>}
+        </div>
+        {propertyDefaults && !pricesTouched && <p className="text-xs text-muted-foreground">Đã điền đơn giá mặc định của tòa {roomProperty?.name}.</p>}
+        <PriceFields prices={prices} onChange={(next) => { setPricesTouched(true); setPrices(next); }} monthly />
         {!base && <>
           <FormField label="Tiền cọc khi nhận phòng" hint="Mặc định bằng một tháng tiền phòng. Cọc được giữ riêng đến khi trả phòng.">
             <MoneyInput value={moneyText(deposit ?? prices.rent)} onChange={(value) => setDeposit(moneyValue(value) ?? 0)} />
           </FormField>
           <p className="rounded-lg bg-muted p-3 text-sm">Khi nhận phòng, lập hóa đơn tiền phòng kỳ đầu và tiền cọc.
-            Từ cuối kỳ đầu, thu điện, nước, dịch vụ đã dùng cùng tiền phòng kỳ tiếp theo.</p>
+            Từ cuối kỳ đầu, thu điện, nước, dịch vụ và phí khác đã dùng cùng tiền phòng kỳ tiếp theo.</p>
         </>}
         {base && <p className="text-xs text-muted-foreground">Đổi đơn giá hoặc số người tại đây sẽ cập nhật các mục vừa đổi cho tất cả kỳ chưa lập hóa đơn, kể cả kỳ đã đặt giá riêng.</p>}
       </div>
@@ -361,7 +417,10 @@ export function BillingRanges({ period }: { period: LeasePeriod }) {
     <div className="space-y-1 text-sm text-muted-foreground">
       {rent && <p>Tiền phòng · {formatBillingPeriod(rent.start, rent.end)}</p>}
       {!period.opening && <p>Điện, nước và dịch vụ · {formatBillingPeriod(period.start, period.end)}</p>}
-      {period.fees && <p>Nước {feeMode(period.fees.water)} · Dịch vụ {feeMode(period.fees.service)}</p>}
+      {period.fees && <p>
+        {!period.prices.waterMetered && `Nước ${feeMode(period.fees.water)} · `}
+        {period.prices.otherFees?.length ? 'Dịch vụ và phí khác' : 'Dịch vụ'} {feeMode(period.fees.service)}
+      </p>}
       {rent === null && <p>Quyết toán trả phòng · Không thu thêm tiền phòng.</p>}
     </div>
   );
@@ -391,24 +450,39 @@ export function AdvanceEditor({ lease, onClose }: { lease: LeaseDetail; onClose:
   );
 }
 
+const DAILY_FEES: CheckoutFees = { water: 'daily', service: 'daily' };
+
 export function EarlyCheckoutEditor({ lease, onClose, onBill }: {
   lease: LeaseDetail; onClose: () => void; onBill: (start: string) => void;
 }) {
   const [base] = useState(lease);
-  const eligible = base.periods.filter((period) => !period.opening && period.total === null &&
-    (!base.advanceFrom || period.start >= base.advanceFrom) && addDays(period.start, 1) < base.checkOut);
+  const choices = useMemo(() => checkoutChoices(base), [base]);
+  const last = base.periods.at(-1);
+  // Đã trả sớm: dời lại ngày trả (sớm hơn hoặc muộn hơn trong kỳ cuối) khi hóa đơn trả phòng chưa thu.
+  const early = checkedOutEarly(base);
+  const title = early ? 'Đổi ngày trả' : 'Trả phòng sớm';
   const today = todayIso();
-  const [start, setStart] = useState(eligible.find((period) => period.start < today && period.end >= today)?.start ?? eligible[0]?.start);
-  const period = eligible.find((item) => item.start === start);
-  const [days, setDays] = useState(() => period ? String(Math.max(1, Math.min(diffDays(period.start, today),
-    diffDays(period.start, period.end) - Number(period.end === base.checkOut)))) : '');
-  const [fees, setFees] = useState<CheckoutFees>({ water: 'daily', service: 'daily' });
-  if (!period) return <AppDialog open title="Trả phòng sớm" onClose={onClose}>Không còn kỳ có thể rút ngắn.</AppDialog>;
-  const max = diffDays(period.start, period.end) - Number(period.end === base.checkOut);
-  const valid = Number.isInteger(+days) && +days > 0 && +days <= max;
-  const end = valid ? addDays(period.start, +days) : '';
-  const partial = valid && end < period.end;
-  const prices = valid ? periodPrices(period.monthlyPrices!, {
+  const initial = choices.find(({ period }) => period.start < today && period.end >= today) ?? (early ? choices.at(-1) : choices[0]);
+  const initialDays = (choice: typeof initial) => {
+    if (!choice) return '';
+    const { period, latest } = choice;
+    if (early && period === last) return String(diffDays(period.start, base.checkOut));
+    return String(Math.max(1, Math.min(diffDays(period.start, today), diffDays(period.start, latest) - Number(latest === base.checkOut))));
+  };
+  const [start, setStart] = useState(initial?.period.start);
+  const [days, setDays] = useState(() => initialDays(initial));
+  const [fees, setFees] = useState<CheckoutFees>(initial?.period.fees ?? DAILY_FEES);
+  const choice = choices.find((item) => item.period.start === start);
+  if (!choice) return <AppDialog open title={title} onClose={onClose}>Không còn kỳ có thể đổi ngày trả. Kỳ trả phòng đã thu tiền thì hoàn tác đã thu trước.</AppDialog>;
+  const { period, latest } = choice;
+  const max = diffDays(period.start, latest);
+  const picked = Number.isInteger(+days) && +days > 0 && +days <= max ? addDays(period.start, +days) : '';
+  const plan = picked && picked !== base.checkOut ? checkoutPlan(base, picked, false) : null;
+  const valid = plan?.error === null;
+  const end = valid ? picked : '';
+  const partial = valid && end < (period === last ? period.fullEnd : period.end);
+  const voided = plan?.error === null ? plan.voided : 0;
+  const prices = valid ? periodPrices(period.monthlyPrices ?? base.prices, {
     ...period, end, rentPeriod: base.advanceFrom ? null : period.rentPeriod, fees: partial ? fees : period.fees,
   }) : null;
   const canBill = valid && leaseDueDate({ start: period.start, end }) <= today && period.startMeter !== null;
@@ -420,44 +494,66 @@ export function EarlyCheckoutEditor({ lease, onClose, onBill }: {
     </FormField>
   );
   return (
-    <LeaseForm title={`Trả phòng sớm · ${base.roomName}`} id={base.id} onClose={onClose}
+    <LeaseForm title={`${title} · ${base.roomName}`} id={base.id} onClose={onClose}
+      description={early ? `Ngày trả hiện tại ${formatDate(base.checkOut)}` : undefined}
       submit={canBill ? 'Lưu và chốt điện' : 'Lưu ngày trả'} disabled={!valid}
       onSaved={canBill ? () => onBill(period.start) : undefined}
       body={{ action: 'shorten', version: base.version, checkOut: end, fees: partial ? fees : undefined }}>
       <FormField label="Kỳ trả phòng">
-        <AppSelect className="w-full" value={start ?? ''} onValueChange={(value) => { setStart(value); setDays(''); }} searchPlaceholder="Tìm kỳ…"
-          options={eligible.map((item) => ({ value: item.start, label: formatBillingPeriod(item.start, item.end) }))} />
+        <AppSelect className="w-full" value={start ?? ''} searchPlaceholder="Tìm kỳ…"
+          onValueChange={(value) => {
+            setStart(value);
+            setDays('');
+            setFees(choices.find((item) => item.period.start === value)?.period.fees ?? DAILY_FEES);
+          }}
+          options={choices.map((item) => ({ value: item.period.start, label: formatBillingPeriod(item.period.start, item.period.end) }))} />
       </FormField>
       <div className="grid gap-3 sm:grid-cols-2">
         <FormField label="Số ngày ở trong kỳ" hint={`Từ 1 đến ${max} ngày, không tính ngày trả phòng.`}>
           <Input type="number" inputMode="numeric" min={1} max={max} required value={days} onChange={(event) => setDays(event.target.value)} />
         </FormField>
         <FormField label="Ngày trả mới">
-          <Input type="date" min={addDays(period.start, 1)} max={addDays(period.start, max)} required value={end}
+          <Input type="date" min={addDays(period.start, 1)} max={latest} required value={picked}
             onChange={(event) => setDays(event.target.value ? String(diffDays(period.start, event.target.value)) : '')} />
         </FormField>
         {partial && prices && <>
-          {option('water', 'Tiền nước', prices.waterRate * (prices.waterPerPerson ? period.people : 1))}
-          {option('service', 'Phí dịch vụ', prices.serviceFee)}
+          {/* Nước theo đồng hồ tính theo số m³ đã dùng, không cần chọn. */}
+          {!prices.waterMetered && option('water', 'Tiền nước', prices.waterRate * (prices.waterPerPerson ? period.people : 1))}
+          {option('service', prices.otherFees?.length ? 'Dịch vụ và phí khác' : 'Phí dịch vụ',
+            prices.serviceFee + feesTotal(prices, period.people))}
         </>}
       </div>
-      <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Giữ nguyên tiền phòng đã thu.
-        Lưu ngày trả sẽ bỏ các kỳ sau và mở lại lịch phòng từ ngày trả mới.
+      {plan?.error && <FormError message={plan.error} />}
+      {voided > 0 && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950" aria-live="polite">
+        {voided > 1 ? `${voided} hóa đơn đã lập chưa thu` : 'Hóa đơn đã lập chưa thu của kỳ này'} sẽ bị hủy.
+        Sau khi lưu, chốt lại điện{period.prices.waterMetered ? ', nước' : ''} và lập hóa đơn mới cho khách.
+      </p>}
+      <p className="rounded-lg bg-muted p-3 text-sm">Giữ nguyên các hóa đơn trước ngày trả và tiền phòng đã thu.
+        {end && end > base.checkOut
+          ? ' Phòng được giữ thêm đến ngày trả mới, báo lỗi nếu đã có lịch khác.'
+          : ' Lưu ngày trả sẽ bỏ các kỳ sau và mở lại lịch phòng từ ngày trả mới.'}
         {base.advanceFrom && ` Cọc đang giữ ${formatVND(base.depositHeld)}. Chốt điện và phụ phí trên hóa đơn cuối.`}</p>
     </LeaseForm>
   );
 }
 
-export function ChargeLines({ prices, people, startMeter, endMeter, period, extras = period.extras }: {
+export function ChargeLines({
+  prices, people, startMeter, endMeter, period, extras = period.extras,
+  startWater = period.startWater, endWater = period.endWater,
+}: {
   period: LeasePeriod;
   extras?: CheckoutExtras | null;
   prices: LeasePrices;
   people: number;
   startMeter: number;
   endMeter: number;
+  startWater?: number | null;
+  endWater?: number | null;
 }) {
   const { credit, depositCharge, depositUsed } = period;
-  const { usage, electricity, water, total, error } = leaseBill(prices, people, startMeter, endMeter, { depositCharge, extras });
+  const { usage, electricity, waterUsage, water, fees, total, error } = leaseBill(prices, people, startMeter, endMeter, {
+    depositCharge, extras, startWater, endWater,
+  });
   const balance = total - (availableCredit(period) + installmentTotal(period));
   if (error) return <FormError message={error} />;
   const line = (label: string, value: number) => (
@@ -469,8 +565,10 @@ export function ChargeLines({ prices, people, startMeter, endMeter, period, extr
       {!!depositCharge && line('Tiền cọc', depositCharge)}
       {!period.opening && <>
       {line(`Điện · ${formatNumber(usage)} kWh × ${formatNumber(prices.electricityRate)}`, electricity)}
-      {line(prices.waterPerPerson ? `Nước · ${people} người × ${formatNumber(prices.waterRate)}` : 'Nước', water)}
+      {line(prices.waterMetered ? `Nước · ${formatNumber(waterUsage)} m³ × ${formatNumber(prices.waterRate)}`
+        : prices.waterPerPerson ? `Nước · ${people} người × ${formatNumber(prices.waterRate)}` : 'Nước', water)}
       {line('Dịch vụ', prices.serviceFee)}
+      {fees.map((fee, index) => <Fragment key={index}>{line(feeLineLabel(fee, people), fee.total)}</Fragment>)}
       </>}
       {!!prices.discount && line('Giảm giá', -prices.discount)}
       {!!extras?.damage && line('Hư hỏng', extras.damage)}
@@ -510,7 +608,9 @@ export function PeriodEditor({ lease, period, onClose }: PeriodEditorProps) {
         <Input type="number" required min={1} max={50} inputMode="numeric" value={people || ''}
           onChange={(event) => setPeople(Number(event.target.value))} />
       </FormField>}
-      {!period.opening && <p className="text-sm text-muted-foreground">Tạm tính khi chưa có chỉ số điện.</p>}
+      {!period.opening && <p className="text-sm text-muted-foreground">
+        Tạm tính khi chưa có chỉ số điện{prices.waterMetered ? ' và nước' : ''}.
+      </p>}
       <ChargeLines prices={periodPrices(prices, period)} people={people} startMeter={0} endMeter={0} period={period} />
     </LeaseForm>
   );
@@ -519,17 +619,27 @@ export function PeriodEditor({ lease, period, onClose }: PeriodEditorProps) {
 export function BillEditor({ lease, period, onClose, onSaved }: PeriodEditorProps & { onSaved: () => void }) {
   const [version] = useState(lease.version);
   const [meter, setMeter] = useState((period.opening ? period.startMeter : period.endMeter)?.toString() ?? '');
+  const [water, setWater] = useState(period.endWater?.toString() ?? '');
   const [prices, setPrices] = useState(period.prices);
   const [people, setPeople] = useState(period.people);
   const endMeter = Number(meter);
   const startMeter = period.startMeter!;
+  const metered = !!prices.waterMetered && !period.opening;
+  const startWater = period.startWater ?? 0;
+  const endWater = metered ? Number(water) : null;
+  const readings = meter !== '' && (!metered || water !== '');
   const final = period.rentPeriod === null && period.end === lease.checkOut;
   const [extras, setExtras] = useState<CheckoutExtras>(period.extras ?? { damage: 0, cleaning: 0, note: '' });
-  const bill = leaseBill(prices, people, startMeter, endMeter, { depositCharge: period.depositCharge, extras });
+  const bill = leaseBill(prices, people, startMeter, endMeter, {
+    depositCharge: period.depositCharge, extras, startWater: metered ? startWater : null, endWater,
+  });
   const next = period.opening ? undefined : lease.periods.find((item) => !item.opening && item.start === period.end && item.endMeter !== null);
-  const revised = next && meter !== '' && !bill.error ? nextLeaseBill(next, endMeter) : null;
+  // Số nước đầu kỳ sau: số cuối kỳ này, hoặc số đầu kỳ này nếu kỳ này không tính theo đồng hồ.
+  const nextWater = endWater ?? startWater;
+  const revised = next && readings && !bill.error ? nextLeaseBill(next, endMeter, nextWater) : null;
   const submit = revised ? 'Cập nhật 2 hóa đơn' : period.invoice ? 'Lập lại hóa đơn' : 'Lập hóa đơn';
   const stale = version !== lease.version;
+  const nextLocked = !!next?.paidAt || (!!next?.installments?.length && next.total !== null);
   return (
     <LeaseForm title={`${period.invoice ? 'Sửa' : 'Lập'} hóa đơn · ${lease.roomName}`}
       description={`${lease.contact.guestName} · ${formatBillingPeriod(period.start, period.end)}`}
@@ -537,17 +647,24 @@ export function BillEditor({ lease, period, onClose, onSaved }: PeriodEditorProp
         if (revised) toast.success('Đã cập nhật 2 hóa đơn. Hãy gửi lại cả hai cho khách xác nhận.');
         onSaved();
       }}
-      disabled={stale || meter === '' || !!bill.error || !!revised?.error}
+      disabled={stale || !readings || !!bill.error || !!revised?.error}
       body={{ action: 'bill', version, start: period.start, opening: period.opening, prices, people, endMeter,
-        extras: final ? extras : undefined }}>
+        endWater: endWater ?? undefined, extras: final ? extras : undefined }}>
       {stale && <FormError message="Hợp đồng vừa thay đổi. Hãy đóng và mở lại hóa đơn." />}
       <BillingRanges period={period} />
       {!period.opening && <div className="grid grid-cols-2 gap-3">
         <FormField label="Điện đầu kỳ (kWh)"><Input readOnly value={formatNumber(startMeter)} /></FormField>
         <FormField label="Điện cuối kỳ (kWh)">
-          <Input type="number" required readOnly={!!next?.paidAt || (!!next?.installments?.length && next.total !== null)} min={startMeter} max={next?.endMeter ?? 999999999} inputMode="numeric"
+          <Input type="number" required readOnly={nextLocked} min={startMeter} max={next?.endMeter ?? 999999999} inputMode="numeric"
             value={meter} onChange={(event) => setMeter(event.target.value)} />
         </FormField>
+        {metered && <>
+          <FormField label="Nước đầu kỳ (m³)"><Input readOnly value={formatNumber(startWater)} /></FormField>
+          <FormField label="Nước cuối kỳ (m³)">
+            <Input type="number" required readOnly={nextLocked} min={startWater} max={next?.endWater ?? 999999999} inputMode="numeric"
+              value={water} onChange={(event) => setWater(event.target.value)} />
+          </FormField>
+        </>}
       </div>}
       {final && <div className="grid gap-3 sm:grid-cols-2">
         <FormField label="Phụ phí hư hỏng">
@@ -560,20 +677,22 @@ export function BillEditor({ lease, period, onClose, onSaved }: PeriodEditorProp
           <Textarea maxLength={500} rows={2} value={extras.note} onChange={(event) => setExtras({ ...extras, note: event.target.value })} />
         </FormField>
       </div>}
-      {(next?.paidAt || (!!next?.installments?.length && next.total !== null)) && (
+      {next && nextLocked && (
         <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          Để sửa số điện, chọn <b>Hoàn tác lần cuối</b> ở kỳ {formatBillingPeriod(next.start, next.end)}.
+          Để sửa chỉ số, chọn <b>Hoàn tác lần cuối</b> ở kỳ {formatBillingPeriod(next.start, next.end)}.
           Bạn vẫn có thể sửa giá riêng kỳ này.
         </p>
       )}
       {revised?.error ? <FormError message={revised.error} /> : next && revised ? (
         <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm tabular-nums text-amber-950" aria-live="polite">
-          <p className="font-semibold">Số điện mới làm thay đổi 2 hóa đơn</p>
+          <p className="font-semibold">Chỉ số mới làm thay đổi 2 hóa đơn</p>
           <p>Kỳ này · {formatVND(leaseDue(period.total!, (availableCredit(period) + installmentTotal(period))))} → <b>{formatVND(leaseDue(bill.total, (availableCredit(period) + installmentTotal(period))))}</b></p>
           <div>
             <p>Kỳ {formatBillingPeriod(next.start, next.end)}</p>
             <p>Điện {formatNumber(endMeter)} → {formatNumber(next.endMeter!)} kWh
               {' '}({formatNumber(revised.usage)} kWh × {formatVND(next.prices.electricityRate)})</p>
+            {next.prices.waterMetered && next.endWater != null && <p>Nước {formatNumber(revised.startWater ?? nextWater)} → {formatNumber(next.endWater)} m³
+              {' '}({formatNumber(revised.waterUsage)} m³ × {formatVND(next.prices.waterRate)})</p>}
             <p>Cần thu (+) hoặc hoàn (−) · {formatVND(next.total! - (availableCredit(next) + installmentTotal(next)))} → <b>{formatVND(revised.total - (availableCredit(next) + installmentTotal(next)))}</b></p>
           </div>
           <p>Cả hai hóa đơn sẽ có mã mới. Hãy gửi lại cả hai cho khách xác nhận trước khi thu.</p>
@@ -583,7 +702,8 @@ export function BillEditor({ lease, period, onClose, onSaved }: PeriodEditorProp
           Hóa đơn mới thay thế bản {period.invoice.number}. Bạn cần gửi lại cho khách xác nhận trước khi thu.
         </p>
       )}
-      {meter !== '' && <ChargeLines prices={prices} people={people} startMeter={startMeter} endMeter={endMeter} period={period} extras={extras} />}
+      {readings && <ChargeLines prices={prices} people={people} startMeter={startMeter} endMeter={endMeter} period={period} extras={extras}
+        startWater={metered ? startWater : null} endWater={endWater} />}
       <details>
         <summary className="cursor-pointer py-2 text-sm font-medium text-primary">Điều chỉnh giá riêng kỳ này</summary>
         <div className="mt-2 space-y-3">

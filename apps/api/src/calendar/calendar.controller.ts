@@ -20,6 +20,7 @@ import {
   availabilityQuerySchema,
   dateRangeQuerySchema,
   diffDays,
+  effectiveRentalMode,
   type AvailabilityQuery,
   type AvailabilityResponse,
   type CalendarBooking,
@@ -82,6 +83,7 @@ export class CalendarController {
         capacity: rooms.capacity,
         basePrice: rooms.basePrice,
         rentalMode: rooms.rentalMode,
+        features: properties.features,
         free: sql<boolean>`${rooms.id} not in (${busy})`,
       })
       .from(rooms)
@@ -112,6 +114,7 @@ export class CalendarController {
         roomName: rooms.name,
         floor: rooms.floor,
         rentalMode: rooms.rentalMode,
+        features: properties.features,
       })
       .from(rooms)
       .innerJoin(properties, eq(properties.id, rooms.propertyId))
@@ -133,7 +136,7 @@ export class CalendarController {
         p = { id: r.propertyId, name: r.propertyName, readOnly: readOnly.has(r.propertyId), rooms: [] };
         propertyMap.set(r.propertyId, p);
       }
-      p.rooms.push({ id: r.roomId, name: r.roomName, floor: r.floor, rentalMode: r.rentalMode });
+      p.rooms.push({ id: r.roomId, name: r.roomName, floor: r.floor, rentalMode: effectiveRentalMode(r.features, r.rentalMode) });
     }
     return [...propertyMap.values()];
   }

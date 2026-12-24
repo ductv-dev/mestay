@@ -1,6 +1,6 @@
 import type { AvailabilityProperty, AvailableRoom } from '@mestay/shared';
 import { expect, it } from 'vitest';
-import { availabilityMessage, filterByGuests } from './availability';
+import { availabilityMessage, bookingAction, filterByGuests } from './availability';
 import { formatVND as vnd } from './format';
 
 const room = (name: string, capacity: number | null, basePrice: number | null): AvailableRoom =>
@@ -26,4 +26,19 @@ it('soạn tin nhắn phòng trống, bỏ tòa không còn phòng phù hợp', 
   ].join('\n'));
   expect(availabilityMessage({ ...result, checkOut: '2026-12-26', nights: 1 }, properties.slice(1), 0)).toBe(
     `Phòng trống 25/12/2026 → 26/12/2026 (1 đêm)\n\nNM Home Mỹ Khê:\n• Phòng 201: 2 khách, ${vnd(600_000)}/đêm`);
+});
+
+it('mở biểu mẫu theo số đêm và hình thức phòng nhận', () => {
+  expect(bookingAction('flexible', 3)).toBe('daily');
+  expect(bookingAction('flexible', 28)).toBe('choice');
+  expect(bookingAction('flexible', 400)).toBe('monthly');
+  expect(bookingAction('monthly', 3)).toBe('monthly');
+  expect(bookingAction('daily', 40)).toBe('daily');
+  expect(bookingAction('daily', 400)).toBeNull();
+});
+
+it('ghi rõ phòng chỉ nhận một hình thức trong tin nhắn gửi khách', () => {
+  const result = { checkIn: '2026-12-25', checkOut: '2027-01-25', nights: 31 };
+  const monthly = [{ ...properties[1]!, rooms: [{ ...room('201', 2, null), rentalMode: 'monthly' as const }] }];
+  expect(availabilityMessage(result, monthly, 0)).toContain('• Phòng 201: chỉ thuê tháng, 2 khách');
 });

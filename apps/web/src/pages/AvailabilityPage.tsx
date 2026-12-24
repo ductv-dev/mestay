@@ -1,5 +1,5 @@
 import {
-  addDays, addLeaseMonths, diffDays, isValidIsoDate, MAX_AVAILABILITY_NIGHTS,
+  addDays, addLeaseMonths, diffDays, isValidIsoDate, MAX_AVAILABILITY_NIGHTS, RENTAL_LABELS,
   type AvailabilityProperty, type AvailableRoom,
 } from '@mestay/shared';
 import { Copy, Share2 } from 'lucide-react';
@@ -14,16 +14,11 @@ import { EmptyState, ErrorBlock, LoadingBlock, PageHeader, Panel, Pill, Spinner 
 import { PropertySelect } from '@/components/common/property-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { availabilityMessage, filterByGuests } from '@/lib/availability';
+import { availabilityMessage, bookingAction, filterByGuests } from '@/lib/availability';
 import { formatDate, formatVND } from '@/lib/format';
 import { useAvailability, useProperties } from '@/lib/queries';
 import { useTodayIso } from '@/lib/sync';
 import { cn } from '@/lib/utils';
-
-/** Từ số đêm này trở lên thì hỏi thuê ngày hay thuê tháng khi đặt. */
-const MONTHLY_FROM_NIGHTS = 28;
-/** Giới hạn đêm của booking ngày (xem bookingInputSchema). */
-const MAX_DAILY_NIGHTS = 365;
 
 type Stay = BookingDefaults & { roomName: string; checkIn: string; checkOut: string };
 
@@ -66,9 +61,10 @@ export function AvailabilityPage() {
 
   function book(property: AvailabilityProperty, room: AvailableRoom) {
     const stay: Stay = { propertyId: property.id, roomId: room.id, roomName: `${property.name} · Phòng ${room.name}`, checkIn, checkOut };
-    if (nights > MAX_DAILY_NIGHTS) setLease(stay);
-    else if (nights >= MONTHLY_FROM_NIGHTS) setChoice(stay);
-    else setBooking(stay);
+    const action = bookingAction(room.rentalMode, nights);
+    if (action === 'monthly') setLease(stay);
+    else if (action === 'choice') setChoice(stay);
+    else if (action === 'daily') setBooking(stay);
   }
 
   return (
@@ -202,7 +198,10 @@ function Results({ properties, roomCount, result, guests, loading, fetching, onB
               {property.rooms.map((room) => (
                 <li key={room.id} className="flex items-center gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
-                    <div className="font-semibold">Phòng {room.name}</div>
+                    <div className="flex flex-wrap items-center gap-1.5 font-semibold">
+                      Phòng {room.name}
+                      {room.rentalMode !== 'flexible' && <Pill tone="blue">{RENTAL_LABELS[room.rentalMode]}</Pill>}
+                    </div>
                     <div className="text-sm text-muted-foreground">
                       {[room.floor != null && `Tầng ${room.floor}`, room.capacity != null ? `${room.capacity} khách` : 'Chưa nhập sức chứa']
                         .filter(Boolean).join(' · ')}
@@ -219,7 +218,9 @@ function Results({ properties, roomCount, result, guests, loading, fetching, onB
                     )}
                   </div>
                   {!property.readOnly && (
-                    <Button className="shrink-0 max-md:h-11" disabled={loading} onClick={() => onBook(property, room)}>Đặt</Button>
+                    <Button className="shrink-0 max-md:h-11" disabled={loading || !bookingAction(room.rentalMode, result.nights)}
+                      title={bookingAction(room.rentalMode, result.nights) ? undefined : 'Phòng chỉ nhận thuê ngày, tối đa 365 đêm mỗi booking'}
+                      onClick={() => onBook(property, room)}>Đặt</Button>
                   )}
                 </li>
               ))}

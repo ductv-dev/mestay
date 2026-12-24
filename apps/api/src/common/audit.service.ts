@@ -43,13 +43,19 @@ export function diffRecords(
     if (IGNORED_FIELDS.has(key) || !(key in before)) continue;
     const a = normalize(before[key]);
     const b = normalize(after[key]);
-    if (JSON.stringify(a) !== JSON.stringify(b)) {
+    if (stableJson(a) !== stableJson(b)) {
       changes[key] = key === 'residents'
         ? [Array.isArray(a) ? a.length : 0, Array.isArray(b) ? b.length : 0]
         : [a, b];
     }
   }
   return Object.keys(changes).length ? changes : null;
+}
+
+/** JSONB của PostgreSQL tự xếp lại khóa: so sánh theo thứ tự khóa cố định để không ghi thay đổi giả. */
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_, item: unknown) => item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
 }
 
 function normalize(v: unknown): unknown {
