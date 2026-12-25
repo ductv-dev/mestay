@@ -1,5 +1,5 @@
 import { useTableSort } from '@/components/common/table-sort';
-import { effectiveRentalMode, RENTAL_LABELS, rentalAllows, type IcalFeedInput, type RoomDetail, type RoomListingsInput } from '@mestay/shared';
+import { effectiveRentalMode, RENTAL_LABELS, rentalAllows, roomAccepts, type IcalFeedInput, type RoomDetail, type RoomListingsInput } from '@mestay/shared';
 import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft, Copy, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -59,7 +59,7 @@ export function RoomDetailPage() {
   const savingListings = useIsMutating({ mutationKey: keys.roomListings(id) }) > 0;
   const [editing, setEditing] = useState(false);
   const [leasing, setLeasing] = useState(false);
-  const [booking, setBooking] = useState(false);
+  const [booking, setBooking] = useState<false | 'daily' | 'hourly'>(false);
   const [form, setForm] = useState<IcalFeedInput>({ channelId: '', url: '' });
   const [results, setResults] = useState<SyncResult[] | null>(null);
 
@@ -122,7 +122,10 @@ export function RoomDetailPage() {
         actions={
           <>
             {data.propertyActive && data.isActive && !data.readOnly && <>
-              {rentalAllows(rental, 'daily') && <Button onClick={() => setBooking(true)}>Thuê ngày</Button>}
+              {rentalAllows(rental, 'daily') && <Button onClick={() => setBooking('daily')}>Thuê ngày</Button>}
+              {roomAccepts(propertyFeatures, rental, 'hourly') && (
+                <Button variant="outline" onClick={() => setBooking('hourly')}>Thuê giờ</Button>
+              )}
               {rentalAllows(rental, 'monthly') && (
                 <Button variant={rentalAllows(rental, 'daily') ? 'outline' : 'default'} onClick={() => setLeasing(true)}>Thuê tháng</Button>
               )}
@@ -142,7 +145,7 @@ export function RoomDetailPage() {
       />
 
       {leasing && <LeaseEditor defaults={{ roomId: id }} onClose={() => setLeasing(false)} />}
-      {booking && <BookingDialog open defaults={{ roomId: id }} onClose={() => setBooking(false)} />}
+      {booking && <BookingDialog open defaults={{ roomId: id, hourly: booking === 'hourly' }} onClose={() => setBooking(false)} />}
       {(sync.error || removeFeed.error) && <ErrorBlock error={sync.error ?? removeFeed.error} />}
       {results && (
         <div className="mb-4 rounded-md border border-border bg-white px-4 py-3 text-sm">
@@ -165,7 +168,7 @@ export function RoomDetailPage() {
           <PanelHeader title="Thông tin phòng" />
           <InfoList
             items={[
-              ['Hình thức cho thuê', RENTAL_LABELS[rental]],
+              ['Hình thức cho thuê', RENTAL_LABELS[rental] + (roomAccepts(propertyFeatures, rental, 'hourly') ? ' · nhận thuê giờ' : '')],
               ['Tầng', data.floor],
               ['Sức chứa', data.capacity ? `${data.capacity} khách` : null],
               ['Giá gốc / đêm', data.basePrice ? formatVND(data.basePrice) : null],

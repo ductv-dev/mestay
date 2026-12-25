@@ -11,8 +11,8 @@
 | Tòa | Property | `properties`, `propertyId` |
 | Ảnh riêng tư | Private image | `private_images` |
 | Phòng | Room / unit | `rooms`, `roomId` |
-| Mô hình kinh doanh (căn hộ dịch vụ, homestay, khách sạn, nhà trọ) | Business type | `properties.business_type`, `businessType`, `PROPERTY_TYPES` |
-| Tính năng của tòa (thuê ngày, thuê tháng) | Property features | `properties.features`, `features`, `PROPERTY_FEATURES` |
+| Mô hình kinh doanh (căn hộ dịch vụ, homestay, homestay theo giờ, khách sạn, nhà trọ) | Business type | `properties.business_type`, `businessType`, `PROPERTY_TYPES` |
+| Tính năng của tòa (thuê ngày, thuê tháng, thuê giờ) | Property features | `properties.features`, `features`, `PROPERTY_FEATURES` |
 | Hình thức cho thuê (của phòng) | Rental mode | `rooms.rental_mode`, `rentalMode`, `effectiveRentalMode` |
 | Hợp đồng thuê tháng | Monthly lease | `leases`, `bookings.kind = 'monthly'` |
 | Kỳ thu | Billing period | `lease_periods`, `LeasePeriod` |
@@ -21,6 +21,11 @@
 | Đơn giá thuê tháng mặc định (của tòa) | Lease defaults | `properties.lease_defaults`, `leaseDefaults`, `leaseDefaultsSchema` |
 | Đặt phòng | Booking / reservation | `bookings`, `kind = 'reservation'` |
 | Khóa phòng | Block | `kind = 'block'` |
+| Lượt thuê giờ | Hourly stay | `bookings.hourly`, `Booking.hourly`, `BookingHourly` |
+| Combo thuê giờ | Hourly combo / package | `properties.hourly_combos`, `HourlyCombo`, `comboEnd`, `comboPrice` |
+| Giờ nhận / giờ trả (lượt thuê giờ) | Start / end time | `starts_at`, `ends_at`, `hourly.start`, `hourly.end` |
+| Thời gian dọn phòng | Turnover / cleaning buffer | `properties.turnover_minutes`, `bookings.blocked_until` |
+| Chế độ xem Ngày / Giờ (Lịch phòng) | Day / hour view | `CalendarPage` `view`, `HourTimeline` |
 | Kênh bán | Sales channel, OTA | `sales_channels`, `channelId`, `ChannelRef` |
 | Kênh đang đăng bán (của phòng) | Listing | `room_channel_listings` |
 | Khóa lịch trên kênh khác | Channel closure | `booking_channel_closures`, `closures` |

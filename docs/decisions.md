@@ -122,3 +122,13 @@ API chính thức (Booking Connectivity Partner, Agoda YCS, Airbnb) cần đăng
 - Nước theo đồng hồ là một cách tính nước (`water_metered`), không phải khoản phí, vì cần chỉ số đầu, cuối nối tiếp giữa các kỳ và tính lại hai hóa đơn khi sửa như điện. Kỳ không tính theo đồng hồ không lưu chỉ số nước. Số đầu kỳ lấy từ kỳ gần nhất có chỉ số, nên đổi cách tính giữa hợp đồng vẫn đúng.
 - `waterMetered`, `otherFees` trong API không bắt buộc: bản web cũ không gửi thì máy chủ giữ giá trị đang lưu, tránh xóa mất khoản phí trong lúc web và API deploy lệch nhau.
 - Đơn giá mặc định theo tòa (`properties.lease_defaults`) chỉ điền sẵn form tạo hợp đồng. Hợp đồng giữ bản sao riêng, đổi giá tòa không đổi hợp đồng đang chạy.
+
+### 2026-12-25: Thuê giờ dùng chung bảng booking, chống trùng bằng thêm một ràng buộc theo giờ
+- Homestay cặp đôi ở Đà Nẵng bán combo theo giờ (2 giờ, 3 giờ, qua đêm) xen với khách theo đêm trên cùng phòng. Lượt thuê giờ là một `reservation` có `hourly = true`, không tạo bảng riêng, để danh sách booking, kênh bán, khóa lịch OTA, nhật ký, xóa mềm và báo cáo dùng lại nguyên.
+- Giữ `bookings_no_overlap` theo ngày cho lượt theo ngày (lỗi quen thuộc, dữ liệu cũ không đổi) và thêm `bookings_no_overlap_time` trên `tsrange(starts_at, blocked_until)` cho mọi lượt. Trigger tính giờ cho lượt theo ngày từ giờ nhận/trả của tòa nên cả hai loại so được với nhau trong cùng một ràng buộc, vẫn chặn được khi ghi đồng thời.
+- Giờ lưu bằng `timestamp` không múi giờ và truyền qua API bằng chuỗi `YYYY-MM-DDTHH:mm` giờ Việt Nam, giống cách làm với ngày lưu trú: không có lệch múi giờ giữa trình duyệt, máy chủ và database.
+- Thời gian dọn đặt theo tòa (mặc định 30 phút). Với lượt theo ngày, thời gian dọn không vượt quá khoảng giữa giờ trả và giờ nhận để hai khách đêm nối nhau không bao giờ bị báo trùng như trước.
+- Lượt thuê giờ có `check_out = check_in + 1` (kể cả qua đêm) để các truy vấn theo ngày hiện có (lịch, danh sách, nhắc hạn) vẫn lấy được lượt này mà không cần sửa; chỗ cần số đêm thật (doanh thu, ADR, kín phòng, khách đi hôm nay) xét riêng cờ `hourly`.
+- Thuê giờ bắt buộc đi cùng thuê ngày và dùng phòng nhận thuê ngày, không thêm lựa chọn riêng cho phòng: homestay thuê giờ luôn bán cả theo đêm, thêm lựa chọn chỉ làm rối màn Sửa phòng.
+- Combo lưu JSONB trên tòa vì chủ tự đặt, số lượng ít và chỉ dùng để điền sẵn giờ trả, giá. Lượt thuê giờ lưu giờ, tổng tiền và tên combo riêng nên sửa combo không đổi lượt đã tạo. Khung giờ nhận của combo chỉ nhắc, không chặn, để lễ tân xử lý ngoại lệ.
+- **Xem lại** khi cần giá combo theo ngày trong tuần/lễ, tìm phòng trống theo giờ, hoặc tính lại giờ của booking đã có khi chủ đổi giờ nhận/trả của tòa (hiện chỉ áp dụng cho lượt tạo hoặc sửa sau đó).

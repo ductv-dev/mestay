@@ -5,7 +5,11 @@ import {
   DEFAULT_PROPERTY_FEATURES,
   INVOICE_LANGUAGES,
   LEASE_FEE_BASES,
+  MAX_HOURLY_COMBOS,
+  MAX_HOURLY_MINUTES,
   MAX_LEASE_FEES,
+  MAX_TURNOVER_MINUTES,
+  MIN_HOURLY_MINUTES,
   PAYMENT_METHODS,
   PROPERTY_FEATURES,
   PROPERTY_TYPES,
@@ -13,7 +17,7 @@ import {
   RENTAL_MODES,
   TENANT_ROLES,
 } from './constants';
-import { diffDays, isValidIsoDate } from './dates';
+import { diffDays, diffMinutes, isValidIsoDate, isValidLocalDateTime } from './dates';
 
 export const isoDateSchema = z
   .string()
@@ -108,7 +112,40 @@ const propertyFeaturesSchema = z
   .array(z.enum(PROPERTY_FEATURES, { error: 'Tính năng không hợp lệ' }))
   .max(20)
   .transform((list) => PROPERTY_FEATURES.filter((feature) => list.includes(feature)))
-  .refine((list) => list.includes('daily') || list.includes('monthly'), 'Chọn ít nhất thuê ngày hoặc thuê tháng');
+  .refine((list) => list.includes('daily') || list.includes('monthly'), 'Chọn ít nhất thuê ngày hoặc thuê tháng')
+  .refine((list) => !list.includes('hourly') || list.includes('daily'), 'Thuê giờ cần bật cùng thuê ngày');
+
+const nullable = <T extends z.ZodType>(schema: T) => schema.nullish().transform((value) => value ?? null);
+
+/**
+ * Combo thuê giờ do chủ tự đặt. Có hai kiểu: theo số giờ kể từ lúc nhận (`minutes`), hoặc trả phòng
+ * vào giờ cố định (`endTime`, ví dụ qua đêm trả 12:00 hôm sau). Khung nhận (`startFrom`–`startTo`) có thể qua nửa đêm.
+ */
+export const hourlyComboSchema = z.strictObject({
+  name: z.string().trim().min(1, 'Nhập tên combo').max(60),
+  price: money,
+  minutes: nullable(z.number().int().min(MIN_HOURLY_MINUTES, `Combo dài ít nhất ${MIN_HOURLY_MINUTES} phút`)
+    .max(MAX_HOURLY_MINUTES, 'Combo dài tối đa 24 giờ')),
+  endTime: nullable(timeSchema),
+  startFrom: nullable(timeSchema),
+  startTo: nullable(timeSchema),
+  /** Phụ thu mỗi giờ ở thêm; null = không bán thêm giờ. */
+  extraHourPrice: nullable(money),
+})
+  .refine((combo) => (combo.minutes === null) !== (combo.endTime === null), {
+    path: ['minutes'], message: 'Chọn số giờ hoặc giờ trả cố định',
+  })
+  .refine((combo) => (combo.startFrom === null) === (combo.startTo === null), {
+    path: ['startTo'], message: 'Nhập đủ giờ bắt đầu và kết thúc của khung nhận',
+  })
+  .refine((combo) => combo.startFrom === null || combo.startFrom !== combo.startTo, {
+    path: ['startTo'], message: 'Khung nhận phải có giờ bắt đầu khác giờ kết thúc',
+  });
+export type HourlyCombo = z.output<typeof hourlyComboSchema>;
+export type HourlyComboInput = z.input<typeof hourlyComboSchema>;
+
+export const hourlyCombosSchema = z.array(hourlyComboSchema).max(MAX_HOURLY_COMBOS, `Tối đa ${MAX_HOURLY_COMBOS} combo`)
+  .refine((combos) => new Set(combos.map((combo) => combo.name.toLowerCase())).size === combos.length, 'Tên combo bị trùng');
 
 const propertyFields = {
   businessType: z.enum(PROPERTY_TYPES, { error: 'Chọn mô hình kinh doanh' }),
@@ -134,6 +171,9 @@ const propertyFields = {
   sortOrder: z.number().int(),
   /** null = chưa đặt đơn giá mặc định. */
   leaseDefaults: leaseDefaultsSchema.nullish(),
+  /** Thời gian dọn phòng sau mỗi lượt (phút), áp cho lượt mới. */
+  turnoverMinutes: z.number().int().min(0, 'Thời gian dọn không được âm').max(MAX_TURNOVER_MINUTES, `Tối đa ${MAX_TURNOVER_MINUTES} phút`),
+  hourlyCombos: hourlyCombosSchema,
 };
 
 export const propertyInputSchema = z.object({
@@ -143,6 +183,8 @@ export const propertyInputSchema = z.object({
   city: propertyFields.city.default('Đà Nẵng'),
   checkInTime: propertyFields.checkInTime.default('14:00'),
   checkOutTime: propertyFields.checkOutTime.default('12:00'),
+  turnoverMinutes: propertyFields.turnoverMinutes.optional(),
+  hourlyCombos: propertyFields.hourlyCombos.optional(),
   extraInfo: extraInfoSchema.default([]),
   sortOrder: propertyFields.sortOrder.default(0),
 }).transform(({ features, ...input }) => ({
@@ -282,6 +324,26 @@ export const residentsSchema = z.array(z.discriminatedUnion('type', [
 })).max(100);
 export type Resident = z.infer<typeof residentsSchema>[number];
 
+const localDateTimeSchema = z.string().refine(isValidLocalDateTime, 'Giờ không hợp lệ (YYYY-MM-DDTHH:mm)');
+
+/**
+ * Lượt thuê giờ: giờ nhận và giờ trả theo giờ địa phương. `combo` là tên combo đã chọn, lưu lại để xem về sau
+ * (sửa combo của tòa không đổi booking cũ); null = tự chọn giờ.
+ */
+export const bookingHourlySchema = z.strictObject({
+  start: localDateTimeSchema,
+  end: localDateTimeSchema,
+  combo: clearableText(60).transform((value) => value ?? null),
+})
+  .refine((stay) => stay.end > stay.start, { path: ['end'], message: 'Giờ trả phải sau giờ nhận' })
+  .refine((stay) => stay.end <= stay.start || diffMinutes(stay.start, stay.end) >= MIN_HOURLY_MINUTES, {
+    path: ['end'], message: `Lượt thuê giờ dài ít nhất ${MIN_HOURLY_MINUTES} phút`,
+  })
+  .refine((stay) => diffMinutes(stay.start, stay.end) <= MAX_HOURLY_MINUTES, {
+    path: ['end'], message: 'Thuê giờ tối đa 24 giờ. Ở lâu hơn thì tạo booking theo đêm.',
+  });
+export type BookingHourlyInput = z.input<typeof bookingHourlySchema>;
+
 const bookingFields = {
   residents: residentsSchema.optional(),
   requestId: z.uuid().optional(),
@@ -308,7 +370,18 @@ const bookingFields = {
   nightlyRate: money.nullish(),
   totalAmount: money,
   notes: clearableText(2000),
+  /**
+   * Chỉ có ở lượt thuê giờ. API tự tính ngày đến (ngày nhận) và ngày đi (hôm sau) từ giờ nhận,
+   * nên ngày gửi kèm không cần khớp.
+   */
+  hourly: bookingHourlySchema.nullish(),
 };
+
+/** Lượt thuê giờ là đặt phòng nhập tổng tiền. */
+function validHourly(b: { hourly?: unknown; kind?: string; rateMode?: string }) {
+  return !b.hourly || ((b.kind ?? 'reservation') === 'reservation' && (b.rateMode ?? 'total') === 'total');
+}
+const hourlyMessage = { path: ['hourly'], message: 'Lượt thuê giờ là đặt phòng, nhập theo tổng tiền' };
 
 function validStay(b: { checkIn?: string; checkOut?: string }) {
   return !b.checkIn || !b.checkOut || b.checkOut > b.checkIn;
@@ -341,7 +414,8 @@ export const bookingInputSchema = z
   .refine((b) => b.rateMode !== 'per_night' || b.nightlyRate != null, {
     path: ['nightlyRate'],
     message: 'Nhập giá mỗi đêm',
-  });
+  })
+  .refine(validHourly, hourlyMessage);
 export type BookingInput = z.input<typeof bookingInputSchema>;
 
 export const bookingUpdateSchema = z
@@ -356,7 +430,8 @@ export const bookingUpdateSchema = z
   .refine((b) => b.rateMode !== 'per_night' || b.nightlyRate !== null, {
     path: ['nightlyRate'],
     message: 'Nhập giá mỗi đêm',
-  });
+  })
+  .refine(validHourly, hourlyMessage);
 export type BookingUpdate = z.input<typeof bookingUpdateSchema>;
 
 /** Xóa (hủy) booking: lý do không bắt buộc. */

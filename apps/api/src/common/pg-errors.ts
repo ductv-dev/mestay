@@ -13,6 +13,9 @@ export function rethrowPgError(error: unknown, messages: { overlap?: string; uni
   if (code === 'MS004') {
     throw new ConflictException('Phòng này không nhận thuê tháng. Đổi hình thức cho thuê của phòng hoặc tòa nếu cần.');
   }
+  if (code === 'MS005') {
+    throw new ConflictException('Phòng này không nhận thuê giờ. Bật thuê giờ cho tòa hoặc chọn phòng nhận thuê ngày.');
+  }
   if (code === 'MS001') {
     throw new ConflictException('Phòng đã bị xóa. Không thể ghi hoặc khôi phục booking vào phòng này.');
   }

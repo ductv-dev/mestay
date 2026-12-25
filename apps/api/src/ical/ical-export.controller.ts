@@ -10,7 +10,8 @@ import {
   tenants,
   type Database,
 } from '@mestay/db';
-import { addDays, todayIso } from '@mestay/shared';
+import { addDays, nightsTouched, todayIso } from '@mestay/shared';
+import { fromDbLocal } from '../common/local-time';
 import { Controller, Get, Header, Inject, NotFoundException, Param, Query } from '@nestjs/common';
 import { Public } from '../common/decorators';
 import { DB } from '../db/db.module';
@@ -33,7 +34,10 @@ export class IcalExportController {
     if (!/^[a-f0-9]{32,64}$/.test(token)) throw new NotFoundException();
 
     const [room] = await this.db
-      .select({ id: rooms.id, tenantId: rooms.tenantId, name: rooms.name, propertyName: properties.name })
+      .select({
+        id: rooms.id, tenantId: rooms.tenantId, name: rooms.name, propertyName: properties.name,
+        checkInTime: properties.checkInTime, checkOutTime: properties.checkOutTime,
+      })
       .from(rooms)
       .innerJoin(properties, eq(properties.id, rooms.propertyId))
       .innerJoin(tenants, eq(tenants.id, rooms.tenantId))
@@ -51,7 +55,10 @@ export class IcalExportController {
         ))`
       : undefined;
     const rows = await this.db
-      .select({ id: bookings.id, checkIn: bookings.checkIn, checkOut: bookings.checkOut })
+      .select({
+        id: bookings.id, checkIn: bookings.checkIn, checkOut: bookings.checkOut,
+        hourly: bookings.hourly, startsAt: bookings.startsAt, blockedUntil: bookings.blockedUntil,
+      })
       .from(bookings)
       .where(
         and(
@@ -66,12 +73,19 @@ export class IcalExportController {
     return buildIcs({
       name: `${room.propertyName} - ${room.name}`,
       // Không đưa thông tin khách ra ngoài.
-      events: rows.map((b) => ({
-        uid: `${b.id}@mestay`,
-        start: b.checkIn,
-        end: b.checkOut,
-        summary: 'MeStay - Not available',
-      })),
+      events: rows.flatMap((b) => {
+        // Lượt thuê giờ chỉ khóa các đêm nó chạm vào (gồm thời gian dọn), ví dụ combo sáng khóa đêm hôm trước.
+        const nights = b.hourly
+          ? nightsTouched(fromDbLocal(b.startsAt), fromDbLocal(b.blockedUntil), room.checkInTime, room.checkOutTime)
+          : [b.checkIn];
+        if (!nights.length) return [];
+        return [{
+          uid: `${b.id}@mestay`,
+          start: nights[0]!,
+          end: b.hourly ? addDays(nights.at(-1)!, 1) : b.checkOut,
+          summary: 'MeStay - Not available',
+        }];
+      }),
     });
   }
 }

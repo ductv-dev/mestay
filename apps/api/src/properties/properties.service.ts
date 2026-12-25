@@ -1,8 +1,8 @@
 import {
-  and, asc, bookings, count, eq, gt, isNull, leasePeriods, or, properties, rooms, userPropertyAccess,
-  type Database, type DbExecutor,
+  and, asc, bookings, count, eq, gt, isNull, leasePeriods, or, properties, rooms, sql, userPropertyAccess,
+  type Database, type DbExecutor, type SQL,
 } from '@mestay/db';
-import { PROPERTY_FEATURE_LABELS, todayIso } from '@mestay/shared';
+import { nowLocal, PROPERTY_FEATURE_LABELS, todayIso } from '@mestay/shared';
 import type {
   PropertyDetail,
   PropertyFeature,
@@ -12,6 +12,7 @@ import type {
   propertyUpdateSchema,
 } from '@mestay/shared';
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { toDbLocal } from '../common/local-time';
 import { occupying } from '../common/occupancy';
 import type { z } from 'zod';
 import { AccessService } from '../common/access.service';
@@ -23,8 +24,11 @@ import { DB } from '../db/db.module';
 
 const DUPLICATE_NAME = 'Đã có tòa cùng tên';
 
-/** Lượt thuê giữ cho tính năng còn cần: booking ngày hoặc hợp đồng tháng. */
-const FEATURE_KIND = { daily: 'reservation', monthly: 'monthly' } as const;
+/** Lượt thuê giữ cho tính năng còn cần: booking theo đêm, lượt thuê giờ hoặc hợp đồng tháng. */
+function featureStays(feature: PropertyFeature): SQL {
+  if (feature === 'monthly') return eq(bookings.kind, 'monthly');
+  return and(eq(bookings.kind, 'reservation'), eq(bookings.hourly, feature === 'hourly'))!;
+}
 
 export function toRoom(r: typeof rooms.$inferSelect): Room {
   return {
@@ -68,6 +72,8 @@ export class PropertiesService {
         businessType: properties.businessType,
         features: properties.features,
         leaseDefaults: properties.leaseDefaults,
+        turnoverMinutes: properties.turnoverMinutes,
+        hourlyCombos: properties.hourlyCombos,
         purpose: properties.purpose,
         signName: properties.signName,
         address: properties.address,
@@ -99,6 +105,8 @@ export class PropertiesService {
       businessType: p.businessType,
       features: p.features,
       leaseDefaults: p.leaseDefaults,
+      turnoverMinutes: p.turnoverMinutes,
+      hourlyCombos: p.hourlyCombos,
       purpose: p.purpose,
       signName: p.signName,
       address: p.address,
@@ -157,13 +165,15 @@ export class PropertiesService {
       const [pending] = await tx.select({ id: bookings.id }).from(bookings)
         .leftJoin(leasePeriods, and(eq(leasePeriods.bookingId, bookings.id), eq(leasePeriods.tenantId, tenantId),
           eq(leasePeriods.propertyId, id), isNull(leasePeriods.paidAt)))
-        .where(and(eq(bookings.tenantId, tenantId), eq(bookings.propertyId, id), eq(bookings.kind, FEATURE_KIND[feature]),
-          occupying(), or(gt(bookings.checkOut, todayIso()), eq(leasePeriods.bookingId, bookings.id))))
+        .where(and(eq(bookings.tenantId, tenantId), eq(bookings.propertyId, id), featureStays(feature), occupying(),
+          feature === 'hourly' ? sql`${bookings.endsAt} > ${toDbLocal(nowLocal())}`
+            : or(gt(bookings.checkOut, todayIso()), eq(leasePeriods.bookingId, bookings.id))))
         .limit(1);
       if (pending) {
         const label = PROPERTY_FEATURE_LABELS[feature].label.toLowerCase();
         throw new ConflictException(feature === 'monthly'
           ? `Tòa còn hợp đồng ${label} đang chạy, sắp tới hoặc kỳ chưa thu. Xử lý xong rồi mới tắt ${label}.`
+          : feature === 'hourly' ? `Tòa còn lượt ${label} đang ở hoặc sắp tới. Xử lý xong rồi mới tắt ${label}.`
           : `Tòa còn booking ${label} đang ở hoặc sắp tới. Xử lý xong rồi mới tắt ${label}.`);
       }
     }

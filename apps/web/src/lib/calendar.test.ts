@@ -113,3 +113,19 @@ describe('leaseNotice', () => {
     expect(leaseNotice(lease, today)).toBeNull();
   });
 });
+
+describe('lượt thuê giờ trên lịch ngày', () => {
+  const hourly = (start: string, end: string) => ({
+    kind: 'reservation' as const, checkIn: start.slice(0, 10), checkOut: '2027-01-11',
+    hourly: { start, end, combo: null },
+  });
+  it('không tính vào kín phòng theo đêm', () => {
+    const byRoom = new Map([['r1', [hourly('2027-01-10T14:00', '2027-01-10T17:00')]]]);
+    expect(dailyOccupancy(['2027-01-10'], ['r1'], byRoom)[0]).toMatchObject({ occupied: 0, free: 1 });
+  });
+  it('đã qua khi ngày trả phòng thực đã qua, kể cả lượt qua đêm', () => {
+    expect(bookingPhase(hourly('2027-01-10T14:00', '2027-01-10T17:00'), '2027-01-11')).toBe('past');
+    expect(bookingPhase(hourly('2027-01-10T21:00', '2027-01-11T12:00'), '2027-01-11')).toBe('current');
+    expect(bookingPhase(hourly('2027-01-10T21:00', '2027-01-11T12:00'), '2027-01-09')).toBe('upcoming');
+  });
+});

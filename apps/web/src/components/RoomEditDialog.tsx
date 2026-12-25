@@ -121,8 +121,8 @@ export function RoomEditDialog({ room, propertyFeatures, onClose, onSaved }: {
             <Input type="number" {...field('dryerFloor')} />
           </FormField>
           <FormField label="Hình thức cho thuê" className="sm:col-span-3" hint={bothRentals
-            ? 'Chỉ áp dụng cho lượt thuê mới. Booking và hợp đồng đã có vẫn giữ nguyên.'
-            : 'Tòa chỉ bật một hình thức nên mọi phòng theo tòa. Đổi trong Sửa thông tin tòa.'}>
+            ? `Chỉ áp dụng cho lượt thuê mới. Booking và hợp đồng đã có vẫn giữ nguyên.${propertyFeatures.includes('hourly') ? ' Phòng nhận thuê ngày thì nhận cả thuê giờ.' : ''}`
+            : 'Tòa không bật cả thuê ngày và thuê tháng nên mọi phòng theo tòa. Đổi trong Sửa thông tin tòa.'}>
             {bothRentals ? (
               <AppSelect className="w-full" value={rentalMode} onValueChange={(v) => setRentalMode(v as RentalMode)}
                 options={RENTAL_MODES.map((mode) => ({ value: mode, label: RENTAL_LABELS[mode] }))} />

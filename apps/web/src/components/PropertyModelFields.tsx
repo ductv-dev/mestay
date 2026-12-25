@@ -16,9 +16,12 @@ export interface PropertyModel {
   features: PropertyFeature[];
 }
 
-/** "Thuê ngày, Thuê tháng" cho phần thông tin tòa. */
+/** Thuê giờ đứng cạnh thuê ngày vì dùng chung phòng. */
+const DISPLAY_ORDER: readonly PropertyFeature[] = ['daily', 'hourly', 'monthly'];
+
+/** "Thuê ngày, Thuê giờ, Thuê tháng" cho phần thông tin tòa. */
 export const featureText = (features: readonly PropertyFeature[]) =>
-  features.map((feature) => PROPERTY_FEATURE_LABELS[feature].label).join(', ');
+  DISPLAY_ORDER.filter((feature) => features.includes(feature)).map((feature) => PROPERTY_FEATURE_LABELS[feature].label).join(', ');
 
 /**
  * Chọn mô hình kinh doanh và hình thức cho thuê của tòa. Đổi mô hình thì chọn lại hình thức mặc định của mô hình đó;
@@ -30,7 +33,10 @@ export function PropertyModelFields({ value, onChange, className }: {
   className?: string;
 }) {
   function toggle(feature: PropertyFeature, on: boolean) {
-    const next = on ? [...value.features, feature] : value.features.filter((f) => f !== feature);
+    let next = on ? [...value.features, feature] : value.features.filter((f) => f !== feature);
+    // Thuê giờ dùng chung phòng thuê ngày: bật thuê giờ thì bật thuê ngày, tắt thuê ngày thì tắt thuê giờ.
+    if (on && feature === 'hourly') next.push('daily');
+    if (!on && feature === 'daily') next = next.filter((f) => f !== 'hourly');
     onChange({ ...value, features: PROPERTY_FEATURES.filter((f) => next.includes(f)) });
   }
 
@@ -46,10 +52,10 @@ export function PropertyModelFields({ value, onChange, className }: {
       </FormField>
       <fieldset className="mt-4 grid gap-1">
         <legend className="mb-1 text-sm font-medium">Hình thức cho thuê</legend>
-        {PROPERTY_FEATURES.map((feature) => {
+        {DISPLAY_ORDER.map((feature) => {
           const checked = value.features.includes(feature);
-          // Không cho bỏ hình thức cuối cùng: tòa phải nhận ít nhất một kiểu khách.
-          const last = checked && value.features.length === 1;
+          // Không cho bỏ hình thức cuối cùng: tòa phải nhận thuê ngày hoặc thuê tháng.
+          const last = checked && feature !== 'hourly' && !value.features.includes(feature === 'daily' ? 'monthly' : 'daily');
           return (
             <label key={feature} className="flex min-h-11 items-start gap-3 rounded-lg py-1.5 text-sm has-disabled:cursor-not-allowed">
               <Checkbox className="mt-0.5" checked={checked} disabled={last}

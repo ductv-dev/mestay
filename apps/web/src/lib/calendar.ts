@@ -9,9 +9,9 @@ export function calendarRange(from: string, days: number) {
   return { dates: eachDay(from, to), queryFrom: addDays(from, -1), to };
 }
 
-type Stay = Pick<CalendarBooking, 'kind' | 'checkIn' | 'checkOut'>;
+type Stay = Pick<CalendarBooking, 'kind' | 'checkIn' | 'checkOut' | 'hourly'>;
 
-/** Tính theo đêm, dù thanh trên lịch vẫn vẽ nửa ô vào ngày trả phòng. */
+/** Tính theo đêm, dù thanh trên lịch vẫn vẽ nửa ô vào ngày trả phòng. Lượt thuê giờ không tính đêm. */
 export function dailyOccupancy(dates: string[], roomIds: string[], byRoom: ReadonlyMap<string, Stay[]>) {
   const total = roomIds.length;
   return dates.map((date) => {
@@ -19,7 +19,7 @@ export function dailyOccupancy(dates: string[], roomIds: string[], byRoom: Reado
     let occupied = 0;
     let free = 0;
     for (const id of roomIds) {
-      const stays = byRoom.get(id)?.filter((stay) => stay.checkIn <= date && date < stay.checkOut) ?? [];
+      const stays = byRoom.get(id)?.filter((stay) => !stay.hourly && stay.checkIn <= date && date < stay.checkOut) ?? [];
       if (stays.some((stay) => stay.kind !== 'block')) occupied++;
       if (!stays.length) free++;
     }
@@ -30,6 +30,8 @@ export function dailyOccupancy(dates: string[], roomIds: string[], byRoom: Reado
 /** Phân màu theo ngày trên lịch. Giữ nổi bật khách trả phòng hôm nay đến hết ngày. */
 export function bookingPhase(booking: Stay, today: string) {
   if (booking.kind === 'block') return 'block';
+  // Lượt thuê giờ có ngày đi = hôm sau: đã qua khi ngày trả phòng thực đã qua.
+  if (booking.hourly && booking.hourly.end.slice(0, 10) < today) return 'past';
   if (booking.checkOut < today) return 'past';
   return booking.checkIn > today ? 'upcoming' : 'current';
 }

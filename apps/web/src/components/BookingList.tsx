@@ -5,7 +5,7 @@ import type { Booking } from '@mestay/shared';
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { formatDate, formatVND } from '@/lib/format';
+import { formatDate, formatTimeRange, formatVND } from '@/lib/format';
 import { ChannelBadge } from './common/channel-badge';
 
 const guest = (b: Booking) =>
@@ -64,10 +64,15 @@ export function BookingList({
                 <div className="shrink-0 text-right text-sm font-medium tabular-nums">{amount(b)}</div>
               </div>
               <div className={grid ? 'mt-auto flex flex-wrap items-center gap-2 border-t pt-2 text-sm' : 'flex flex-wrap items-center gap-2 text-sm'}>
-                <span className="tabular-nums">
-                  {formatDate(b.checkIn)} → {formatDate(b.checkOut)}
-                </span>
-                <span className="text-muted-foreground">({b.nights} đêm)</span>
+                {b.hourly ? <>
+                  <span className="tabular-nums">{formatDate(b.checkIn)} · {formatTimeRange(b.hourly.start, b.hourly.end)}</span>
+                  <span className="text-muted-foreground">({b.hourly.combo ?? 'Thuê giờ'})</span>
+                </> : <>
+                  <span className="tabular-nums">
+                    {formatDate(b.checkIn)} → {formatDate(b.checkOut)}
+                  </span>
+                  <span className="text-muted-foreground">({b.nights} đêm)</span>
+                </>}
                 {b.channel && <ChannelBadge channel={b.channel} />}
                 {grid && b.externalRef && <span className="font-mono text-xs text-muted-foreground wrap-anywhere">{b.externalRef}</span>}
               </div>
@@ -97,9 +102,13 @@ export function BookingList({
           <TableRow key={b.id} className={disabled ? undefined : 'cursor-pointer'} onClick={() => !disabled && onOpen(b.id)}>
             <TableCell className="pl-4">
               {formatDate(b.checkIn)}
-              <div className="text-xs text-muted-foreground">{b.nights} đêm</div>
+              <div className="text-xs text-muted-foreground">
+                {b.hourly ? formatTimeRange(b.hourly.start, b.hourly.end) : `${b.nights} đêm`}
+              </div>
             </TableCell>
-            <TableCell>{formatDate(b.checkOut)}</TableCell>
+            <TableCell>
+              {b.hourly ? <span className="text-muted-foreground">{b.hourly.combo ?? 'Thuê giờ'}</span> : formatDate(b.checkOut)}
+            </TableCell>
             <TableCell>
               <div className="font-medium">{b.roomName}</div>
               <div className="text-xs text-muted-foreground">{b.propertyName}</div>

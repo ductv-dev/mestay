@@ -2,10 +2,17 @@ import {
   addDays,
   AUDIT_ACTION_LABELS,
   bookingUpdateSchema,
+  comboEnd,
+  comboPrice,
+  comboStartAllowed,
   diffDays,
+  diffMinutes,
+  durationText,
   KIND_LABELS,
+  nowLocal,
   todayIso,
   type AuditLogEntry,
+  type HourlyCombo,
   type BookingDetail,
   type BookingInput,
   type BookingUpdate,
@@ -24,13 +31,14 @@ import { ChannelIcon } from '@/components/common/channel-icon';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ActionButton } from '@/components/common/action-button';
 import { RoomPicker, useRoomPicker } from '@/components/common/room-picker';
+import { AppSelect } from '@/components/common/app-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ApiError, errorMessage } from '@/lib/api';
 import { useUser } from '@/lib/auth';
-import { formatDate, formatDateTime, formatVND } from '@/lib/format';
+import { formatDate, formatDateTime, formatShortDate, formatVND } from '@/lib/format';
 import {
   useBooking,
   useBookingHistory,
@@ -58,6 +66,10 @@ export interface BookingDefaults {
   checkIn?: string;
   /** Mặc định một đêm sau ngày đến. */
   checkOut?: string;
+  /** Mở sẵn chế độ thuê giờ. */
+  hourly?: boolean;
+  /** Giờ nhận 'HH:mm' của lượt thuê giờ. */
+  startTime?: string;
 }
 
 interface FormState {
@@ -78,6 +90,34 @@ interface FormState {
   totalAmount: string;
   notes: string;
   externalRef: string;
+  /** Lượt thuê giờ: ngày nhận là checkIn, giờ trả trước hoặc bằng giờ nhận nghĩa là hôm sau. */
+  hourly: boolean;
+  startTime: string;
+  endTime: string;
+  /** Tên combo đang chọn; '' = tự chọn giờ. */
+  combo: string;
+  extraHours: string;
+}
+
+/** Giờ tròn sắp tới theo giờ Việt Nam, để điền sẵn giờ nhận. */
+function nextHour(date: string) {
+  const now = nowLocal();
+  if (date !== now.slice(0, 10)) return '14:00';
+  const hour = Math.min(23, Number(now.slice(11, 13)) + 1);
+  return `${String(hour).padStart(2, '0')}:00`;
+}
+
+/** Giờ trả theo giờ địa phương: không sau giờ nhận thì là hôm sau. */
+function hourlyEnd(form: Pick<FormState, 'checkIn' | 'startTime' | 'endTime'>) {
+  return form.endTime > form.startTime ? `${form.checkIn}T${form.endTime}` : `${addDays(form.checkIn, 1)}T${form.endTime}`;
+}
+
+/** Chọn combo (hoặc đổi giờ nhận, giờ thêm): tính lại giờ trả và giá theo combo. */
+function withCombo(form: FormState, combo: HourlyCombo | undefined, keepPrice = false): FormState {
+  if (!combo || !form.checkIn || !form.startTime) return form;
+  const extra = toInt(form.extraHours, 0);
+  const end = comboEnd(`${form.checkIn}T${form.startTime}`, combo, extra);
+  return { ...form, endTime: end.slice(11, 16), totalAmount: keepPrice ? form.totalAmount : moneyText(comboPrice(combo, extra)) };
 }
 
 function emptyForm(defaults?: BookingDefaults): FormState {
@@ -100,11 +140,22 @@ function emptyForm(defaults?: BookingDefaults): FormState {
     totalAmount: '',
     notes: '',
     externalRef: '',
+    hourly: !!defaults?.hourly && defaults.kind !== 'block',
+    startTime: defaults?.startTime ?? nextHour(checkIn),
+    endTime: '',
+    combo: '',
+    extraHours: '0',
   };
 }
 
 function formFromBooking(b: BookingDetail): FormState {
+  const hourly = b.hourly ?? null;
   return {
+    hourly: !!hourly,
+    startTime: hourly ? hourly.start.slice(11, 16) : '',
+    endTime: hourly ? hourly.end.slice(11, 16) : '',
+    combo: hourly?.combo ?? '',
+    extraHours: '0',
     roomId: b.roomId,
     kind: b.kind === 'block' ? 'block' : 'reservation',
     channelId: b.channel?.id ?? '',
@@ -128,7 +179,8 @@ function formFromBooking(b: BookingDetail): FormState {
 const toInt = (s: string, fallback: number) => (s.trim() === '' ? fallback : Math.max(0, Math.trunc(Number(s)) || 0));
 
 function bookingRates(form: FormState) {
-  const nights = form.checkIn && form.checkOut && form.checkOut > form.checkIn ? diffDays(form.checkIn, form.checkOut) : 0;
+  const nights = form.hourly ? 0
+    : form.checkIn && form.checkOut && form.checkOut > form.checkIn ? diffDays(form.checkIn, form.checkOut) : 0;
   const nightly = moneyValue(form.nightlyRate);
   const totalInput = moneyValue(form.totalAmount);
   const total = form.rateMode === 'per_night' ? (nightly ?? 0) * nights : (totalInput ?? 0);
@@ -137,19 +189,24 @@ function bookingRates(form: FormState) {
 
 function bookingValues(form: FormState) {
   const isBlock = form.kind === 'block';
-  const { nightly, total } = bookingRates(form);
+  const hourly = !isBlock && form.hourly;
+  const { nightly, total } = bookingRates({ ...form, rateMode: hourly ? 'total' : form.rateMode });
   return {
+    // Chỉ gửi khi là lượt thuê giờ: API cũ không nhận trường này.
+    ...(hourly ? {
+      hourly: { start: `${form.checkIn}T${form.startTime}`, end: hourlyEnd(form), combo: form.combo || null },
+    } : {}),
     channelId: isBlock ? null : form.channelId || null,
     externalRef: isBlock ? null : form.externalRef,
     guestName: form.guestName,
     residents: isBlock ? undefined : form.residents,
     guestPhone: form.guestPhone,
     guestEmail: form.guestEmail,
-    arrivalTime: form.arrivalTime || null,
+    arrivalTime: hourly ? null : form.arrivalTime || null,
     adults: toInt(form.adults, 1),
     children: toInt(form.children, 0),
-    rateMode: isBlock ? ('total' as const) : form.rateMode,
-    nightlyRate: !isBlock && form.rateMode === 'per_night' ? nightly : null,
+    rateMode: isBlock || hourly ? ('total' as const) : form.rateMode,
+    nightlyRate: !isBlock && !hourly && form.rateMode === 'per_night' ? nightly : null,
     totalAmount: isBlock ? 0 : total,
     notes: form.notes,
   };
@@ -162,9 +219,12 @@ function bookingSnapshot(form: FormState, version: number) {
     version,
     roomId: form.roomId,
     checkIn: form.checkIn,
-    checkOut: form.checkOut,
+    checkOut: stayCheckOut(form),
   });
 }
+
+/** Lượt thuê giờ có ngày đi = hôm sau ngày nhận. */
+const stayCheckOut = (form: FormState) => (form.hourly && form.kind !== 'block' ? addDays(form.checkIn, 1) : form.checkOut);
 
 interface BookingDialogProps {
   open: boolean;
@@ -262,30 +322,50 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
   const sources = booking?.channel && !enabledChannels.some((c) => c.id === booking.channel?.id)
     ? [...enabledChannels, booking.channel]
     : enabledChannels;
+  // Lượt thuê giờ thường là khách trực tiếp: ưu tiên kênh không phải OTA.
+  const directChannel = enabledChannels.find((c) => !c.isOta);
   useEffect(() => {
     if (!isEdit && !form.channelId && enabledChannels[0]) {
-      setForm((f) => ({ ...f, channelId: enabledChannels[0]!.id }));
+      setForm((f) => ({ ...f, channelId: ((f.hourly && directChannel) || enabledChannels[0]!).id }));
     }
-  }, [isEdit, form.channelId, enabledChannels]);
+  }, [isEdit, form.channelId, enabledChannels, directChannel]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
   const imported = !!booking?.imported;
   const deleted = !!booking?.deletedAt;
   const isBlock = form.kind === 'block';
-  // Khóa phòng dùng mọi phòng; booking ngày chỉ phòng nhận thuê ngày (giữ phòng hiện tại khi sửa).
+  const isHourly = !isBlock && form.hourly;
+  // Khóa phòng dùng mọi phòng; booking ngày chỉ phòng nhận thuê ngày, lượt giờ chỉ phòng của tòa bật thuê giờ
+  // (giữ phòng hiện tại khi sửa).
   const pickerRooms = useMemo(
-    () => (isBlock ? roomOptions : roomsFor(roomOptions, 'daily', base?.roomId)), [isBlock, roomOptions, base?.roomId]);
+    () => (isBlock ? roomOptions : roomsFor(roomOptions, isHourly ? 'hourly' : 'daily', base?.roomId)),
+    [isBlock, isHourly, roomOptions, base?.roomId]);
+  const hourlyAvailable = useMemo(
+    () => roomsFor(roomOptions, 'hourly').some((p) => !p.readOnly && p.rooms.length > 0), [roomOptions]);
   const picker = useRoomPicker(pickerRooms, form.roomId, defaults?.propertyId, base);
   const { roomProperty } = picker;
+  const combos = roomProperty?.hourly?.combos ?? [];
+  const combo = combos.find((c) => c.name === form.combo);
+  // Lượt mới: chọn sẵn combo đầu tiên nhận được giờ đang chọn khi biết tòa.
+  const comboDefaulted = useRef(false);
+  useEffect(() => {
+    if (isEdit || !isHourly || comboDefaulted.current || !combos.length) return;
+    comboDefaulted.current = true;
+    const first = combos.find((c) => comboStartAllowed(c, form.startTime)) ?? combos[0]!;
+    setForm((f) => withCombo({ ...f, combo: first.name, extraHours: '0' }, first));
+  }, [isEdit, isHourly, combos, form.startTime]);
   const sourceProperty = roomOptions.find((p) => p.id === booking?.propertyId);
   const readOnly = deleted || !!booking?.readOnly || !!roomProperty?.readOnly || !!sourceProperty?.readOnly;
   const roomUnavailable = !!form.roomId && !!rooms.data && !roomProperty && !picker.inactive;
   const monthlyOnly = roomUnavailable && roomOptions.some((p) => p.rooms.some((r) => r.id === form.roomId));
+  const hourlyMinutes = isHourly && form.checkIn && form.startTime && form.endTime
+    ? diffMinutes(`${form.checkIn}T${form.startTime}`, hourlyEnd(form)) : 0;
   const blocked = busy || checking || conflict || unavailable || roomUnavailable ||
     !!rooms.error || !rooms.data || (isEdit && (!base || !!detail.error));
   const { nights, nightly, totalInput, total } = bookingRates(form);
   const channel = channels.find((c) => c.id === form.channelId);
-  const cannotSave = readOnly || blocked || !form.roomId || (isEdit && !dirty) || (!isBlock && (loadingChannels || !sources.length));
+  const cannotSave = readOnly || blocked || !form.roomId || (isEdit && !dirty) || (!isBlock && (loadingChannels || !sources.length))
+    || (isHourly && (!form.startTime || !form.endTime));
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -301,7 +381,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
       setFormError('Vui lòng chọn nguồn đặt phòng.');
       return;
     }
-    if (!isBlock && form.rateMode === 'per_night' && nightly === null) {
+    if (!isBlock && !isHourly && form.rateMode === 'per_night' && nightly === null) {
       setErrors({ nightlyRate: 'Nhập giá mỗi đêm' });
       setFormError('Vui lòng nhập giá mỗi đêm.');
       return;
@@ -314,7 +394,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
         const data: BookingUpdate = {
           ...common,
           version: base!.version,
-          ...(imported ? {} : { roomId: form.roomId, checkIn: form.checkIn, checkOut: form.checkOut }),
+          ...(imported ? {} : { roomId: form.roomId, checkIn: form.checkIn, checkOut: stayCheckOut(form) }),
         };
         await save.mutateAsync({ id: bookingId!, data });
         toast.success('Đã lưu booking');
@@ -324,10 +404,10 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
           roomId: form.roomId,
           kind: form.kind,
           checkIn: form.checkIn,
-          checkOut: form.checkOut,
+          checkOut: stayCheckOut(form),
         };
         await save.mutateAsync({ data });
-        toast.success(isBlock ? 'Đã khóa phòng' : 'Đã tạo booking');
+        toast.success(isBlock ? 'Đã khóa phòng' : isHourly ? 'Đã tạo lượt thuê giờ' : 'Đã tạo booking');
       }
       onClose();
     } catch (err) {
@@ -386,7 +466,8 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
     }
   }
 
-  const title = booking?.kind === 'monthly' ? 'Hợp đồng thuê tháng' : isBlock ? 'Khóa phòng' : isEdit ? 'Chi tiết booking' : 'Tạo booking';
+  const title = booking?.kind === 'monthly' ? 'Hợp đồng thuê tháng' : isBlock ? 'Khóa phòng'
+    : isEdit ? (isHourly ? 'Chi tiết lượt thuê giờ' : 'Chi tiết booking') : 'Tạo booking';
   const canAct = isEdit && !readOnly && booking && !unavailable;
   const close = () => {
     if (!busy && !submitting.current) onClose();
@@ -413,8 +494,10 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
     : rooms.error || detail.error ? 'Không đồng bộ được dữ liệu. Hãy thử lại trước khi lưu.'
     : !isEdit && rooms.data && !picker.available.length ? (isBlock
       ? 'Chưa có phòng đang hoạt động trong các tòa bạn được vận hành.'
+      : isHourly ? 'Chưa có phòng nhận thuê giờ trong các tòa bạn được vận hành. Bật Thuê giờ trong Sửa thông tin tòa.'
       : 'Chưa có phòng nhận thuê ngày trong các tòa bạn được vận hành.')
-    : monthlyOnly ? 'Phòng này chỉ nhận thuê tháng. Chọn phòng khác, khóa phòng hoặc tạo hợp đồng thuê tháng.'
+    : monthlyOnly ? (isHourly ? 'Phòng này không nhận thuê giờ. Chọn phòng khác hoặc chuyển sang Theo đêm.'
+      : 'Phòng này chỉ nhận thuê tháng. Chọn phòng khác, khóa phòng hoặc tạo hợp đồng thuê tháng.')
     : roomUnavailable ? 'Phòng không còn trong danh sách. Vui lòng kiểm tra lại.'
     : formError;
 
@@ -521,6 +604,31 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
               ))}
             </ToggleGroup>
           )}
+          {!isEdit && !isBlock && (hourlyAvailable || form.hourly) && (
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              disabled={busy || !!uncertain}
+              value={form.hourly ? 'hourly' : 'nightly'}
+              onValueChange={(v) => {
+                if (!v) return;
+                comboDefaulted.current = false;
+                setForm((f) => ({
+                  ...f, hourly: v === 'hourly', combo: '', extraHours: '0', endTime: '', totalAmount: '',
+                  channelId: v === 'hourly' && directChannel && channels.find((c) => c.id === f.channelId)?.isOta ? directChannel.id : f.channelId,
+                }));
+              }}
+              aria-label="Thuê theo đêm hay theo giờ"
+              className="w-full md:w-auto"
+            >
+              <ToggleGroupItem value="nightly" className="flex-1 md:flex-none md:px-4 data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary">
+                Theo đêm
+              </ToggleGroupItem>
+              <ToggleGroupItem value="hourly" className="flex-1 md:flex-none md:px-4 data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary">
+                Theo giờ
+              </ToggleGroupItem>
+            </ToggleGroup>
+          )}
 
           {booking?.kind === 'monthly' && deleted && (
             <div className="space-y-1 text-sm">
@@ -531,6 +639,10 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
           )}
           <fieldset hidden={booking?.kind === 'monthly'} disabled={readOnly || busy || !!uncertain} className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-4">
             <RoomPicker picker={picker} disabled={imported} error={errors.roomId} onChange={(id) => set('roomId', id)} />
+            {isHourly ? (
+              <HourlyFields form={form} combos={combos} combo={combo} minutes={hourlyMinutes} errors={errors}
+                onChange={(next) => setForm(next)} />
+            ) : (<>
             <FormField label="Ngày đến" htmlFor="b-in" error={errors.checkIn} className="max-[360px]:col-span-2">
               <Input
                 id="b-in"
@@ -555,6 +667,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
                 required
               />
             </FormField>
+            </>)}
 
             {!isBlock && (
               <>
@@ -602,8 +715,15 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
                   <Input id="b-ref" value={form.externalRef} onChange={(e) => set('externalRef', e.target.value.toUpperCase())} />
                 </FormField>
 
-                {/* Tiền: nhập tổng hoặc giá mỗi đêm, bên còn lại tự tính. */}
+                {/* Tiền: nhập tổng hoặc giá mỗi đêm, bên còn lại tự tính. Lượt thuê giờ chỉ nhập tổng. */}
                 <div className="col-span-2 min-w-0 space-y-3 rounded-xl border bg-muted/30 p-3">
+                  {isHourly ? (
+                    <FormField label="Tổng tiền" htmlFor="b-total" error={errors.totalAmount}
+                      hint={combo ? `Giá ${combo.name}: ${formatVND(comboPrice(combo, toInt(form.extraHours, 0)))}. Sửa nếu giảm giá hoặc phụ thu khác.`
+                        : 'Số tiền thực nhận cho lượt này'}>
+                      <MoneyInput id="b-total" value={form.totalAmount} onChange={(v) => set('totalAmount', v)} />
+                    </FormField>
+                  ) : <>
                   <ToggleGroup
                     type="single"
                     variant="outline"
@@ -642,6 +762,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
                       <MoneyInput id="b-total" value={form.totalAmount} onChange={(v) => set('totalAmount', v)} />
                     </FormField>
                   )}
+                  </>}
                 </div>
 
                 <h3 className="col-span-2 border-t pt-4 font-semibold">Thông tin khách</h3>
@@ -687,9 +808,11 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
                       onChange={(e) => set('children', e.target.value)}
                     />
                   </FormField>
-                  <FormField label="Giờ đến" htmlFor="b-arrival" className="max-sm:col-span-2" error={errors.arrivalTime}>
-                    <Input id="b-arrival" type="time" value={form.arrivalTime} onChange={(e) => set('arrivalTime', e.target.value)} />
-                  </FormField>
+                  {!isHourly && (
+                    <FormField label="Giờ đến" htmlFor="b-arrival" className="max-sm:col-span-2" error={errors.arrivalTime}>
+                      <Input id="b-arrival" type="time" value={form.arrivalTime} onChange={(e) => set('arrivalTime', e.target.value)} />
+                    </FormField>
+                  )}
                 </div>
                 <FormField label="Email" htmlFor="b-email" error={errors.guestEmail} className="col-span-2">
                   <Input id="b-email" type="email" value={form.guestEmail} onChange={(e) => set('guestEmail', e.target.value)} />
@@ -697,7 +820,7 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
               </>
             )}
             {!isBlock && !readOnly && <ResidentFields residents={form.residents} names={[form.guestName]}
-              checkOut={form.checkOut}
+              checkOut={stayCheckOut(form)}
               propertyId={roomProperty?.id ?? picker.inactive?.propertyId}
               onChange={(value) => set('residents', value)} />}
             <FormField label="Ghi chú" htmlFor="b-notes" error={errors.notes} className="col-span-2">
@@ -742,6 +865,9 @@ function BookingEditor({ onClose, bookingId, defaults }: BookingDialogProps) {
 
 
 const FIELD_LABELS: Record<string, string> = {
+  startsAt: 'Giờ nhận',
+  endsAt: 'Giờ trả',
+  comboName: 'Combo',
   roomId: 'Phòng',
   checkIn: 'Ngày đến',
   checkOut: 'Ngày đi',
@@ -768,6 +894,7 @@ function formatValue(field: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return '—';
   if (field === 'rateMode') return v === 'per_night' ? 'theo đêm' : 'tổng tiền';
   if (typeof v === 'number' && /Amount|Rate/.test(field)) return formatVND(v);
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(v)) return `${v.slice(11, 16)} ${formatShortDate(v.slice(0, 10))}`;
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) return formatDateTime(v);
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return formatDate(v);
   return String(v);
@@ -810,3 +937,54 @@ function BookingHistory({ history }: { history: ReturnType<typeof useBookingHist
     </ol>
   );
 }
+
+/** Ngày, combo, giờ nhận, giờ trả và giờ thêm của lượt thuê giờ. */
+function HourlyFields({ form, combos, combo, minutes, errors, onChange }: {
+  form: FormState;
+  combos: HourlyCombo[];
+  combo: HourlyCombo | undefined;
+  minutes: number;
+  errors: Record<string, string>;
+  onChange: (form: FormState) => void;
+}) {
+  const nextDay = !!form.endTime && form.endTime <= form.startTime;
+  const outside = combo && form.startTime && !comboStartAllowed(combo, form.startTime);
+  return (
+    <>
+      <FormField label="Ngày nhận" htmlFor="b-day" error={errors.checkIn} className="max-[360px]:col-span-2">
+        <Input id="b-day" type="date" required value={form.checkIn}
+          onChange={(e) => onChange(withCombo({ ...form, checkIn: e.target.value }, combo, true))} />
+      </FormField>
+      <FormField label="Combo" className="max-[360px]:col-span-2"
+        hint={outside ? `Combo này nhận từ ${combo.startFrom} đến ${combo.startTo}` : undefined}>
+        <AppSelect className="w-full" value={form.combo || CUSTOM} aria-label="Combo"
+          onValueChange={(value) => {
+            const picked = combos.find((c) => c.name === value);
+            onChange(picked ? withCombo({ ...form, combo: picked.name, extraHours: '0' }, picked) : { ...form, combo: '', extraHours: '0' });
+          }}
+          options={[
+            ...combos.map((c) => ({ value: c.name, label: `${c.name} · ${formatVND(c.price)}` })),
+            ...(form.combo && !combos.some((c) => c.name === form.combo) ? [{ value: form.combo, label: `${form.combo} (đã đổi)`, disabled: true }] : []),
+            { value: CUSTOM, label: 'Tự chọn giờ' },
+          ]} />
+      </FormField>
+      <FormField label="Giờ nhận" htmlFor="b-start" error={errors['hourly.start']} className="max-[360px]:col-span-2">
+        <Input id="b-start" type="time" required value={form.startTime}
+          onChange={(e) => onChange(withCombo({ ...form, startTime: e.target.value }, combo, true))} />
+      </FormField>
+      <FormField label="Giờ trả" htmlFor="b-end" error={errors['hourly.end']} className="max-[360px]:col-span-2"
+        hint={minutes > 0 ? `${nextDay ? `Hôm sau ${formatShortDate(addDays(form.checkIn, 1))} · ` : ''}${durationText(minutes)}` : undefined}>
+        <Input id="b-end" type="time" required value={form.endTime} onChange={(e) => onChange({ ...form, endTime: e.target.value })} />
+      </FormField>
+      {combo?.extraHourPrice != null && (
+        <FormField label="Giờ thêm" htmlFor="b-extra" className="col-span-2"
+          hint={`Phụ thu ${formatVND(combo.extraHourPrice)} mỗi giờ, tự cộng vào giờ trả và tổng tiền`}>
+          <Input id="b-extra" type="number" inputMode="numeric" min={0} max={23} className="w-28" value={form.extraHours}
+            onChange={(e) => onChange(withCombo({ ...form, extraHours: e.target.value }, combo))} />
+        </FormField>
+      )}
+    </>
+  );
+}
+
+const CUSTOM = '__custom__';

@@ -31,7 +31,9 @@ export interface AuditEntry {
 }
 
 /** Các trường không đưa vào nhật ký (kỹ thuật hoặc tự đổi theo trường khác). */
-const IGNORED_FIELDS = new Set(['updatedAt', 'createdAt', 'version', 'updatedById']);
+const IGNORED_FIELDS = new Set(['updatedAt', 'createdAt', 'version', 'updatedById', 'blockedUntil']);
+/** Giờ chiếm phòng của booking theo đêm do trigger tính từ ngày: chỉ ghi nhật ký với lượt thuê giờ. */
+const DERIVED_TIMES = new Set(['startsAt', 'endsAt']);
 
 /** So sánh hai bản ghi, trả về các trường đã đổi: { field: [cũ, mới] }. null nếu không đổi gì. */
 export function diffRecords(
@@ -41,6 +43,7 @@ export function diffRecords(
   const changes: AuditChanges = {};
   for (const key of Object.keys(after)) {
     if (IGNORED_FIELDS.has(key) || !(key in before)) continue;
+    if (DERIVED_TIMES.has(key) && after.hourly !== true) continue;
     const a = normalize(before[key]);
     const b = normalize(after[key]);
     if (stableJson(a) !== stableJson(b)) {

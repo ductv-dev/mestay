@@ -98,3 +98,5 @@ Tạo file trong `pages/`, thêm `<Route>` trong `main.tsx`, thêm mục menu tr
 - **Thay đổi dữ liệu nghiệp vụ mà không ghi nhật ký**: booking, phòng, tòa, nhân viên, kênh đều phải gọi `AuditService.log(tx, user, …)` trong cùng transaction.
 - **Quên lọc `deleted_at`**: truy vấn booking tự viết phải dùng `occupying()` (còn chiếm phòng) hoặc `isNull(bookings.deletedAt)`. `BookingsService.query` đã tự ẩn booking đã xóa.
 - **Ghi dữ liệu chỉ kiểm tra quyền đọc**: thao tác ghi phải gọi `assertRoom/assertProperty(…, 'write')` để chặn người chỉ được xem tòa.
+- **Coi `check_out - check_in` là số đêm của mọi booking**: lượt thuê giờ có `check_out = check_in + 1` nhưng không bán đêm nào. Chỗ tính đêm phòng, doanh thu theo đêm, kín phòng hay khách đi hôm nay phải xét `bookings.hourly`. Kiểm tra phòng trống theo giờ thì so `tsrange(starts_at, blocked_until)` như `bookings_no_overlap_time`, không chỉ so ngày.
+- **Thêm giá trị enum rồi dùng ngay trong cùng migration**: drizzle chạy mọi migration đang chờ trong một transaction, Postgres không cho dùng giá trị vừa `ALTER TYPE … ADD VALUE`. So qua `::text` như `properties_hourly_check` trong `0023_hourly_stays.sql`.

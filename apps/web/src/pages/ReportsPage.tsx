@@ -42,10 +42,12 @@ export function ReportsPage() {
       ) : (
         <div className="space-y-4 sm:space-y-6">
           <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-            <StatCard label="Doanh thu" value={formatVND(data.totalRevenue)} />
+            <StatCard label="Doanh thu" value={formatVND(data.totalRevenue)}
+              hint={data.hourlyCount ? `Gồm ${formatVND(data.hourlyRevenue ?? 0)} từ ${formatNumber(data.hourlyCount)} lượt thuê giờ` : undefined} />
             <StatCard label="Đêm phòng đã bán" value={formatNumber(data.roomNightsSold)} hint={`trên ${formatNumber(data.roomNightsAvailable)} đêm phòng`} />
             <StatCard label="Công suất phòng" value={formatPercent(data.occupancy)} />
-            <StatCard label="Giá TB / đêm (ADR)" value={formatVND(data.adr)} />
+            <StatCard label="Giá TB / đêm (ADR)" value={formatVND(data.adr)}
+              hint={data.hourlyCount ? 'Không tính lượt thuê giờ' : undefined} />
           </div>
 
           <Card className="gap-0 py-0">

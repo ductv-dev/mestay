@@ -1,4 +1,4 @@
-import { lastBillingDay } from '@mestay/shared';
+import { diffDays, lastBillingDay } from '@mestay/shared';
 
 const vnd = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat('vi-VN');
@@ -39,4 +39,17 @@ export function formatDateTime(value: string | null): string {
     timeStyle: 'short',
     timeZone: 'Asia/Ho_Chi_Minh',
   }).format(new Date(value));
+}
+
+/** Giờ của 'YYYY-MM-DDTHH:mm' (giờ địa phương của tòa). */
+export const formatTime = (local: string) => local.slice(11, 16);
+
+/**
+ * Khung giờ của lượt thuê giờ: "14:00–17:00", "21:00–12:00 hôm sau".
+ * `withDate` thêm ngày nhận phía trước: "14:00–17:00 · 24/01".
+ */
+export function formatTimeRange(start: string, end: string, withDate = false): string {
+  const days = diffDays(start.slice(0, 10), end.slice(0, 10));
+  const range = `${formatTime(start)}–${formatTime(end)}${days === 1 ? ' hôm sau' : days > 1 ? ` (${formatShortDate(end.slice(0, 10))})` : ''}`;
+  return withDate ? `${range} · ${formatShortDate(start.slice(0, 10))}` : range;
 }

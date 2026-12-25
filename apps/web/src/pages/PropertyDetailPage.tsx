@@ -15,6 +15,7 @@ import { DeleteRoomDialog } from '@/components/DeleteRoom';
 import { RoomEditDialog } from '@/components/RoomEditDialog';
 import { featureText, PropertyModelFields, type PropertyModel } from '@/components/PropertyModelFields';
 import { LeaseDefaultsDialog } from '@/components/LeaseDefaultsDialog';
+import { comboText, HourlySettingsDialog } from '@/components/HourlySettingsDialog';
 import { feeRateText, waterRateText } from '@/components/LeasePriceFields';
 import { cleanExtraInfo, ExtraInfoEditor } from '@/components/ExtraInfoEditor';
 import { Input } from '@/components/ui/input';
@@ -103,6 +104,7 @@ export function PropertyDetailPage() {
   const canEditRooms = (user.role === 'owner' || user.role === 'manager') && !data?.readOnly;
   const [editing, setEditing] = useState(false);
   const [editingPrices, setEditingPrices] = useState(false);
+  const [editingHourly, setEditingHourly] = useState(false);
   const [bulk, setBulk] = useState(false);
   const [selected, setSelected] = useState<{ room: Room; action: 'edit' | 'delete' } | null>(null);
   const { confirm, element } = useConfirm();
@@ -281,6 +283,27 @@ export function PropertyDetailPage() {
           </Panel>
         )}
 
+        {features.includes('hourly') && (
+          <Panel>
+            <PanelHeader title="Thuê giờ"
+              description="Combo chủ tự đặt và thời gian dọn phòng giữa hai lượt. Thuê giờ dùng các phòng nhận thuê ngày."
+              actions={user.role === 'owner' && !data.readOnly && (
+                <Button variant="outline" disabled={roomBusy} onClick={() => setEditingHourly(true)}>
+                  <Pencil /> Cài combo
+                </Button>
+              )} />
+            <InfoList items={[
+              ['Dọn phòng', `${data.turnoverMinutes ?? 30} phút sau mỗi lượt`],
+              ...(data.hourlyCombos ?? []).map((combo): [string, string] => [combo.name, comboText(combo)]),
+            ]} />
+            {!data.hourlyCombos?.length && (
+              <p className="px-4 pb-3 text-sm text-muted-foreground">
+                Chưa có combo. Lễ tân tự chọn giờ nhận, giờ trả và nhập tiền cho từng lượt.
+              </p>
+            )}
+          </Panel>
+        )}
+
         <Panel>
           <PanelHeader title={`Phòng (${data.rooms.length})`} description={bothRentals
             ? 'Mỗi phòng nhận thuê ngày và thuê tháng trên cùng một lịch. Muốn phòng chỉ nhận một hình thức, chọn Sửa phòng.'
@@ -386,6 +409,7 @@ export function PropertyDetailPage() {
       </div>
       {editing && <PropertyEditDialog property={data} onClose={() => setEditing(false)} onSaved={refresh} />}
       {editingPrices && <LeaseDefaultsDialog property={data} onClose={() => setEditingPrices(false)} onSaved={refresh} />}
+      {editingHourly && <HourlySettingsDialog property={data} onClose={() => setEditingHourly(false)} onSaved={refresh} />}
       {bulk && <BulkRoomsDialog property={data} onClose={() => setBulk(false)} onSaved={refresh} />}
       {selected?.action === 'edit' && <RoomEditDialog room={selected.room} propertyFeatures={features} onClose={() => setSelected(null)} onSaved={refresh} />}
       {selected?.action === 'delete' && <DeleteRoomDialog room={{ ...selected.room, propertyName: data.name }} onClose={() => setSelected(null)} />}

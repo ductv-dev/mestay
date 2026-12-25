@@ -25,6 +25,7 @@ import {
   type SQL,
 } from '@mestay/db';
 import {
+  addDays,
   diffDays,
   todayIso,
   type AuditLogEntry,
@@ -56,6 +57,7 @@ import { DB } from '../db/db.module';
 import { linkDocuments, residentsForUpdate, retireBookingImages, visibleResidents, withoutDocuments } from '../images/links';
 import { ImageCleanup } from '../images/image-cleanup.service';
 import { occupying } from '../common/occupancy';
+import { fromDbLocal, toDbLocal } from '../common/local-time';
 import { hhmm } from '../properties/properties.service';
 
 const MAX_LIST = 1000;
@@ -64,6 +66,7 @@ const STALE_VERSION =
   'Booking vừa được người khác sửa. Vui lòng tải lại để xem thay đổi mới nhất rồi sửa lại.';
 const NOT_FOUND = 'Không tìm thấy booking';
 const USE_LEASE = 'Vui lòng quản lý hợp đồng trong mục Thuê tháng.';
+const HOURLY_OVERLAP = 'Phòng đã có khách hoặc đang dọn phòng trong khung giờ này (trùng lịch)';
 
 const creator = alias(users, 'creator');
 const updater = alias(users, 'updater');
@@ -83,6 +86,10 @@ export const bookingColumns = {
   checkOut: bookings.checkOut,
   arrivalTime: bookings.arrivalTime,
   departureTime: bookings.departureTime,
+  hourly: bookings.hourly,
+  startsAt: bookings.startsAt,
+  endsAt: bookings.endsAt,
+  comboName: bookings.comboName,
   guestName: bookings.guestName,
   guestPhone: bookings.guestPhone,
   guestEmail: bookings.guestEmail,
@@ -107,8 +114,14 @@ type BookingRow = Awaited<ReturnType<BookingsService['query']>>[number];
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
+/** Giờ nhận, giờ trả của lượt thuê giờ (null với booking theo đêm). */
+export function hourlyOf(r: { hourly: boolean; startsAt: string; endsAt: string; comboName: string | null }) {
+  return r.hourly ? { start: fromDbLocal(r.startsAt), end: fromDbLocal(r.endsAt), combo: r.comboName } : null;
+}
+
 export function toBooking(r: BookingRow): Booking {
   return {
+    hourly: hourlyOf(r),
     id: r.id,
     propertyId: r.propertyId,
     propertyName: r.propertyName,
@@ -119,7 +132,8 @@ export function toBooking(r: BookingRow): Booking {
     externalRef: r.externalRef,
     checkIn: r.checkIn,
     checkOut: r.checkOut,
-    nights: diffDays(r.checkIn, r.checkOut),
+    // Lượt thuê giờ không tính đêm.
+    nights: r.hourly ? 0 : diffDays(r.checkIn, r.checkOut),
     arrivalTime: r.arrivalTime ? hhmm(r.arrivalTime) : null,
     departureTime: r.departureTime ? hhmm(r.departureTime) : null,
     guestName: r.guestName,
@@ -152,6 +166,19 @@ interface QueryOptions {
   deleted?: 'exclude' | 'only' | 'include';
   order?: 'checkIn' | 'deletedAt';
   limit?: number;
+}
+
+/** Cột của lượt thuê giờ: giờ nhận/trả theo giờ địa phương, ngày đến = ngày nhận, ngày đi = hôm sau. */
+function hourlyValues(stay: { start: string; end: string; combo: string | null }) {
+  const checkIn = stay.start.slice(0, 10);
+  return {
+    hourly: true,
+    startsAt: toDbLocal(stay.start),
+    endsAt: toDbLocal(stay.end),
+    comboName: stay.combo,
+    checkIn,
+    checkOut: addDays(checkIn, 1),
+  };
 }
 
 /**
@@ -376,11 +403,13 @@ export class BookingsService {
     return { bookingId: row?.bookingId ?? null };
   }
 
-  async create(user: TenantUser, { requestId, ...input }: CreateInput): Promise<BookingDetail> {
+  async create(user: TenantUser, { requestId, hourly, ...input }: CreateInput): Promise<BookingDetail> {
     const room = await this.access.assertRoom(user, input.roomId, 'write');
     if (!room.isActive) throw new BadRequestException('Phòng đang ngừng hoạt động');
     if (input.channelId) await this.channels.assertUsable(user.tenantId, input.channelId);
     const money = resolveMoney(input.rateMode, input.nightlyRate, input.totalAmount, input.checkIn, input.checkOut);
+    // Trigger cũng tính lại ngày từ giờ nhận; ghi sẵn để giá trị trả về và nhật ký khớp ngay.
+    const stay = hourly ? hourlyValues(hourly) : {};
 
     try {
       const id = await this.db.transaction(async (tx) => {
@@ -389,6 +418,7 @@ export class BookingsService {
           .values({
             ...input,
             ...money,
+            ...stay,
             channelId: input.channelId ?? null,
             externalRef: input.channelId ? (input.externalRef ?? null) : null,
             tenantId: user.tenantId,
@@ -411,15 +441,29 @@ export class BookingsService {
       });
       return this.detail(user, id);
     } catch (e) {
-      rethrowPgError(e, { unique: DUPLICATE_REF });
+      rethrowPgError(e, { unique: DUPLICATE_REF, overlap: hourly ? HOURLY_OVERLAP : undefined });
     }
   }
 
   async update(user: TenantUser, id: string, input: UpdateInput): Promise<BookingDetail> {
-    const { version, requestId, ...patch } = input;
+    const { version, requestId, hourly, ...patch } = input;
     const current = await this.loadForWrite(user, id);
     if (current.kind === 'monthly') throw new BadRequestException(USE_LEASE);
     if (current.kind === 'block' && patch.residents?.length) throw new BadRequestException('Lịch khóa không có người lưu trú');
+    if (hourly && !current.hourly) {
+      throw new BadRequestException('Booking theo đêm không đổi được thành thuê giờ. Hãy xóa và tạo lượt thuê giờ mới.');
+    }
+    if (hourly === null && current.hourly) {
+      throw new BadRequestException('Lượt thuê giờ không đổi được thành theo đêm. Hãy xóa và tạo booking mới.');
+    }
+    // Ngày của lượt thuê giờ luôn tính từ giờ nhận: bỏ ngày client gửi kèm.
+    const stay = current.hourly ? hourlyValues(hourly ?? {
+      start: fromDbLocal(current.startsAt), end: fromDbLocal(current.endsAt), combo: current.comboName,
+    }) : null;
+    if (stay) {
+      patch.checkIn = stay.checkIn;
+      patch.checkOut = stay.checkOut;
+    }
 
     const checkIn = patch.checkIn ?? current.checkIn;
     const checkOut = patch.checkOut ?? current.checkOut;
@@ -454,6 +498,7 @@ export class BookingsService {
     }
 
     const rateMode = patch.rateMode ?? current.rateMode;
+    if (current.hourly && rateMode !== 'total') throw new BadRequestException('Lượt thuê giờ nhập theo tổng tiền');
     const money = resolveMoney(
       rateMode,
       patch.nightlyRate === undefined ? current.nightlyRate : patch.nightlyRate,
@@ -473,6 +518,7 @@ export class BookingsService {
           .set({
             ...patch,
             ...money,
+            ...(hourly ? stay : {}),
             channelId,
             externalRef: channelId ? patch.externalRef : null,
             propertyId,
@@ -493,7 +539,8 @@ export class BookingsService {
         removed = await linkDocuments(tx, user, after, current);
         const changes = diffRecords(current, after);
         if (!changes && !requestId) return;
-        if (changes && (changes.roomId || changes.checkIn || changes.checkOut || changes.channelId)) {
+        if (changes && (changes.roomId || changes.checkIn || changes.checkOut || changes.channelId
+          || changes.startsAt || changes.endsAt)) {
           await this.rebuildClosures(tx, after);
         }
         await this.audit.log(tx, user, {
@@ -507,7 +554,7 @@ export class BookingsService {
         });
       });
     } catch (e) {
-      rethrowPgError(e, { unique: DUPLICATE_REF });
+      rethrowPgError(e, { unique: DUPLICATE_REF, overlap: current.hourly ? HOURLY_OVERLAP : undefined });
     }
     if (removed) void this.cleanup.run();
     return this.detail(user, id);
@@ -583,7 +630,9 @@ export class BookingsService {
       if (removed) void this.cleanup.run();
     } catch (e) {
       rethrowPgError(e, {
-        overlap: 'Không khôi phục được: phòng đã có booking khác trong khoảng ngày này',
+        overlap: current.hourly
+          ? 'Không khôi phục được: phòng đã có khách hoặc đang dọn phòng trong khung giờ này'
+          : 'Không khôi phục được: phòng đã có booking khác trong khoảng ngày này',
         unique: 'Không khôi phục được: mã đặt phòng này đã được nhập lại ở booking khác',
       });
     }

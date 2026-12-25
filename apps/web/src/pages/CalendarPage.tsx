@@ -1,11 +1,12 @@
-import { addDays, diffDays, isValidIsoDate, type CalendarBooking } from '@mestay/shared';
+import { addDays, diffDays, isValidIsoDate, nowLocal, type CalendarBooking } from '@mestay/shared';
 import {
-  CalendarClock, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, CircleAlert, ClockAlert, LockKeyhole, Plus, SearchCheck, Wallet,
+  CalendarClock, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, CircleAlert, Clock, ClockAlert, LockKeyhole, Plus, SearchCheck, Wallet,
 } from 'lucide-react';
 import { Link } from 'react-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { BookingDialog, type BookingDefaults } from '@/components/BookingDialog';
 import { LeaseEditor } from '@/components/LeaseForms';
+import { HourTimeline } from '@/components/HourTimeline';
 import { AppDialog } from '@/components/common/app-dialog';
 import { ChannelIcon } from '@/components/common/channel-icon';
 import { EmptyState, ErrorBlock, LoadingBlock } from '@/components/common/page';
@@ -16,11 +17,11 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { AppSelect } from '@/components/common/app-select';
 import { bookingPhase, calendarRange, dailyOccupancy, leaseNotice, type LeaseNotice } from '@/lib/calendar';
-import { formatDate, formatPercent, formatShortDate, isWeekend, weekday } from '@/lib/format';
+import { formatDate, formatPercent, formatShortDate, formatTimeRange, isWeekend, weekday } from '@/lib/format';
 import { PropertySelect } from '@/components/common/property-select';
 import { usePropertyFilter } from '@/lib/property-filter';
 import { useCalendar, useProperties } from '@/lib/queries';
-import { rentalsOf } from '@/lib/rental';
+import { featuresOf, rentalsOf, roomRentals } from '@/lib/rental';
 import { useTodayIso } from '@/lib/sync';
 import { useIsMobile } from '@/lib/use-mobile';
 import { cn } from '@/lib/utils';
@@ -31,9 +32,11 @@ export function CalendarPage() {
   const [selectedFrom, setFrom] = useState('');
   const from = selectedFrom || today;
   const [days, setDays] = useState(isMobile ? 14 : 21);
+  /** day: phòng × ngày; hour: một ngày theo giờ cho các tòa bật thuê giờ. */
+  const [view, setView] = useState<'day' | 'hour'>('day');
   // Lịch chỉ có tòa đang hoạt động: tòa tạm dừng đang chọn ở trang khác thì xem tất cả.
   const [propertyId, setPropertyId] = usePropertyFilter({ activeOnly: true });
-  const { dates, queryFrom, to } = useMemo(() => calendarRange(from, days), [from, days]);
+  const { dates, queryFrom, to } = useMemo(() => calendarRange(from, view === 'hour' ? 1 : days), [from, days, view]);
   const sync = useCalendar(queryFrom, to, propertyId || undefined);
   const { data, isLoading, error } = sync;
   const { data: properties = [] } = useProperties();
@@ -42,8 +45,10 @@ export function CalendarPage() {
   const [choice, setChoice] = useState<{
     checkIn: string; propertyId?: string; roomId?: string; roomName?: string;
     /** Hình thức thuê được của phòng đã chọn, hoặc của các phòng đang xem khi chưa chọn phòng. */
-    rentals: { daily: boolean; monthly: boolean };
+    rentals: { daily: boolean; monthly: boolean; hourly: boolean };
   } | null>(null);
+  const hourlyProperties = useMemo(() => data?.properties.filter((property) => property.hourly) ?? [], [data]);
+  const hourView = view === 'hour' && hourlyProperties.length > 0;
 
   // Khi đủ rộng, chia đều phần trống cho các cột ngày. Màn hình hẹp vẫn cuộn ngang.
   const viewport = useRef<HTMLDivElement | null>(null);
@@ -70,6 +75,16 @@ export function CalendarPage() {
     }
     return map;
   }, [data]);
+  // Lượt thuê giờ gom theo phòng và ngày nhận, hiện thành một nhãn trong ô ngày.
+  const hourlyByCell = useMemo(() => {
+    const map = new Map<string, CalendarBooking[]>();
+    for (const b of data?.bookings ?? []) {
+      if (!b.hourly) continue;
+      const key = `${b.roomId}|${b.checkIn}`;
+      map.set(key, [...(map.get(key) ?? []), b]);
+    }
+    return map;
+  }, [data]);
 
   const occupancy = useMemo(() => {
     const roomIds = data?.properties.flatMap((property) => property.rooms.map((room) => room.id)) ?? [];
@@ -85,7 +100,8 @@ export function CalendarPage() {
     return result;
   }, [data, today, from]);
 
-  const step = isMobile ? 3 : 7;
+  const step = hourView ? 1 : isMobile ? 3 : 7;
+  const now = nowLocal();
 
   function changeStart(date: string) {
     if (date && !isValidIsoDate(date)) return;
@@ -106,7 +122,7 @@ export function CalendarPage() {
           className="max-md:size-11"
           onClick={() => setChoice({
             checkIn: from, propertyId,
-            rentals: rentalsOf(data?.properties.filter((p) => !p.readOnly).flatMap((p) => p.rooms.map((r) => r.rentalMode)) ?? []),
+            rentals: rentalsOf(roomRentals(data?.properties.filter((p) => !p.readOnly) ?? [])),
           })}
           disabled={isLoading || !data?.properties.some((property) => !property.readOnly && property.rooms.length)}
           aria-label="Tạo booking"
@@ -147,14 +163,28 @@ export function CalendarPage() {
           onChange={setPropertyId}
           properties={properties.filter((property) => property.isActive)}
         />
-        <AppSelect
-          className="shrink-0"
-          triggerClassName="h-11 bg-card"
-          value={String(days)}
-          onValueChange={(value) => setDays(Number(value))}
-          aria-label="Số ngày"
-          options={[7, 14, 21, 31].map((n) => ({ value: String(n), label: `${n} ngày` }))}
-        />
+        {!hourView && (
+          <AppSelect
+            className="shrink-0"
+            triggerClassName="h-11 bg-card"
+            value={String(days)}
+            onValueChange={(value) => setDays(Number(value))}
+            aria-label="Số ngày"
+            options={[7, 14, 21, 31].map((n) => ({ value: String(n), label: `${n} ngày` }))}
+          />
+        )}
+        {(hourlyProperties.length > 0 || view === 'hour') && (
+          <ButtonGroup aria-label="Kiểu xem lịch" className="shrink-0 [&>button]:max-md:size-11">
+            <Button variant={hourView ? 'outline' : 'default'} size={isMobile ? 'icon-lg' : 'lg'} onClick={() => setView('day')}
+              aria-pressed={!hourView} aria-label="Ngày" title="Xem theo ngày">
+              <CalendarDays /> {!isMobile && 'Ngày'}
+            </Button>
+            <Button variant={hourView ? 'default' : 'outline'} size={isMobile ? 'icon-lg' : 'lg'} onClick={() => setView('hour')}
+              aria-pressed={hourView} disabled={!hourlyProperties.length} aria-label="Giờ" title="Xem theo giờ">
+              <Clock /> {!isMobile && 'Giờ'}
+            </Button>
+          </ButtonGroup>
+        )}
       </div>
 
       {!error && notices.size > 0 && (
@@ -175,6 +205,19 @@ export function CalendarPage() {
       ) : data.properties.length === 0 ? (
         <Card>
           <EmptyState title="Chưa có phòng nào" description="Vào mục Tòa & phòng để thêm tòa và phòng." />
+        </Card>
+      ) : hourView ? (
+        <Card className="min-h-0 flex-1 gap-0 py-0">
+          <HourTimeline
+            date={from}
+            now={now}
+            properties={hourlyProperties}
+            bookings={data.bookings}
+            onOpen={(bookingId) => setDialog({ bookingId })}
+            onCreate={(room, startTime) => setDialog({
+              defaults: { propertyId: room.propertyId, roomId: room.roomId, checkIn: from, hourly: true, startTime },
+            })}
+          />
         </Card>
       ) : (
         <Card className="min-h-0 flex-1 gap-0 py-0">
@@ -233,7 +276,8 @@ export function CalendarPage() {
                           title={`Tạo booking phòng ${room.name} ngày ${formatShortDate(d)}`}
                           disabled={property.readOnly}
                           onClick={() => setChoice({
-                            roomId: room.id, roomName: property.name + ' · ' + room.name, checkIn: d, rentals: rentalsOf([room.rentalMode]),
+                            roomId: room.id, roomName: property.name + ' · ' + room.name, checkIn: d,
+                            rentals: rentalsOf([{ mode: room.rentalMode, features: featuresOf(property) }]),
                           })}
                           className={cn(
                             'shrink-0 border-r border-border/60 hover:bg-primary/10 disabled:hover:bg-transparent',
@@ -242,7 +286,18 @@ export function CalendarPage() {
                           style={{ width: cell }}
                         />
                       ))}
-                      {(byRoom.get(room.id) ?? []).map((b) => (
+                      {dates.map((d, index) => {
+                        const cellStays = hourlyByCell.get(`${room.id}|${d}`);
+                        return cellStays && (
+                          <HourlyChip key={`h-${d}`} stays={cellStays} index={index} cell={cell} offset={roomCol} now={now}
+                            nights={byRoom.get(room.id) ?? []} date={d}
+                            onClick={() => {
+                              if (cellStays.length === 1) setDialog({ bookingId: cellStays[0]!.id });
+                              else { setView('hour'); changeStart(d); }
+                            }} />
+                        );
+                      })}
+                      {(byRoom.get(room.id) ?? []).filter((b) => !b.hourly).map((b) => (
                         <BookingBar
                           key={b.id}
                           booking={b}
@@ -284,11 +339,18 @@ export function CalendarPage() {
           description={[choice.roomName, formatDate(choice.checkIn)].filter(Boolean).join(' · ')}>
           <div className="grid grid-cols-2 gap-3">
             {choice.rentals.daily && (
-              <Button size="lg" className={cn(!choice.rentals.monthly && 'col-span-2')}
+              <Button size="lg" className={cn(!choice.rentals.monthly && !choice.rentals.hourly && 'col-span-2')}
                 onClick={() => { setDialog({ defaults: stayOf(choice) }); setChoice(null); }}>Thuê ngày</Button>
             )}
+            {choice.rentals.hourly && (
+              <Button size="lg" variant="outline" className={cn(!choice.rentals.daily && 'col-span-2')}
+                onClick={() => { setDialog({ defaults: { ...stayOf(choice), hourly: true } }); setChoice(null); }}>
+                <Clock /> Thuê giờ
+              </Button>
+            )}
             {choice.rentals.monthly && (
-              <Button size="lg" variant={choice.rentals.daily ? 'outline' : 'default'} className={cn(!choice.rentals.daily && 'col-span-2')}
+              <Button size="lg" variant={choice.rentals.daily ? 'outline' : 'default'}
+                className={cn((!choice.rentals.daily || choice.rentals.hourly) && 'col-span-2')}
                 onClick={() => { setLease(stayOf(choice)); setChoice(null); }}>Thuê tháng</Button>
             )}
             <Button variant="ghost" className="col-span-2" onClick={() => {
@@ -429,6 +491,43 @@ function BookingBar({
           </span>
         )}
       </span>
+    </button>
+  );
+}
+
+/**
+ * Lượt thuê giờ của một phòng trong một ngày: một nhãn trong ô ngày, nằm vào nửa ô còn trống
+ * (nửa trái là khách đêm trước trả phòng, nửa phải là khách đêm đó nhận phòng).
+ */
+function HourlyChip({ stays, nights, date, index, cell, offset, now, onClick }: {
+  stays: CalendarBooking[];
+  nights: CalendarBooking[];
+  date: string;
+  index: number;
+  cell: number;
+  offset: number;
+  now: string;
+  onClick: () => void;
+}) {
+  const daily = nights.filter((b) => !b.hourly);
+  const leftBusy = daily.some((b) => b.checkOut === date);
+  const rightBusy = daily.some((b) => b.checkIn === date);
+  const sorted = [...stays].sort((a, b) => (a.startsAt ?? '').localeCompare(b.startsAt ?? ''));
+  const first = sorted[0]!;
+  const past = sorted.every((b) => (b.endsAt ?? '') <= now);
+  const both = leftBusy && rightBusy;
+  const left = offset + index * cell + (leftBusy && !both ? cell / 2 : 0) + (both ? cell / 2 - 14 : 3);
+  const width = both ? 28 : (leftBusy || rightBusy ? cell / 2 : cell) - 6;
+  const times = sorted.map((b) => (b.hourly ? formatTimeRange(b.hourly.start, b.hourly.end) : '')).filter(Boolean);
+  const description = `${stays.length} lượt thuê giờ ${formatShortDate(date)}: ${times.join(', ')}`;
+  return (
+    <button type="button" onClick={onClick} title={description} aria-label={description}
+      className={cn('absolute z-[6] flex items-center justify-center gap-0.5 overflow-clip rounded-md text-[11px] font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-primary',
+        both ? 'top-0.5 h-5' : 'top-1.5 bottom-1.5',
+        past ? 'bg-muted text-foreground/60 ring-1 ring-inset ring-border' : 'bg-violet-100 text-violet-900 ring-1 ring-inset ring-violet-300')}
+      style={{ left, width }}>
+      <Clock className="size-3 shrink-0" aria-hidden />
+      {stays.length > 1 ? stays.length : width >= 44 && first.hourly ? first.hourly.start.slice(11, 16) : null}
     </button>
   );
 }

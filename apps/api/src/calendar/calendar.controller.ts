@@ -3,11 +3,9 @@ import {
   asc,
   bookings,
   eq,
-  gt,
   isNotNull,
   isNull,
   leasePeriods,
-  lt,
   lte,
   properties,
   rooms,
@@ -29,7 +27,8 @@ import {
   type DateRangeQuery,
 } from '@mestay/shared';
 import { Controller, Get, Inject, Query } from '@nestjs/common';
-import { occupying } from '../bookings/bookings.service';
+import { hourlyOf, occupying } from '../bookings/bookings.service';
+import { fromDbLocal } from '../common/local-time';
 import { channelRefColumns, toChannelRef } from '../channels/channels.service';
 import { AccessService } from '../common/access.service';
 import { TenantUserParam } from '../common/decorators';
@@ -38,6 +37,7 @@ import { ZodPipe } from '../common/zod.pipe';
 import { DB } from '../db/db.module';
 import { groupAvailability } from './availability';
 import { periodDueDate, unsettledPeriod } from '../leases/lease-period.sql';
+import { hhmm } from '../properties/properties.service';
 
 /** Dữ liệu cho màn hình lịch tổng (phòng × ngày). */
 @Controller('calendar')
@@ -55,8 +55,9 @@ export class CalendarController {
   }
 
   /**
-   * Phòng trống trong cả khoảng [checkIn, checkOut): không có booking, hợp đồng thuê tháng
-   * hay khóa phòng chưa xóa nào giao với khoảng này. Chỉ xét phòng và tòa đang hoạt động.
+   * Phòng trống cho khách theo đêm trong cả khoảng [checkIn, checkOut): không có booking, lượt thuê giờ,
+   * hợp đồng thuê tháng hay khóa phòng chưa xóa nào chiếm phòng từ giờ nhận ngày đến tới giờ trả ngày đi
+   * (cộng thời gian dọn, như trigger tính cho booking mới). Chỉ xét phòng và tòa đang hoạt động.
    */
   @Get('availability')
   async availability(
@@ -64,15 +65,18 @@ export class CalendarController {
     @Query(new ZodPipe(availabilityQuerySchema)) q: AvailabilityQuery,
   ): Promise<AvailabilityResponse> {
     const { scope, readOnly } = await this.access.propertyAccess(user, q.propertyId);
-    const busy = this.db
-      .select({ roomId: bookings.roomId })
-      .from(bookings)
-      .where(and(
-        eq(bookings.tenantId, user.tenantId),
-        occupying(),
-        lt(bookings.checkIn, q.checkOut),
-        gt(bookings.checkOut, q.checkIn),
-      ));
+    // Viết tên bảng tường minh: drizzle bỏ tiền tố bảng trong subquery.
+    const checkOut = sql`least("properties"."check_out_time", "properties"."check_in_time")`;
+    const busy = sql`exists (
+      select 1 from ${bookings} b
+      where b.tenant_id = ${user.tenantId} and b.room_id = "rooms"."id" and b.deleted_at is null
+        and b.check_in <= ${q.checkOut}::date and b.check_out >= ${q.checkIn}::date - 1
+        and tsrange(b.starts_at, b.blocked_until, '[)') && tsrange(
+          ${q.checkIn}::date + "properties"."check_in_time",
+          ${q.checkOut}::date + ${checkOut} + make_interval(mins => least("properties"."turnover_minutes"::int,
+            (extract(epoch from "properties"."check_in_time" - ${checkOut}) / 60)::int)),
+          '[)')
+    )`;
     const rows = await this.db
       .select({
         propertyId: properties.id,
@@ -84,7 +88,7 @@ export class CalendarController {
         basePrice: rooms.basePrice,
         rentalMode: rooms.rentalMode,
         features: properties.features,
-        free: sql<boolean>`${rooms.id} not in (${busy})`,
+        free: sql<boolean>`not ${busy}`,
       })
       .from(rooms)
       .innerJoin(properties, eq(properties.id, rooms.propertyId))
@@ -115,6 +119,10 @@ export class CalendarController {
         floor: rooms.floor,
         rentalMode: rooms.rentalMode,
         features: properties.features,
+        checkInTime: properties.checkInTime,
+        checkOutTime: properties.checkOutTime,
+        turnoverMinutes: properties.turnoverMinutes,
+        hourlyCombos: properties.hourlyCombos,
       })
       .from(rooms)
       .innerJoin(properties, eq(properties.id, rooms.propertyId))
@@ -133,7 +141,13 @@ export class CalendarController {
     for (const r of roomRows) {
       let p = propertyMap.get(r.propertyId);
       if (!p) {
-        p = { id: r.propertyId, name: r.propertyName, readOnly: readOnly.has(r.propertyId), rooms: [] };
+        p = {
+          id: r.propertyId, name: r.propertyName, readOnly: readOnly.has(r.propertyId), rooms: [], features: r.features,
+          hourly: r.features.includes('hourly') ? {
+            combos: r.hourlyCombos, turnoverMinutes: r.turnoverMinutes,
+            checkInTime: hhmm(r.checkInTime), checkOutTime: hhmm(r.checkOutTime),
+          } : null,
+        };
         propertyMap.set(r.propertyId, p);
       }
       p.rooms.push({ id: r.roomId, name: r.roomName, floor: r.floor, rentalMode: effectiveRentalMode(r.features, r.rentalMode) });
@@ -183,6 +197,11 @@ export class CalendarController {
         channel: channelRefColumns,
         checkIn: bookings.checkIn,
         checkOut: bookings.checkOut,
+        hourly: bookings.hourly,
+        startsAt: bookings.startsAt,
+        endsAt: bookings.endsAt,
+        blockedUntil: bookings.blockedUntil,
+        comboName: bookings.comboName,
         guestName: bookings.guestName,
         hasConflict: sql<boolean>`${bookings.id} in (${conflicted})`,
         pendingClosures,
@@ -207,7 +226,14 @@ export class CalendarController {
       from: q.from,
       to: q.to,
       properties: roomOptions,
-      bookings: bookingRows.map((b) => ({ ...b, channel: toChannelRef(b.channel) })),
+      bookings: bookingRows.map(({ comboName: _, ...b }) => ({
+        ...b,
+        channel: toChannelRef(b.channel),
+        startsAt: fromDbLocal(b.startsAt),
+        endsAt: fromDbLocal(b.endsAt),
+        blockedUntil: fromDbLocal(b.blockedUntil),
+        hourly: hourlyOf({ ...b, comboName: _ }),
+      })),
     };
   }
 }

@@ -1,4 +1,4 @@
-import type { CheckoutExtras, CheckoutFees, LeaseDefaults, LeaseInput, LeasePrices, LeaseRefund, PaymentLineInput, PaymentOptionInput, Resident, RoomDeleteInput } from './schemas';
+import type { CheckoutExtras, CheckoutFees, HourlyCombo, LeaseDefaults, LeaseInput, LeasePrices, LeaseRefund, PaymentLineInput, PaymentOptionInput, Resident, RoomDeleteInput } from './schemas';
 import type {
   AuditAction,
   BookingKind,
@@ -94,6 +94,10 @@ export interface PropertySummary {
   readOnly: boolean;
   /** Đơn giá thuê tháng mặc định (điện, nước, dịch vụ, khoản phí khác). API cũ không trả trường này. */
   leaseDefaults?: LeaseDefaults | null;
+  /** Thời gian dọn phòng sau mỗi lượt (phút). API cũ không trả trường này. */
+  turnoverMinutes?: number;
+  /** Combo thuê giờ của tòa. API cũ không trả trường này. */
+  hourlyCombos?: HourlyCombo[];
 }
 
 export interface Room {
@@ -180,7 +184,17 @@ export interface BookingClosure {
   reopenedAt: string | null;
 }
 
+/** Giờ nhận, giờ trả của lượt thuê giờ: giờ địa phương 'YYYY-MM-DDTHH:mm'. */
+export interface BookingHourly {
+  start: string;
+  end: string;
+  /** Tên combo lúc đặt; null = tự chọn giờ. */
+  combo: string | null;
+}
+
 export interface Booking {
+  /** Chỉ có ở lượt thuê giờ. API cũ không trả trường này (coi như theo đêm). */
+  hourly?: BookingHourly | null;
   id: string;
   propertyId: string;
   propertyName: string;
@@ -246,11 +260,23 @@ export interface CalendarRoom {
   floor: number | null;
 }
 
+/** Cài đặt thuê giờ của tòa, chỉ có khi tòa bật thuê giờ. */
+export interface HourlySettings {
+  combos: HourlyCombo[];
+  turnoverMinutes: number;
+  checkInTime: string;
+  checkOutTime: string;
+}
+
 export interface CalendarProperty {
   id: string;
   name: string;
   readOnly: boolean;
   rooms: CalendarRoom[];
+  /** Tính năng của tòa. API cũ không trả trường này. */
+  features?: PropertyFeature[];
+  /** null khi tòa không bật thuê giờ. API cũ không trả trường này. */
+  hourly?: HourlySettings | null;
 }
 
 export interface CalendarBooking {
@@ -266,6 +292,11 @@ export interface CalendarBooking {
   pendingClosures: number;
   /** Kỳ thuê tháng sớm nhất cần lập hóa đơn, xác nhận hoặc thu thêm. */
   leaseReminder: { date: string; stage: 'billing' | 'confirmation' | 'payment' } | null;
+  /** Giờ địa phương 'YYYY-MM-DDTHH:mm' lượt bắt đầu chiếm phòng, trả phòng và dọn xong. API cũ không trả các trường này. */
+  startsAt?: string;
+  endsAt?: string;
+  blockedUntil?: string;
+  hourly?: BookingHourly | null;
 }
 
 /** Phòng còn trống trong cả khoảng ngày đã tìm. */
@@ -461,6 +492,8 @@ export interface RevenueBreakdown {
   color?: string;
   revenue: number;
   roomNights: number;
+  /** Phần doanh thu từ lượt thuê giờ (đã gồm trong revenue). */
+  hourlyRevenue?: number;
 }
 
 /** Doanh thu một tòa kèm công suất và giá trung bình của riêng tòa đó. */
@@ -487,6 +520,12 @@ export interface RevenueReport {
   byChannel: RevenueBreakdown[];
   /** Mỗi tòa có doanh thu, cùng các tòa đang hoạt động chưa có doanh thu. */
   byProperty: PropertyRevenue[];
+  /**
+   * Doanh thu và số lượt thuê giờ (đã gồm trong tổng doanh thu). Lượt giờ không tính đêm phòng,
+   * nên công suất và giá trung bình mỗi đêm không gồm lượt giờ. API cũ không trả các trường này.
+   */
+  hourlyRevenue?: number;
+  hourlyCount?: number;
 }
 
 export interface StayReminder {

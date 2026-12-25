@@ -12,6 +12,7 @@ import {
   SUBSCRIPTION_KINDS,
   type CheckoutFees,
   type CheckoutExtras,
+  type HourlyCombo,
   type ImageUpload,
   type LeaseContact,
   type LeaseDefaults,
@@ -67,6 +68,12 @@ export const subscriptionKindEnum = pgEnum('subscription_kind', SUBSCRIPTION_KIN
 const money = (name: string) => numeric(name, { precision: 14, scale: 0, mode: 'number' });
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+/**
+ * Giờ địa phương của tòa (không múi giờ, như ngày lưu trú): 'YYYY-MM-DD HH:mm:ss'. Dùng cho giờ chiếm phòng của booking.
+ * Giá trị mặc định chỉ để thỏa kiểu khi insert: trigger `check_booking_room_exists` luôn tính lại cho booking theo đêm.
+ */
+const localTime = (name: string) =>
+  timestamp(name, { mode: 'string' }).notNull().$defaultFn(() => '2000-01-01 00:00:00');
 
 const timestamps = {
   createdAt: ts('created_at').notNull().defaultNow(),
@@ -321,6 +328,10 @@ export const properties = pgTable(
     extraInfo: extraInfo(),
     /** Đơn giá thuê tháng mặc định (không gồm tiền phòng), điền sẵn khi tạo hợp đồng. null = chưa đặt. */
     leaseDefaults: jsonb('lease_defaults').$type<LeaseDefaults>(),
+    /** Phút dọn phòng sau mỗi lượt; trigger chép vào booking lúc ghi lịch (migration 0023). */
+    turnoverMinutes: smallint('turnover_minutes').notNull().default(30),
+    /** Combo thuê giờ chủ tự đặt (hourlyComboSchema). */
+    hourlyCombos: jsonb('hourly_combos').$type<HourlyCombo[]>().notNull().default(sql`'[]'::jsonb`),
     sortOrder: integer('sort_order').notNull().default(0),
     isActive: boolean('is_active').notNull().default(true),
     ...timestamps,
@@ -330,6 +341,9 @@ export const properties = pgTable(
     uniqueIndex('properties_tenant_name_unique').on(t.tenantId, t.name).where(sql`${t.deletedAt} is null`),
     check('properties_deleted_inactive', sql`${t.deletedAt} is null or not ${t.isActive}`),
     check('properties_rental_check', sql`${t.features} && '{daily,monthly}'::property_feature[]`),
+    // So sánh dạng text: giá trị enum mới thêm chưa dùng được trong cùng transaction migration.
+    check('properties_hourly_check', sql`not ('hourly' = any(${t.features}::text[])) or 'daily' = any(${t.features}::text[])`),
+    check('properties_turnover_check', sql`${t.turnoverMinutes} between 0 and 240`),
   ],
 );
 
@@ -470,6 +484,17 @@ export const bookings = pgTable(
     checkOut: date('check_out', { mode: 'string' }).notNull(),
     arrivalTime: time('arrival_time'),
     departureTime: time('departure_time'),
+    /**
+     * Lượt thuê giờ: starts_at/ends_at do API ghi, trigger tính ngày đến = ngày nhận, ngày đi = hôm sau.
+     * Booking khác: trigger tính starts_at = ngày đến + giờ nhận của tòa, ends_at = ngày đi + giờ trả.
+     * blocked_until = ends_at + thời gian dọn phòng. Ràng buộc chống trùng theo giờ dùng [starts_at, blocked_until).
+     */
+    hourly: boolean('hourly').notNull().default(false),
+    startsAt: localTime('starts_at'),
+    endsAt: localTime('ends_at'),
+    blockedUntil: localTime('blocked_until'),
+    /** Tên combo lúc đặt lượt thuê giờ; null = tự chọn giờ. */
+    comboName: text('combo_name'),
     guestName: text('guest_name'),
     guestPhone: text('guest_phone'),
     guestEmail: text('guest_email'),
@@ -523,9 +548,14 @@ export const bookings = pgTable(
       sql`${t.rateMode} <> 'per_night' or (${t.nightlyRate} is not null and ${t.totalAmount} = ${t.nightlyRate} * (${t.checkOut} - ${t.checkIn}))`,
     ),
     check('bookings_channel_check', sql`${t.kind} <> 'reservation' or ${t.channelId} is not null`),
+    check('bookings_times_check', sql`${t.endsAt} > ${t.startsAt} and ${t.blockedUntil} >= ${t.endsAt}`),
+    check(
+      'bookings_hourly_check',
+      sql`not ${t.hourly} or (${t.kind} = 'reservation' and ${t.rateMode} = 'total' and ${t.endsAt} <= ${t.startsAt} + interval '24 hours')`,
+    ),
     // Ràng buộc chống overbooking (EXCLUDE USING gist) và dữ liệu kênh bán ban đầu nằm trong
-    // migration tự viết, vì drizzle-kit chưa hỗ trợ: xem drizzle/0001_constraints_and_seed.sql
-    // và drizzle/0002_remove_booking_status.sql
+    // migration tự viết, vì drizzle-kit chưa hỗ trợ: xem drizzle/0001_constraints_and_seed.sql,
+    // drizzle/0002_remove_booking_status.sql và drizzle/0023_hourly_stays.sql (chống trùng theo giờ).
   ],
 );
 

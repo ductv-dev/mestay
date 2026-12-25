@@ -12,6 +12,7 @@ export function roomSequence({ prefix, firstFloor, floors, roomsPerFloor }: Bulk
 /**
  * Hình thức phòng nhận được sau khi tính cài đặt của tòa. Tòa chỉ bật một hình thức thì mọi phòng theo tòa;
  * tòa bật cả hai thì theo cài đặt riêng của phòng. Trigger `check_booking_room_exists` kiểm tra cùng quy tắc.
+ * Thuê giờ luôn đi kèm thuê ngày nên không đổi kết quả: phòng nhận thuê ngày thì nhận cả thuê giờ.
  */
 export function effectiveRentalMode(features: readonly PropertyFeature[], roomMode: RentalMode): RentalMode {
   const daily = features.includes('daily');
@@ -20,5 +21,10 @@ export function effectiveRentalMode(features: readonly PropertyFeature[], roomMo
   return monthly ? 'monthly' : 'daily';
 }
 
-/** Hình thức `mode` có nhận lượt thuê `stay` không. */
-export const rentalAllows = (mode: RentalMode, stay: PropertyFeature) => mode === 'flexible' || mode === stay;
+/** Hình thức `mode` có nhận lượt thuê `stay` không. Thuê giờ dùng phòng nhận thuê ngày. */
+export const rentalAllows = (mode: RentalMode, stay: PropertyFeature) =>
+  mode === 'flexible' || mode === (stay === 'monthly' ? 'monthly' : 'daily');
+
+/** Phòng có nhận lượt thuê `stay` không, tính cả việc tòa có bật thuê giờ. `mode` đã tính cài đặt của tòa. */
+export const roomAccepts = (features: readonly PropertyFeature[], mode: RentalMode, stay: PropertyFeature) =>
+  (stay !== 'hourly' || features.includes('hourly')) && rentalAllows(mode, stay);

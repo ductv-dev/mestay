@@ -25,6 +25,11 @@ describe('Báo cáo theo tòa', () => {
     expect(rows[3]).toMatchObject({ roomNightsAvailable: 0, occupancy: 0 });
   });
 
+  it('giá trung bình mỗi đêm bỏ doanh thu thuê giờ (lượt giờ không tính đêm phòng)', () => {
+    const [row] = propertyRevenue([{ key: 'a', label: 'Tòa A', revenue: 2_600_000, roomNights: 4, hourlyRevenue: 600_000 }], rooms, 1);
+    expect(row).toMatchObject({ roomNightsAvailable: 4, occupancy: 1, adr: 500_000 });
+  });
+
   it('đếm khách đến, khách đi, phòng có khách và hợp đồng tới hạn từng tòa', () => {
     const date = '2026-12-24';
     const stay = (propertyId: string, checkIn: string, active = true) =>

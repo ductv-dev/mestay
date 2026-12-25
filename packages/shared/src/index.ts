@@ -7,3 +7,4 @@ export * from './rooms';
 export * from './reminders';
 export * from './schemas';
 export * from './types';
+export * from './hourly';

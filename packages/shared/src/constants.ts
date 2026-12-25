@@ -31,28 +31,44 @@ export const RENTAL_LABELS: Record<RentalMode, string> = {
 };
 
 /** Mô hình kinh doanh của tòa. Chỉ dùng để gợi ý tính năng mặc định; chủ vẫn bật/tắt từng tính năng. */
-export const PROPERTY_TYPES = ['apartment', 'homestay', 'hotel', 'boarding_house'] as const;
+export const PROPERTY_TYPES = ['apartment', 'homestay', 'hotel', 'boarding_house', 'hourly_homestay'] as const;
 export type PropertyType = (typeof PROPERTY_TYPES)[number];
 export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {
   apartment: 'Căn hộ dịch vụ',
   homestay: 'Homestay',
   hotel: 'Khách sạn',
   boarding_house: 'Nhà trọ',
+  hourly_homestay: 'Homestay theo giờ',
 };
 
-/** Tính năng bật theo từng tòa. Tòa phải bật ít nhất thuê ngày hoặc thuê tháng. */
-export const PROPERTY_FEATURES = ['daily', 'monthly'] as const;
+/**
+ * Tính năng bật theo từng tòa. Tòa phải bật ít nhất thuê ngày hoặc thuê tháng.
+ * Thuê giờ đi kèm thuê ngày: dùng chung các phòng nhận thuê ngày.
+ */
+export const PROPERTY_FEATURES = ['daily', 'monthly', 'hourly'] as const;
 export type PropertyFeature = (typeof PROPERTY_FEATURES)[number];
 export const PROPERTY_FEATURE_LABELS: Record<PropertyFeature, { label: string; hint: string }> = {
   daily: { label: 'Thuê ngày', hint: 'Khách lẻ theo đêm, booking từ OTA và khách trực tiếp' },
   monthly: { label: 'Thuê tháng', hint: 'Hợp đồng, chốt điện nước, hóa đơn và thu tiền theo kỳ' },
+  hourly: { label: 'Thuê giờ', hint: 'Combo theo giờ hoặc qua đêm do chủ tự đặt, dùng chung phòng thuê ngày' },
 };
 export const DEFAULT_PROPERTY_FEATURES: Record<PropertyType, readonly PropertyFeature[]> = {
   apartment: ['daily', 'monthly'],
   homestay: ['daily'],
   hotel: ['daily'],
   boarding_house: ['monthly'],
+  hourly_homestay: ['daily', 'hourly'],
 };
+
+/** Tối đa số combo thuê giờ mỗi tòa. */
+export const MAX_HOURLY_COMBOS = 20;
+/** Một lượt thuê giờ dài tối đa 24 giờ; ở lâu hơn thì tạo booking theo đêm. */
+export const MAX_HOURLY_MINUTES = 24 * 60;
+/** Lượt thuê giờ ngắn nhất. */
+export const MIN_HOURLY_MINUTES = 15;
+/** Thời gian dọn phòng mặc định giữa hai lượt (phút) và mức tối đa. */
+export const DEFAULT_TURNOVER_MINUTES = 30;
+export const MAX_TURNOVER_MINUTES = 240;
 
 /** Khoản phí khác của hợp đồng thuê tháng (gửi xe, internet, rác…): cố định mỗi phòng, theo người hoặc theo số lượng. */
 export const LEASE_FEE_BASES = ['room', 'person', 'unit'] as const;

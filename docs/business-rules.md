@@ -83,16 +83,18 @@ Mỗi tòa có một **mô hình kinh doanh** và các **hình thức cho thuê*
 |---|---|
 | Căn hộ dịch vụ (mặc định, gồm các tòa có từ trước) | Thuê ngày và thuê tháng |
 | Homestay | Thuê ngày |
+| Homestay theo giờ | Thuê ngày và thuê giờ |
 | Khách sạn | Thuê ngày |
 | Nhà trọ | Thuê tháng |
 
-- Mô hình chỉ để gợi ý: đổi mô hình thì biểu mẫu chọn lại hình thức mặc định của mô hình đó, chủ vẫn bật/tắt từng hình thức trước khi lưu. Tòa phải bật ít nhất một hình thức.
+- Mô hình chỉ để gợi ý: đổi mô hình thì biểu mẫu chọn lại hình thức mặc định của mô hình đó, chủ vẫn bật/tắt từng hình thức trước khi lưu. Tòa phải bật ít nhất thuê ngày hoặc thuê tháng.
+- **Thuê giờ** phải bật cùng thuê ngày và dùng chung phòng nhận thuê ngày (bật thuê giờ thì biểu mẫu tự bật thuê ngày, tắt thuê ngày thì tắt luôn thuê giờ). Xem [Thuê giờ và combo](#thuê-giờ-và-combo).
 - **Tắt một hình thức** chỉ được khi tòa không còn lượt thuê đó đang ở hoặc sắp tới (với thuê tháng: cả kỳ thuê chưa thu của hợp đồng chưa hủy). Nếu còn, API trả 409 và chủ cần xử lý trước. Bật thêm thì luôn được.
 - Khi tòa bật cả hai hình thức, **Sửa phòng** cho chọn phòng nhận *Thuê ngày và tháng* (mặc định), *Chỉ thuê ngày* hoặc *Chỉ thuê tháng*. Tòa chỉ bật một hình thức thì mọi phòng theo tòa, cài đặt riêng của phòng được giữ để dùng lại khi tòa bật lại cả hai.
-- Quy tắc áp dụng khi **tạo, khôi phục hoặc chuyển phòng** một lượt thuê: booking ngày cần phòng nhận thuê ngày, hợp đồng tháng cần phòng nhận thuê tháng. Booking và hợp đồng đã có vẫn sửa, đổi ngày, gia hạn và thu tiền như cũ. **Khóa phòng** dùng được ở mọi phòng. Booking kéo về từ iCal luôn được ghi để không mất lịch thật trên OTA.
-- Database kiểm tra quy tắc này trong trigger ghi lịch (cùng chỗ kiểm tra tòa/phòng tạm dừng), nên hai người thao tác cùng lúc cũng không lọt. Lỗi trả về: *"Phòng này không nhận thuê ngày…"* hoặc *"…không nhận thuê tháng…"*.
+- Quy tắc áp dụng khi **tạo, khôi phục hoặc chuyển phòng** một lượt thuê: booking ngày cần phòng nhận thuê ngày, hợp đồng tháng cần phòng nhận thuê tháng, lượt thuê giờ cần tòa bật thuê giờ và phòng nhận thuê ngày. Booking và hợp đồng đã có vẫn sửa, đổi ngày, gia hạn và thu tiền như cũ. **Khóa phòng** dùng được ở mọi phòng. Booking kéo về từ iCal luôn được ghi để không mất lịch thật trên OTA.
+- Database kiểm tra quy tắc này trong trigger ghi lịch (cùng chỗ kiểm tra tòa/phòng tạm dừng), nên hai người thao tác cùng lúc cũng không lọt. Lỗi trả về: *"Phòng này không nhận thuê ngày…"*, *"…không nhận thuê tháng…"* hoặc *"…không nhận thuê giờ…"*.
 - Giao diện chỉ đưa ra những gì phòng nhận: ô trống trên **Lịch phòng** chỉ hiện nút hình thức phòng nhận (luôn có **Khóa phòng**); biểu mẫu booking ngày và hợp đồng tháng chỉ liệt kê phòng phù hợp; trang phòng chỉ hiện nút **Thuê ngày**/**Thuê tháng** tương ứng; **Tìm phòng trống** gắn nhãn *Chỉ thuê ngày*/*Chỉ thuê tháng* và ghi vào tin nhắn gửi khách.
-- **Menu**: mục **Booking** và **Kênh bán** chỉ hiện khi có ít nhất một tòa (trong phạm vi được xem) bật thuê ngày; **Thuê tháng** chỉ hiện khi có tòa bật thuê tháng. Lúc chưa tải xong danh sách tòa, menu hiện đủ để không ẩn nhầm. Trang chi tiết tòa cũng ẩn lối tắt và thẻ *Hợp đồng cần thu* của hình thức tòa không dùng.
+- **Menu**: mục **Booking** và **Kênh bán** chỉ hiện khi có ít nhất một tòa (trong phạm vi được xem) bật thuê ngày (lượt thuê giờ cũng nằm trong **Booking**); **Thuê tháng** chỉ hiện khi có tòa bật thuê tháng. Lúc chưa tải xong danh sách tòa, menu hiện đủ để không ẩn nhầm. Trang chi tiết tòa cũng ẩn lối tắt và thẻ *Hợp đồng cần thu* của hình thức tòa không dùng.
 
 ### Chọn tòa và phòng
 
@@ -236,6 +238,7 @@ Có thể sửa bản nháp, chẳng hạn thêm giải thích về tiền nư�
 - Khách trả phòng ngày 10 thì khách khác nhận phòng ngày 10 được.
 - "Hôm nay" luôn theo giờ Việt Nam (`todayIso()` trong `shared/src/dates.ts`).
 - Biểu mẫu tạo booking ngày giới hạn 365 đêm. Hợp đồng tháng cho phép tối đa 3.660 ngày mỗi lần ký hoặc gia hạn.
+- [Lượt thuê giờ](#thuê-giờ-và-combo) có giờ nhận, giờ trả là chuỗi giờ Việt Nam `YYYY-MM-DDTHH:mm` (không dùng `Date`). `checkIn` là ngày nhận, `checkOut` luôn là hôm sau do database tự tính, kể cả combo qua đêm; số đêm hiển thị là 0.
 
 - Nhân viên nhập **ngày đến và ngày đi**, số đêm tự tính.
 - Một booking là một phòng. Khách đặt nhiều phòng = nhiều booking dùng chung mã đặt phòng; chi tiết booking hiện "Cùng mã đặt phòng với: …". Không có đổi phòng giữa chừng: tách thành hai booking.
@@ -282,7 +285,7 @@ Booking OTA đang được lễ tân nhập tay, nên sau khi nhận khách ở 
 Trang **Tìm phòng trống** (mở từ menu, nút trên Tổng quan và Lịch phòng) giúp trả lời khách hỏi phòng:
 
 - Chọn ngày đến, ngày đi (hoặc chọn nhanh 1, 2, 3 đêm, 1 tuần, 1 tháng), số khách và tòa. Đổi ngày đến giữ nguyên số đêm.
-- Phòng trống là phòng đang hoạt động trong tòa đang hoạt động, không có booking, hợp đồng thuê tháng hay khóa phòng chưa xóa nào giao với khoảng `[ngày đến, ngày đi)`. Phòng trống một phần không hiện.
+- Phòng trống là phòng đang hoạt động trong tòa đang hoạt động, không có booking, hợp đồng thuê tháng hay khóa phòng chưa xóa nào giao với khoảng `[ngày đến, ngày đi)`. Lượt thuê giờ được xét theo giờ như khi lưu booking: phòng còn trống nếu lượt thuê giờ (cả thời gian dọn) xong trước giờ nhận ngày đến hoặc bắt đầu từ giờ trả ngày đi cộng thời gian dọn. Phòng trống một phần không hiện. Trang này chưa tìm theo giờ; khách hỏi thuê giờ thì xem chế độ **Giờ** của Lịch phòng.
 - Nhập số khách thì ẩn phòng có sức chứa nhỏ hơn; phòng chưa nhập sức chứa vẫn hiện. Giá hiện theo giá gốc của phòng × số đêm, chỉ để tham khảo.
 - **Đặt** mở biểu mẫu thuê ngày với phòng và ngày đã chọn. Từ 28 đêm trở lên thì hỏi thuê ngày hay thuê tháng; quá 365 đêm thì mở thẳng hợp đồng thuê tháng. Phòng chỉ thuê tháng luôn mở hợp đồng; phòng chỉ thuê ngày không đặt được quá 365 đêm. Tòa chỉ xem không có nút đặt.
 - **Sao chép danh sách** (hoặc **Chia sẻ** trên điện thoại) tạo tin nhắn liệt kê phòng trống theo tòa, kèm sức chứa và giá, để gửi khách.
@@ -293,24 +296,45 @@ Trang **Tìm phòng trống** (mở từ menu, nút trên Tổng quan và Lịch
 - Không sửa được ngày và phòng (kênh quyết định); chỉ sửa thông tin khách, tiền, ghi chú, trạng thái.
 - Lần đồng bộ sau chỉ cập nhật ngày và `externalSummary`, không ghi đè tên khách hay tiền do lễ tân nhập.
 
+### Thuê giờ và combo
+
+Dành cho homestay cho thuê theo giờ (cặp đôi, nghỉ trưa, qua đêm). Bật **Thuê giờ** trong **Sửa thông tin tòa** (hoặc chọn mô hình *Homestay theo giờ*), rồi bấm **Cài combo** ở thẻ *Thuê giờ* trên trang chi tiết tòa (chỉ chủ đầu tư).
+
+- **Combo do chủ tự đặt**, tối đa 20 combo mỗi tòa, tên không trùng. Mỗi combo có tên, giá và **một** trong hai cách tính giờ trả:
+  - *Theo số giờ*: từ 15 phút đến 24 giờ kể từ giờ nhận (ví dụ *Combo 2 giờ*).
+  - *Giờ trả cố định*: trả vào lần gần nhất của giờ đó sau giờ nhận (ví dụ *Qua đêm* nhận 21:00, trả 12:00 hôm sau).
+  - Tùy chọn: **khung giờ nhận** (*Nhận từ … đến …*, có thể qua nửa đêm như 20:00–02:00) và **phụ thu mỗi giờ thêm**. Khung giờ nhận chỉ để nhắc trên biểu mẫu, không chặn khi lưu.
+  - Nút *Dùng combo mẫu* điền sẵn 2 giờ, 3 giờ và qua đêm để chủ sửa lại giá.
+- **Thời gian dọn phòng** (mặc định 30 phút, 0–240 phút) đặt theo tòa: sau giờ trả của lượt thuê giờ, phòng bị giữ thêm khoảng này trước khi nhận lượt khác. Lịch hiện phần dọn phòng bằng nền gạch chéo.
+- **Tạo lượt thuê giờ**: biểu mẫu booking chọn *Theo giờ* (chỉ khi tòa có phòng nhận thuê giờ), hoặc bấm **Thuê giờ** ở ô lịch, ô giờ trên chế độ xem **Giờ** hay trang phòng. Chọn ngày nhận, combo (hoặc *Tự chọn giờ*), giờ nhận; giờ trả và tổng tiền tự điền theo combo, sửa tay được. Giờ trả không sau giờ nhận nghĩa là hôm sau. Combo có phụ thu thì nhập thêm số giờ ở thêm.
+- Lượt thuê giờ là **đặt phòng** (`reservation`) **nhập tổng tiền**, dài từ 15 phút đến 24 giờ, mặc định kênh không phải OTA (thường là *Trực tiếp*). Không có giờ đến dự kiến (đã có giờ nhận). Tên combo được lưu cùng lượt để xem lại, đổi combo của tòa sau đó không ảnh hưởng lượt đã tạo.
+- Sửa được ngày, giờ nhận, giờ trả, phòng, tiền như booking khác. **Không đổi qua lại** giữa thuê giờ và theo đêm: xóa và tạo lại.
+- **Dùng chung phòng với khách theo đêm.** Khách theo đêm chiếm phòng từ giờ nhận phòng của tòa ngày đến (mặc định 14:00) đến giờ trả phòng ngày đi (mặc định 12:00), cộng thời gian dọn nhưng không quá khoảng giữa giờ trả và giờ nhận, nên hai khách theo đêm nối nhau vẫn luôn được. Ví dụ tòa 14:00/12:00, dọn 30 phút: khách đêm trả 12:00 thì combo 12:30–15:30 được, combo 9:00–11:00 hay 12:00–13:00 bị trùng; combo 9:00–12:00 hôm nay không chặn khách theo đêm nhận 14:00.
+- Trùng lịch trả 409 *"Phòng đã có khách hoặc đang dọn phòng trong khung giờ này (trùng lịch)"*.
+- **Lịch phòng**: chế độ xem **Ngày** hiện lượt thuê giờ thành ô nhỏ màu tím trong ngày nhận (giờ nhận, hoặc số lượt nếu nhiều); bấm ô mở lượt đó hoặc chuyển sang xem **Giờ** của ngày đó. Chế độ **Giờ** (chỉ có khi có tòa bật thuê giờ) xem một ngày theo 24 cột giờ cho từng phòng: lượt thuê giờ, khách theo đêm, khóa phòng và thời gian dọn, có vạch giờ hiện tại; bấm ô giờ trống để tạo lượt thuê giờ.
+- Danh sách **Booking** hiện ngày, khung giờ và tên combo thay cho số đêm.
+- **Tắt thuê giờ** chỉ được khi tòa không còn lượt thuê giờ chưa kết thúc (giờ trả sau hiện tại).
+- **Khóa lịch OTA**: lượt thuê giờ cũng tạo danh sách kênh cần khóa như booking khác. Link iCal xuất của phòng chặn những đêm bán theo ngày mà lượt thuê giờ (gồm thời gian dọn) chạm vào; lượt nằm gọn giữa giờ trả và giờ nhận của khách đêm (ví dụ 12:30–13:30, dọn xong 14:00) không chạm đêm nào nên không xuất.
+
 ## Chống overbooking
 
 Ba lớp:
-1. **Database**: ràng buộc `bookings_no_overlap`; hai booking chưa xóa cùng phòng không giao nhau, kể cả khi tạo đồng thời. Vi phạm → 409 *"Phòng đã có booking trong khoảng ngày này"*.
+1. **Database**: ràng buộc `bookings_no_overlap`; hai lượt theo ngày chưa xóa cùng phòng không giao nhau, kể cả khi tạo đồng thời. Vi phạm → 409 *"Phòng đã có booking trong khoảng ngày này"*. Ràng buộc `bookings_no_overlap_time` xét theo giờ (từ giờ nhận đến giờ trả cộng thời gian dọn) để lượt thuê giờ không đè lên nhau hay lên khách theo đêm.
 2. **Quy trình** (hiện tại): lễ tân đóng ngày trên các OTA còn lại sau mỗi booking; MeStay nhắc qua [danh sách khóa lịch](#nhắc-khóa-lịch-trên-kênh-khác).
 3. **Đồng bộ iCal** (đang tắt): xem mục dưới.
 
 ## Doanh thu và báo cáo
 
 - **Doanh thu tính theo đêm**: `totalAmount` của mỗi booking chia đều cho số đêm; mỗi đêm cộng vào ngày của đêm đó. Booking 30/1 → 2/2 được chia vào cả tháng 1 và tháng 2.
+- **Lượt thuê giờ** tính trọn tiền vào ngày nhận, không tính đêm đã bán (kể cả combo qua đêm). Báo cáo ghi riêng doanh thu và số lượt thuê giờ.
 - Công suất tính cả `reservation` và `monthly` chưa xóa. Thuê tháng có dòng riêng trong báo cáo theo kênh. Chỉ tiền phòng trên hóa đơn đã thu đóng góp doanh thu, tính sau giảm giá (tối thiểu 0), chia đều theo đêm của kỳ mà khoản tiền phòng đó trả cho. Hợp đồng thu trước ghi tiền phòng của kỳ trên hóa đơn nhận phòng hoặc hóa đơn kỳ trước. Tiền cọc và phụ phí không tính vào doanh thu. Điện, nước và dịch vụ chỉ nằm trong tổng thu ở màn hình Thuê tháng.
 - Doanh thu theo kênh dùng tên và màu kênh trong `sales_channels`.
 - **Đêm phòng sẵn có** = số phòng đang hoạt động (trong phạm vi) × số ngày của khoảng. Bảng **Theo tòa** tính riêng cho từng tòa: tòa tạm dừng không có đêm sẵn có nên không hiện công suất, tòa đang hoạt động chưa có doanh thu vẫn hiện với doanh thu 0.
 - **Công suất (occupancy)** = đêm đã bán / đêm sẵn có.
-- Hàng **Kín phòng** ở đáy **Lịch phòng** hiển thị tỷ lệ và số phòng có khách trên tổng số phòng đang hoạt động trong các tòa đang xem, theo từng ngày. Tính từ ngày nhận đến trước ngày trả, gồm cả thuê ngày và thuê tháng. Phòng khóa vẫn nằm trong tổng số phòng nhưng không tính là có khách.
-- **ADR** = doanh thu / đêm đã bán (làm tròn).
+- Hàng **Kín phòng** ở đáy **Lịch phòng** hiển thị tỷ lệ và số phòng có khách trên tổng số phòng đang hoạt động trong các tòa đang xem, theo từng ngày. Tính từ ngày nhận đến trước ngày trả, gồm cả thuê ngày và thuê tháng, không tính lượt thuê giờ. Phòng khóa vẫn nằm trong tổng số phòng nhưng không tính là có khách.
+- **ADR** = (doanh thu − doanh thu thuê giờ) / đêm đã bán (làm tròn).
 - Booking OTA nhập tay phải nhập số tiền chủ thực nhận thì mới được tính. Chưa tự trừ hoa hồng OTA (`tenant_channels.commission_rate` để dành).
-- Tổng quan hôm nay tính khách đến (`checkIn = hôm nay`) và khách đi (`checkOut = hôm nay`) cho cả lượt thuê ngày và tháng chưa xóa. Chỉ số phòng có khách (`checkIn ≤ hôm nay < checkOut`) chỉ tính phòng và tòa đang hoạt động. Hiển thị thêm nhắc hạn, hợp đồng cần thu và booking chưa khóa lịch trên kênh khác.
+- Tổng quan hôm nay tính khách đến (`checkIn = hôm nay`) và khách đi (`checkOut = hôm nay`) cho cả lượt thuê ngày và tháng chưa xóa. Chỉ số phòng có khách (`checkIn ≤ hôm nay < checkOut`) chỉ tính phòng và tòa đang hoạt động. Lượt thuê giờ tính là khách đến vào ngày nhận, là khách đi khi trả phòng hôm nay sau khi nhận từ hôm trước (qua đêm), và chỉ tính là đang có khách trong khung giờ của lượt. Hiển thị thêm nhắc hạn, hợp đồng cần thu và booking chưa khóa lịch trên kênh khác.
 - **Kết quả kinh doanh** trên Tổng quan xem theo kỳ: Tháng này, Tháng trước, 7 ngày qua, 30 ngày qua (không tính hôm nay), 30 ngày tới (từ hôm nay) hoặc khoảng tùy chọn tối đa 400 ngày. Kỳ trọn tháng so với tháng liền trước; kỳ khác so với cùng số ngày ngay trước đó. Bốn chỉ số (doanh thu, công suất, giá trung bình một đêm, đêm đã bán) hiện mức thay đổi so với kỳ trước, công suất tính bằng điểm phần trăm; kỳ trước bằng 0 thì không so. Doanh thu của kỳ có ngày tương lai gồm cả các đêm đã đặt trước. Kèm biểu đồ doanh thu theo ngày (kỳ trước nét đứt, ghép theo thứ tự ngày), doanh thu theo kênh và theo tòa.
 - **Kín phòng 4 tuần tới** trên Tổng quan: 28 ngày từ hôm nay, xếp theo tuần, màu theo công suất (cách tính như hàng Kín phòng của Lịch phòng), số trong ô là phòng còn trống (không có khách, không bị khóa). Bấm một ngày mở Tìm phòng trống cho đêm đó (`/availability?checkIn=…&propertyId=…`).
 - **Xem theo tòa**: khi xem tất cả và có từ hai tòa trở lên, Tổng quan có bảng **Theo tòa** của kỳ đang xem (công suất, doanh thu và tỉ trọng, kèm phòng có khách hôm nay và hợp đồng cần thu). Trang Tòa & phòng hiện phòng có khách và doanh thu tháng của từng tòa; trang chi tiết tòa có số liệu nhanh và lối tắt sang Lịch, Booking, Thuê tháng, Khách lưu trú, Báo cáo của tòa đó.

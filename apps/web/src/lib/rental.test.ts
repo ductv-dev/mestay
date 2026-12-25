@@ -1,6 +1,6 @@
 import type { CalendarProperty } from '@mestay/shared';
 import { expect, it } from 'vitest';
-import { anyFeature, featuresOf, rentalsOf, roomsFor } from './rental';
+import { anyFeature, featuresOf, rentalsOf, roomRentals, roomsFor } from './rental';
 
 const property: CalendarProperty = {
   id: 'a', name: 'Tòa A', readOnly: false, rooms: [
@@ -25,7 +25,17 @@ it('lọc phòng theo hình thức thuê, giữ phòng của lượt đang sửa
 });
 
 it('gộp hình thức của nhiều phòng', () => {
-  expect(rentalsOf(['daily'])).toEqual({ daily: true, monthly: false });
-  expect(rentalsOf(['daily', 'monthly'])).toEqual({ daily: true, monthly: true });
-  expect(rentalsOf([])).toEqual({ daily: true, monthly: true });
+  const room = (mode: 'daily' | 'monthly' | 'flexible', features: ('daily' | 'monthly' | 'hourly')[] = ['daily', 'monthly']) => ({ mode, features });
+  expect(rentalsOf([room('daily')])).toEqual({ daily: true, monthly: false, hourly: false });
+  expect(rentalsOf([room('daily'), room('monthly')])).toEqual({ daily: true, monthly: true, hourly: false });
+  expect(rentalsOf([])).toEqual({ daily: true, monthly: true, hourly: false });
+  expect(rentalsOf([room('daily', ['daily', 'hourly'])])).toEqual({ daily: true, monthly: false, hourly: true });
+  expect(rentalsOf([room('monthly', ['daily', 'monthly', 'hourly'])])).toEqual({ daily: false, monthly: true, hourly: false });
+});
+
+it('thuê giờ chỉ dùng phòng nhận thuê ngày của tòa bật thuê giờ', () => {
+  const hourly = { ...property, features: ['daily', 'monthly', 'hourly'] as const };
+  expect(roomsFor([property], 'hourly')[0]!.rooms).toEqual([]);
+  expect(roomsFor([{ ...hourly, features: [...hourly.features] }], 'hourly')[0]!.rooms.map((r) => r.id)).toEqual(['a1', 'a2']);
+  expect(roomRentals([property]).map((r) => r.features)).toEqual([['daily', 'monthly'], ['daily', 'monthly'], ['daily', 'monthly']]);
 });

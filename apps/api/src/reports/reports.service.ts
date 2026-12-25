@@ -8,7 +8,9 @@ import {
   inArray,
   isNull,
   leasePeriods,
+  lt,
   lte,
+  or,
   properties,
   rooms,
   salesChannels,
@@ -17,7 +19,7 @@ import {
   type Database,
 } from '@mestay/db';
 import {
-  addDays, diffDays, availableCredit, installmentTotal, PAYMENT_NOTICE_DAYS, STAY_NOTICE_DAYS, stayReminders,
+  addDays, diffDays, nowLocal, availableCredit, installmentTotal, PAYMENT_NOTICE_DAYS, STAY_NOTICE_DAYS, stayReminders,
   type StayReminder,
   todayIso,
   type DateRangeQuery,
@@ -32,6 +34,7 @@ import { AccessService } from '../common/access.service';
 import type { TenantUser } from '../common/request-user';
 import { BookingsService, occupying, toBooking } from '../bookings/bookings.service';
 import { DB } from '../db/db.module';
+import { toDbLocal } from '../common/local-time';
 import { periodDueDate as dueDate } from '../leases/lease-period.sql';
 
 /** Tòa đang hoạt động trong phạm vi, kèm số phòng đang dùng. */
@@ -44,6 +47,7 @@ export interface PropertyRooms {
 /**
  * Doanh thu theo tòa kèm công suất và giá trung bình của từng tòa.
  * Tòa đang hoạt động chưa có doanh thu vẫn có một dòng (doanh thu 0) để thấy tòa đang trống.
+ * Lượt thuê giờ không tính đêm phòng nên giá trung bình mỗi đêm bỏ phần doanh thu thuê giờ.
  */
 export function propertyRevenue(rows: RevenueBreakdown[], propertyRooms: PropertyRooms[], days: number): PropertyRevenue[] {
   const roomsById = new Map(propertyRooms.map((p) => [p.id, p.rooms]));
@@ -57,7 +61,7 @@ export function propertyRevenue(rows: RevenueBreakdown[], propertyRooms: Propert
       ...r,
       roomNightsAvailable,
       occupancy: roomNightsAvailable ? r.roomNights / roomNightsAvailable : 0,
-      adr: r.roomNights ? Math.round(r.revenue / r.roomNights) : 0,
+      adr: r.roomNights ? Math.round((r.revenue - (r.hourlyRevenue ?? 0)) / r.roomNights) : 0,
     };
   });
 }
@@ -110,6 +114,7 @@ export class ReportsService {
   /**
    * Doanh thu theo đêm: tiền của mỗi booking chia đều cho số đêm,
    * nên booking kéo dài qua 2 tháng được tính đúng vào từng tháng.
+   * Lượt thuê giờ (ngày đi = hôm sau) tính cả tiền vào ngày nhận, không tính đêm phòng.
    */
   async revenue(user: TenantUser, q: DateRangeQuery): Promise<RevenueReport> {
     const filter = await this.access.resolvePropertyFilter(user, q.propertyId);
@@ -124,6 +129,7 @@ export class ReportsService {
       with n as (
         select ${bookings.propertyId} as property_id,
                ${bookings.channelId} as channel_id,
+               ${bookings.hourly} as hourly,
                gs::date as night,
                case when ${bookings.kind} = 'monthly' then
                  case when income.paid_at is null then 0
@@ -154,24 +160,28 @@ export class ReportsService {
     const inRange = sql`where night between ${q.from}::date and ${q.to}::date`;
 
     const [days, byChannel, byProperty] = await Promise.all([
-      this.db.execute<{ date: string; revenue: number; room_nights: number }>(sql`
+      this.db.execute<{ date: string; revenue: number; room_nights: number; hourly_revenue: number; hourly_count: number }>(sql`
         ${nights}
         select to_char(night, 'YYYY-MM-DD') as date,
                round(sum(nightly))::float8 as revenue,
-               count(*)::int as room_nights
+               count(*) filter (where not hourly)::int as room_nights,
+               coalesce(round(sum(nightly) filter (where hourly)), 0)::float8 as hourly_revenue,
+               count(*) filter (where hourly)::int as hourly_count
         from n ${inRange}
         group by night order by night`),
-      this.db.execute<{ key: string; label: string; color: string; revenue: number; room_nights: number }>(sql`
+      this.db.execute<{ key: string; label: string; color: string; revenue: number; room_nights: number; hourly_revenue: number }>(sql`
         ${nights}
         select coalesce(c.id::text, 'monthly') as key, coalesce(c.name, 'Thuê tháng') as label,
                coalesce(c.color, '#0D9488') as color,
-               round(sum(nightly))::float8 as revenue, count(*)::int as room_nights
+               round(sum(nightly))::float8 as revenue, count(*) filter (where not hourly)::int as room_nights,
+               coalesce(round(sum(nightly) filter (where hourly)), 0)::float8 as hourly_revenue
         from n left join ${salesChannels} c on c.id = n.channel_id ${inRange}
         group by c.id, c.name, c.color order by revenue desc`),
-      this.db.execute<{ key: string; label: string; revenue: number; room_nights: number }>(sql`
+      this.db.execute<{ key: string; label: string; revenue: number; room_nights: number; hourly_revenue: number }>(sql`
         ${nights}
         select p.id::text as key, p.name as label,
-               round(sum(nightly))::float8 as revenue, count(*)::int as room_nights
+               round(sum(nightly))::float8 as revenue, count(*) filter (where not hourly)::int as room_nights,
+               coalesce(round(sum(nightly) filter (where hourly)), 0)::float8 as hourly_revenue
         from n join ${properties} p on p.id = n.property_id ${inRange}
         group by p.id, p.name order by revenue desc`),
     ]);
@@ -181,6 +191,8 @@ export class ReportsService {
 
     const totalRevenue = days.reduce((s, d) => s + Number(d.revenue), 0);
     const roomNightsSold = days.reduce((s, d) => s + Number(d.room_nights), 0);
+    const hourlyRevenue = days.reduce((s, d) => s + Number(d.hourly_revenue), 0);
+    const hourlyCount = days.reduce((s, d) => s + Number(d.hourly_count), 0);
     const roomNightsAvailable = propertyRooms.reduce((s, p) => s + p.rooms, 0) * dayCount;
 
     return {
@@ -190,7 +202,9 @@ export class ReportsService {
       roomNightsSold,
       roomNightsAvailable,
       occupancy: roomNightsAvailable ? roomNightsSold / roomNightsAvailable : 0,
-      adr: roomNightsSold ? Math.round(totalRevenue / roomNightsSold) : 0,
+      adr: roomNightsSold ? Math.round((totalRevenue - hourlyRevenue) / roomNightsSold) : 0,
+      hourlyRevenue,
+      hourlyCount,
       days: days.map((d) => ({ date: d.date, revenue: Number(d.revenue), roomNights: Number(d.room_nights) })),
       byChannel: byChannel.map((r) => ({
         key: r.key,
@@ -198,9 +212,13 @@ export class ReportsService {
         color: r.color,
         revenue: Number(r.revenue),
         roomNights: Number(r.room_nights),
+        hourlyRevenue: Number(r.hourly_revenue),
       })),
       byProperty: propertyRevenue(
-        byProperty.map((r) => ({ key: r.key, label: r.label, revenue: Number(r.revenue), roomNights: Number(r.room_nights) })),
+        byProperty.map((r) => ({
+          key: r.key, label: r.label, revenue: Number(r.revenue), roomNights: Number(r.room_nights),
+          hourlyRevenue: Number(r.hourly_revenue),
+        })),
         propertyRooms,
         dayCount,
       ),
@@ -228,6 +246,7 @@ export class ReportsService {
    */
   async today(user: TenantUser, propertyId?: string): Promise<TodaySummary> {
     const date = todayIso();
+    const now = toDbLocal(nowLocal());
     const active = occupying();
     const reservation = inArray(bookings.kind, ['reservation', 'monthly']);
     const pendingClosure = sql`exists (
@@ -236,7 +255,11 @@ export class ReportsService {
     )`;
     const [arrivals, departures, pendingClosures] = await Promise.all([
       this.bookingsService.query(user, [active, reservation, eq(bookings.checkIn, date)], propertyId),
-      this.bookingsService.query(user, [active, reservation, eq(bookings.checkOut, date)], propertyId),
+      // Lượt thuê giờ có ngày đi = hôm sau: chỉ tính là khách đi khi trả phòng hôm nay sau khi nhận từ hôm trước.
+      this.bookingsService.query(user, [active, reservation, or(
+        and(eq(bookings.hourly, false), eq(bookings.checkOut, date)),
+        and(eq(bookings.hourly, true), sql`${bookings.endsAt}::date = ${date}::date`, lt(bookings.checkIn, date)),
+      )], propertyId),
       this.bookingsService.query(user, [active, sql`${bookings.checkOut} > ${date}`, pendingClosure], propertyId),
     ]);
 
@@ -249,11 +272,15 @@ export class ReportsService {
       ...location, id: bookings.id, propertyId: bookings.propertyId, kind: bookings.kind,
       propertyActive: properties.isActive, roomActive: rooms.isActive,
       checkIn: bookings.checkIn, checkOut: bookings.checkOut, residents: bookings.residents,
+      hourly: bookings.hourly, startsAt: bookings.startsAt, endsAt: bookings.endsAt,
     }).from(bookings).innerJoin(rooms, roomJoin).innerJoin(properties, propertyJoin)
       .where(and(
         eq(bookings.tenantId, user.tenantId), this.access.propertyCondition(bookings.propertyId, filter),
-        active, reservation, gt(bookings.checkOut, date), lte(bookings.checkIn, addDays(date, STAY_NOTICE_DAYS)),
+        active, reservation, lte(bookings.checkIn, addDays(date, STAY_NOTICE_DAYS)),
+        or(gt(bookings.checkOut, date), and(eq(bookings.hourly, true), sql`${bookings.endsAt} > ${now}`)),
       ));
+    // Lượt thuê giờ chỉ tính đang ở trong khung giờ của lượt.
+    const present = stays.filter((stay) => !stay.hourly || (stay.startsAt <= now && now < stay.endsAt));
     const reminders = stays.flatMap((stay) =>
       stayReminders(date, stay, readOnly.has(stay.propertyId) ? [] : stay.residents));
     const due = await this.db
@@ -293,11 +320,11 @@ export class ReportsService {
       reminders: reminders.concat(payments).sort((a, b) => a.date.localeCompare(b.date) || a.roomName.localeCompare(b.roomName)),
       arrivals: arrivals.map(toBooking),
       departures: departures.map(toBooking),
-      inHouseCount: stays.filter((stay) => stay.propertyActive && stay.roomActive && stay.checkIn <= date).length,
+      inHouseCount: present.filter((stay) => stay.propertyActive && stay.roomActive && stay.checkIn <= date).length,
       pendingClosures: pendingClosures.map(toBooking),
       activeRoomCount: propertyRooms.reduce((s, p) => s + p.rooms, 0),
       openConflicts: conflicts?.value ?? 0,
-      byProperty: propertyToday(propertyRooms, { date, arrivals, departures, stays, due }),
+      byProperty: propertyToday(propertyRooms, { date, arrivals, departures, stays: present, due }),
     };
   }
 }
